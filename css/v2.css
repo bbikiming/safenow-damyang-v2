@@ -2824,6 +2824,9 @@ textarea.bgt-in { resize: vertical; min-height: 44px; line-height: 1.5; text-ali
 .table-compact.con-table td { font-size: var(--fs-14); }
 .con-sub { margin-top: var(--sp-0-5); font-size: var(--fs-13); color: var(--text-gray); }
 .con-notice { font-size: var(--fs-13); }
+/* 탭 이름은 끊지 않는다 — 1024px 에서 «법정 의무 대│상»으로 갈라졌다. 모자라면 탭이 줄을 바꾼다 */
+.con-tabs { flex-wrap: wrap; }
+.con-tabs .tab { white-space: nowrap; flex: 1 1 auto; }
 /* 반입 이력 표 — 머리 글자가 «올린 사│람»처럼 끊기지 않게 */
 .con-imp-table thead th { white-space: nowrap; font-size: var(--fs-13); }
 .con-imp-table td { word-break: keep-all; font-size: var(--fs-14); }
