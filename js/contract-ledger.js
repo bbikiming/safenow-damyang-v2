@@ -313,14 +313,15 @@
     }
     /* 가장 최근 반입만 되돌린다 — 그 뒤에 판정을 시작한 계약이 있으면 막는다(판정·점검 기록이 그 행에 붙는다). */
     function undoBlockers(imp) {
-        return imp.added.map(get).filter(r => r && (r.judge !== '미판정' || r.startFix));
+        /* 법정 3항목 체크 기록이 붙은 계약도 막는다 — 지우면 그 기록과 변경 이력까지 사라진다(2026-11-25 점검에서 실제로 지워졌다) */
+        return imp.added.map(get).filter(r => r && (r.judge !== '미판정' || r.startFix || Object.keys(r.chk || {}).length || (r.chkLog || []).length));
     }
     function lastImport() { const im = state().imports.filter(x => !x.undone); return im[im.length - 1] || null; }
     function undoImport(id) {
         const st = state(), imp = st.imports.find(x => x.id === id);
         if (!imp || imp.undone || imp !== lastImport()) return { ok: false, why: '가장 최근 반입만 되돌릴 수 있습니다' };
         const blk = undoBlockers(imp);
-        if (blk.length) return { ok: false, why: '이 반입으로 들어온 계약 중 ' + blk.length + '건은 이미 판정하거나 착공일을 넣어 되돌릴 수 없습니다' };
+        if (blk.length) return { ok: false, why: '이 반입으로 들어온 계약 중 ' + blk.length + '건은 이미 판정·착공일·법정 의무 체크 기록이 있어 되돌릴 수 없습니다' };
         st.rows = st.rows.filter(r => imp.added.indexOf(r.id) < 0);
         imp.changed.forEach(c => { const r = get(c.id); if (!r) return; Object.assign(r, c.prev); r.missing = c.missing; r.changed = c.changed; });
         imp.missingSet.forEach(i => { const r = get(i); if (r) r.missing = false; });

@@ -2800,7 +2800,7 @@
                     '<ul style="line-height:1.8; padding-left:18px;"><li>새로 들어온 계약 <b>' + imp.added.length + '건</b>을 지웁니다</li>' +
                     '<li>값이 바뀐 계약 <b>' + imp.changed.length + '건</b>을 반입 전 값으로 돌립니다</li>' +
                     '<li>«최근 파일에 없음»으로 바뀐 계약 <b>' + imp.missingSet.length + '건</b>의 표시를 지웁니다</li></ul>' +
-                    '<p style="font-size:var(--fs-12); color:var(--text-gray);">이 반입으로 들어온 계약을 이미 판정했거나 착공일을 넣었으면 되돌릴 수 없습니다.</p>',
+                    '<p style="font-size:var(--fs-12); color:var(--text-gray);">이 반입으로 들어온 계약에 판정·착공일·법정 의무 체크 기록이 있으면 되돌릴 수 없습니다 — 지우면 그 기록이 함께 사라집니다.</p>',
                     '<button class="btn btn-secondary" onclick="DYV2.closeModal()">취소</button>' +
                     '<button class="btn btn-primary" onclick="PG.conImportUndoDo(\'' + id + '\')">되돌리기</button>');
             };
@@ -2916,6 +2916,12 @@
                     '<span class="k">계약기간 <span class="req">*</span></span><div style="display:flex; gap:6px;"><input type="date" id="cn-from" aria-label="계약 시작일" onchange="PG.conAddHint()"><input type="date" id="cn-to" aria-label="계약 종료일" onchange="PG.conAddHint()"></div>' +
                     '<span class="k">계약금액' + (LIGHT ? ' <span class="req">*</span>' : '') + '</span><input type="text" id="cn-amt" inputmode="numeric" placeholder="예: 520000000 (원 단위 숫자)" oninput="PG.conAddHint()">' +
                     '<span class="k">수급업체 <span class="req">*</span></span><input type="text" id="cn-co" placeholder="계약 상대자">' +
+                    /* 감독부서 — 이 계약의 법정 의무를 체크할 부서. 비우면 재난안전과만 체크할 수 있어 등록한 부서가 자기 계약을 못 고른다(2026-11-25 점검).
+                       부서 담당자는 소속 부서로 고정, 재난안전과 담당자는 공용 조직도(ORGPICK)에서 고른다(CLAUDE.md §3). */
+                    '<span class="k">감독부서 <span class="req">*</span></span>' + (C.canManage()
+                        ? '<div class="orgpick-field" id="cn-dept-field"><div style="display:flex; gap:6px;"><input type="text" id="cn-dept" readonly placeholder="조직도에서 부서 선택" style="flex:1;">' +
+                            '<button type="button" class="btn btn-outline" onclick="ORGPICK.toggle(\'cn-dept-field\', \'dept\', \'PG.conPickDept\')">조직도</button></div></div>'
+                        : '<div><input type="text" id="cn-dept" readonly value="' + esc(myDeptName()) + '" style="width:100%;"><p class="file-hint" style="margin:4px 0 0;">소속 부서로 등록합니다.</p></div>') +
                     '<span class="k">사업자등록번호 <span class="opt">선택</span></span><input type="text" id="cn-brn" inputmode="numeric" placeholder="숫자 10자리 — 있으면 같은 업체를 번호로 묶습니다"></div>' +
                     (LIGHT ? '<p id="cn-legal-hint" class="file-hint" aria-live="polite" style="margin-top:10px;">구분과 계약금액을 넣으면 이 계약의 법정 의무를 알려 드립니다.</p>' : ''),
                     '<button class="btn btn-secondary" onclick="DYV2.closeModal()">취소</button>' +
@@ -2938,6 +2944,8 @@
                 const amt = val('cn-amt').replace(/,/g, '');
                 el.innerHTML = legalHintText({ cat: val('cn-cat'), amount: /^\d+$/.test(amt) && Number(amt) > 0 ? Number(amt) : '', from: val('cn-from'), to: val('cn-to') });
             };
+            const myDeptName = () => { const p = window.DYROLE && DYROLE.current && DYROLE.current(); return (p && p.deptName) || ''; };
+            PG.conPickDept = name => { const el = document.getElementById('cn-dept'); if (el) el.value = name; };
             const NAME_MAX = 100;
             PG.conSave = () => conSaveDo(false);
             PG.conSaveForce = () => conSaveDo(true);
@@ -2952,6 +2960,8 @@
                 if (name.length > NAME_MAX) { V.toast('사업명은 ' + NAME_MAX + '자 이내로 입력하세요.'); return; }
                 if (!cat) { V.toast('사업 구분을 고르세요.'); return; }
                 if (!co) { V.toast('수급업체명을 입력하세요.'); return; }
+                const dept = C.canManage() ? val('cn-dept') : myDeptName();
+                if (!dept) { V.toast('감독부서를 고르세요 — 그 부서가 법정 의무를 체크합니다.'); return; }
                 if (co.length > NAME_MAX) { V.toast('수급업체명은 ' + NAME_MAX + '자 이내로 입력하세요.'); return; }
                 if (brn && brn.length !== 10) { V.toast('사업자등록번호 10자리를 확인하세요.'); return; }
                 if (!from || !to) { V.toast('계약 기간을 확인하세요 — 시작일과 종료일을 모두 입력하세요.'); return; }
@@ -2961,7 +2971,7 @@
                 if (amt && Number(amt) <= 0) { V.toast('계약금액은 0보다 커야 합니다.'); return; }
                 /* 중복은 막지 않고 확인을 받는다 — 판정 축은 «사업명·수급업체·기간» 셋이다(정의서 §5-1). */
                 if (!force && all.some(b => b.name === name && b.co === co && C.startOf(b) === from && b.end === to)) { conDupAsk(); return; }
-                const row = C.addManual({ name: name, cat: cat, co: co, brn: brn, signed: from, start: from, end: to, amount: amt ? Number(amt) : '' });
+                const row = C.addManual({ name: name, cat: cat, co: co, brn: brn, dept: dept, signed: from, start: from, end: to, amount: amt ? Number(amt) : '' });
                 const its = LIGHT ? C.checkItems(row) : [];
                 V.closeModal();
                 V.toast(LIGHT ? '사업을 등록했습니다 — ' + (its.length ? its.map(i => C.actOf(i.k)).join(' · ') + ' 대상입니다. 목록에서 했는지 체크하세요' : '금액 기준 법정 의무는 없습니다')
@@ -3392,7 +3402,7 @@
                         m.undone ? '<span class="rl-ro-none">되돌림</span>'
                             : (m === liveImp && C.canManage() ? '<button class="btn btn-sm btn-outline" onclick="PG.conImportResult(\'' + m.id + '\')">결과</button> <button class="btn btn-sm btn-outline" onclick="PG.conImportUndo(\'' + m.id + '\')">되돌리기</button>'
                                 : '<button class="btn btn-sm btn-outline" onclick="PG.conImportResult(\'' + m.id + '\')">결과</button>'),
-                    ])))
+                    ])).replace('class="table-figma"', 'class="table-figma table-compact con-imp-table"'))
                 : '');
         },
 
