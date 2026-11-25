@@ -22,7 +22,7 @@
     'use strict';
     const V = () => global.DYV2;
     const R = () => global.DYROLE;
-    const SKEY = 'dy-contract-v2';
+    const SKEY = 'dy-contract-v4';   /* v3(2026-11-25): 법정 3항목 이행 체크(chk) · v4(같은 날): 체크 변경 이력(chkLog) */
 
     /* 파일 머리글 — 줄바꿈·공백을 지운 이름으로 찾는다(실제 파일 머리글이 «계약해지\r\n여부»처럼 줄이 갈려 있다).
        열 순서로 찾지 않는다 — e호조 화면에서 내려받는 열 구성이 바뀌어도 이름이 같으면 읽힌다. */
@@ -43,10 +43,32 @@
     /* 법정 금액 기준 — 전부 법이 정한 값이다(우리가 정한 금액이 아니다 — EXT-14 와 혼동하지 말 것).
        판정 보조 표시일 뿐 제외 근거가 아니다(중처법 시행령 §4제9호 반기 점검에는 금액 기준이 없다). */
     const LEGAL = [
-        { k: 'oshcost', label: '산업안전보건관리비', min: 2e7,              basis: '산업안전보건법 제72조 · 건설업 산업안전보건관리비 계상 및 사용기준 제3조' },
-        { k: 'tech',    label: '기술지도',           min: 1e8, max: 1.2e10, basis: '산업안전보건법 제73조 · 같은 법 시행령 제59조' },
-        { k: 'ledger',  label: '안전보건대장',       min: 5e9,              basis: '산업안전보건법 제67조 · 같은 법 시행령 제55조' },
+        { k: 'oshcost', label: '산업안전보건관리비', act: '산업안전보건관리비 계상', min: 2e7,              basis: '산업안전보건법 제72조 · 건설업 산업안전보건관리비 계상 및 사용기준 제3조' },
+        { k: 'tech',    label: '기술지도',           act: '기술지도 계약',           min: 1e8, max: 1.2e10, basis: '산업안전보건법 제73조 · 같은 법 시행령 제59조' },
+        { k: 'ledger',  label: '안전보건대장',       act: '안전보건대장 작성',       min: 5e9,              basis: '산업안전보건법 제67조 · 같은 법 시행령 제55조' },
     ];
+    /* 금액 구간 — 목록 조건(2026-11-25, 11-20 회의자료 6번 «e호조 공사·용역 금액별 구분»).
+       구간 경계는 위 법정 기준(2천만 · 1억 · 50억)을 그대로 쓴다 — 우리가 정한 경계를 두면 «이 구간이 왜 여기서
+       끊기나»에 답할 수 없다. 경계에 걸린 값은 위 구간으로 간다(법정 기준이 «이상»이라서). */
+    const BANDS = [
+        { k: 'u2k',  label: '2천만원 미만', max: 2e7,             hint: '산업안전보건관리비 계상 기준 미만' },
+        { k: 'm1e',  label: '2천만~1억원',  min: 2e7, max: 1e8,   hint: '산업안전보건관리비 계상 대상(공사)' },
+        { k: 'm50e', label: '1억~50억원',   min: 1e8, max: 5e9,   hint: '기술지도 대상 구간(공사)' },
+        { k: 'o50e', label: '50억원 이상',  min: 5e9,             hint: '안전보건대장·안전관리자 선임 대상(공사)' },
+        { k: 'none', label: '금액 없음',                          hint: '계약금액이 비었거나 0원' },
+    ];
+    function bandOf(r) {
+        if (!(typeof r.amount === 'number' && r.amount > 0)) return 'none';
+        const b = BANDS.find(x => x.k !== 'none' && (x.min == null || r.amount >= x.min) && (x.max == null || r.amount < x.max));
+        return b ? b.k : 'none';
+    }
+    /* 큰 금액을 한눈에 — 6,480,000,000 → «64억 8,000만원». 표에는 원 단위와 함께 둔다(원 단위가 정본). */
+    function wonShort(n) {
+        if (!(typeof n === 'number' && n > 0)) return '';
+        const eok = Math.floor(n / 1e8), man = Math.round((n % 1e8) / 1e4);
+        if (!eok) return man.toLocaleString('ko-KR') + '만원';
+        return eok.toLocaleString('ko-KR') + '억' + (man ? ' ' + man.toLocaleString('ko-KR') + '만' : '') + '원';
+    }
     const TECH_TOPO_MAX = 1.5e10;   /* 토목공사업은 150억 미만까지 — 업종이 자료에 없어 120억~150억은 판정 보류 */
     const MGR_MIN = 5e9;            /* 안전관리자 선임 — 시행령 별표3 제49호 건설업(시공사 의무) */
 
@@ -62,6 +84,8 @@
             cat: '기타', judge: '미판정', reason: '', judgedBy: '', judgedAt: '', duty: '미확인', permit: false,
             startFix: '', missing: false, changed: false, importId: '',
             mgr: '', mgrSt: '미시행',
+            chk: {},   /* 법정 3항목 이행 체크 { k: { v:'Y'|'N', by, at } } — 11-20 팀장 보고 14:45 */
+            chkLog: [], /* 체크 변경 이력 [{ k, from, to, by, at }] — 덮어쓰면 «누가 했음을 안 함으로 바꿨나»가 사라진다 */
         }, o);
     }
     function split(period) {
@@ -97,15 +121,20 @@
         });
         const org = [
             blank({ id: 'M-1', src: 'manual', kind: '공사', cat: '공사', name: '군도 5호선 정비공사', dept: '건설과', start: '2026-03-02', end: '2026-10-30', amount: 1240000000,
-                    judge: '대상', judgedBy: '박안전', judgedAt: '2026-02-26 10:30', duty: '예', startFix: '2026-03-04', mgrSt: '완료' }),
+                    judge: '대상', judgedBy: '박안전', judgedAt: '2026-02-26 10:30', duty: '예', startFix: '2026-03-04', mgrSt: '완료',
+                    chk: { oshcost: { v: 'Y', by: '박현장', at: '2026-03-06 10:12' }, tech: { v: 'Y', by: '박현장', at: '2026-03-06 10:13' } } }),
             blank({ id: 'M-2', src: 'manual', kind: '공사', cat: '공사', name: '담양정수장 내진보강 공사', dept: '물순환사업소', start: '2026-06-01', end: '2026-12-20', amount: 870000000,
-                    judge: '대상', judgedBy: '박안전', judgedAt: '2026-05-27 14:00', duty: '예', startFix: '2026-06-03', mgrSt: '완료' }),
+                    judge: '대상', judgedBy: '박안전', judgedAt: '2026-05-27 14:00', duty: '예', startFix: '2026-06-03', mgrSt: '완료',
+                    chk: { oshcost: { v: 'Y', by: '하정수', at: '2026-06-05 15:40' }, tech: { v: 'Y', by: '하정수', at: '2026-06-05 15:41' } } }),
             blank({ id: 'M-3', src: 'manual', kind: '공사', cat: '공사', name: '담양 공공하수처리시설 증설공사(1단계)', dept: '물순환사업소', start: '2026-09-14', end: '2027-12-31', amount: 6480000000,
-                    judge: '대상', judgedBy: '박안전', judgedAt: '2026-09-08 11:20', duty: '예', startFix: '2026-09-21', mgr: '', mgrSt: '진행' }),
+                    judge: '대상', judgedBy: '박안전', judgedAt: '2026-09-08 11:20', duty: '예', startFix: '2026-09-21', mgr: '', mgrSt: '진행',
+                    chk: { oshcost: { v: 'Y', by: '하정수', at: '2026-09-23 09:30' }, tech: { v: 'Y', by: '하정수', at: '2026-09-23 09:31' }, ledger: { v: 'N', by: '하정수', at: '2026-09-23 09:32' } } }),
             blank({ id: 'M-4', src: 'manual', kind: '공사', cat: '공사', name: '담양종합체육관 지붕 방수 보수공사', dept: '문화체육과', start: '2026-10-19', end: '2026-12-18', amount: 386000000,
                     judge: '대상', judgedBy: '박안전', judgedAt: '2026-10-14 09:45' }),
         ];
-        return { v: 1, rows: gy.concat(org), imports: [], seq: 4, lastBulk: null };
+        /* 예시 체크는 이력도 함께 — 처음 고른 기록 한 줄씩 */
+        org.forEach(r => Object.keys(r.chk || {}).forEach(k => r.chkLog.push({ k: k, from: '', to: r.chk[k].v, by: r.chk[k].by, at: r.chk[k].at })));
+        return { v: 3, rows: gy.concat(org), imports: [], seq: 4, lastBulk: null };
     }
     function state() { if (!ST) ST = load() || seed(); return ST; }
     function rows() { return state().rows; }
@@ -159,6 +188,38 @@
         });
         return { state: items.length ? 'some' : 'none', items: items };
     }
+    /* ── 법정 3항목 이행 체크 (2026-11-25 · 11-20 팀장 보고 14:45) ──
+       «산업안전보건관리비 계상이 돼 있냐 기술지도 지도하고 있냐 안전보건대장 … 이것만 법적 사항들만 계속 체크».
+       군이 수급인 자료를 받아 입력·평가하지 않고, 그 계약 감독부서가 «했다/안 했다»만 남긴다.
+       체크할 수 있는 항목 = legal() 이 낸 항목 중 판정 보류(hold)가 아닌 것. 보류·금액 미상은 체크 대상이 아니다. */
+    function checkItems(r) { const L = legal(r); return L.state === 'some' ? L.items.filter(i => !i.hold) : []; }
+    function actOf(k) { const L = LEGAL.find(x => x.k === k); return L ? L.act : k; }
+    /* na(공사 아님·기준 미만) · todo(금액 미상·판정 보류·아직 안 고른 항목) · no(하나라도 «안 함») · done(전부 «했음») */
+    function checkState(r) {
+        const L = legal(r);
+        if (L.state === 'na' || L.state === 'none') return 'na';
+        if (L.state === 'unknown' || L.items.some(i => i.hold)) return 'todo';
+        const c = r.chk || {}, items = checkItems(r);
+        if (items.some(i => c[i.k] && c[i.k].v === 'N')) return 'no';
+        return items.every(i => c[i.k] && c[i.k].v === 'Y') ? 'done' : 'todo';
+    }
+    function checkLog(r, k) { return (r.chkLog || []).filter(e => !k || e.k === k); }
+    function checkText(v) { return v === 'Y' ? '했음' : v === 'N' ? '안 함' : '확인 전'; }
+    function setCheck(id, k, v) {
+        const r = get(id); if (!r) return { ok: false, why: '계약을 찾을 수 없습니다' };
+        if (!canActRow(r)) return { ok: false, why: (r.dept ? r.dept + ' ' : '감독부서 ') + '담당자가 체크합니다' };
+        if (!checkItems(r).some(i => i.k === k)) return { ok: false, why: '이 계약의 법정 의무 항목이 아닙니다' };
+        if (['Y', 'N', ''].indexOf(v) < 0) return { ok: false, why: '값이 잘못됐습니다' };
+        if (!r.chk) r.chk = {};
+        if (!Array.isArray(r.chkLog)) r.chkLog = [];
+        const from = r.chk[k] ? r.chk[k].v : '';
+        if (from === v) return { ok: true, row: r, same: true };
+        const by = actor(), at = stamp();
+        if (v) r.chk[k] = { v: v, by: by, at: at }; else delete r.chk[k];
+        r.chkLog.push({ k: k, from: from, to: v, by: by, at: at });
+        save(); return { ok: true, row: r };
+    }
+
     /* 안전관리자 선임 의무(시공사) — required / none / unknown */
     function mgrDuty(r) { if (!amountOk(r)) return 'unknown'; return r.amount >= MGR_MIN ? 'required' : 'none'; }
 
@@ -327,9 +388,9 @@
     function maskBrn(b) { return b && b.length === 10 ? b.slice(0, 3) + '-' + b.slice(3, 5) + '-*****' : ''; }
 
     global.DYCON = {
-        COLS, KEEP, CATS, LEGAL, MGR_MIN,
+        COLS, KEEP, CATS, LEGAL, MGR_MIN, BANDS, bandOf, wonShort,
         state, rows, get, roundOf, startOf, startBasis, periodBad, amountOk, flagged, inRound, ended,
-        legal, mgrDuty, canManage, canActRow, deptIdOf,
+        legal, mgrDuty, canManage, canActRow, deptIdOf, checkItems, checkState, setCheck, actOf, checkLog, checkText,
         parse, applyImport, lastImport, undoImport, setJudge, undoBulk, setAttrs, setStartFix, setMgr,
         addManual, updateManual, vendors, maskBrn,
         reset() { ST = seed(); save(); },

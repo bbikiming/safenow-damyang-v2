@@ -2754,21 +2754,137 @@ textarea.bgt-in { resize: vertical; min-height: 44px; line-height: 1.5; text-ali
 
 /* 상태 필터 — 4건 이상일 때만 노출된다 */
 .rl-imp-filters { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 4px; }
-.rl-imp-fchip {
+.rl-imp-fchip, .dy-fchip {
   min-height: 32px; padding: 5px 12px; border: 1px solid var(--card-line);
   border-radius: var(--radius-full); background: var(--surface);
   color: var(--text-gray); font-size: var(--fs-12); font-family: inherit; cursor: pointer;
 }
-.rl-imp-fchip b { color: var(--text-black); margin-left: 2px; }
-.rl-imp-fchip:hover { border-color: var(--main-dark); }
-.rl-imp-fchip:focus-visible { outline: 2px solid var(--main-dark); outline-offset: 2px; }
-.rl-imp-fchip.is-on {
+.rl-imp-fchip b, .dy-fchip b { color: var(--text-black); margin-left: 2px; }
+.rl-imp-fchip:hover, .dy-fchip:hover { border-color: var(--main-dark); }
+.rl-imp-fchip:focus-visible, .dy-fchip:focus-visible { outline: 2px solid var(--main-dark); outline-offset: 2px; }
+.rl-imp-fchip.is-on, .dy-fchip.is-on {
   background: var(--main-dark); border-color: var(--main-dark);
   color: var(--surface); font-weight: var(--fw-bold);
 }
-.rl-imp-fchip.is-on b { color: var(--surface); }
+.rl-imp-fchip.is-on b, .dy-fchip.is-on b { color: var(--surface); }
 .rl-imp-fchip.is-danger b { color: var(--status-danger-fg); }
 .rl-imp-fchip.is-danger.is-on b { color: var(--surface); }
+
+
+/* 목록 조건 막대 — 도급관리 계약 목록(2026-11-25 개정). 한 줄: 검색(왼쪽) · 조건 드롭다운 · 정렬(오른쪽).
+   근거: GitLab Pajamas filtering(검색 왼쪽·드롭다운 3~5개·정렬 오른쪽) · Carbon filtering(한 드롭다운에 한 축) ·
+   Maersk/Red Hat(버튼에 고른 개수) · Primer filter(목록 위·즉시 적용). 고른 조건 칩은 .dyp-chip 을 그대로 쓴다. */
+.dy-fbar { position: relative; display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; margin-bottom: var(--sp-2); }
+.dy-fbar #cn-q { flex: 1 1 220px; min-width: 200px; }
+.dy-fbar-dd { display: flex; flex-wrap: wrap; gap: var(--sp-1-5); }
+.dy-fwrap { position: relative; }
+.dy-fbtn { display: inline-flex; align-items: center; gap: var(--sp-1-5); height: var(--ctl-lg); padding: 0 var(--sp-3);
+  border: 1px solid var(--card-line); border-radius: var(--radius-button); background: var(--surface);
+  font: inherit; font-size: var(--fs-14); color: var(--text-black); cursor: pointer; white-space: nowrap; }
+.dy-fbtn:hover { border-color: var(--main-dark); }
+.dy-fbtn:focus-visible { outline: 2px solid var(--main); outline-offset: 2px; }
+.dy-fbtn[aria-expanded="true"] { border-color: var(--main-dark); }
+.dy-fbtn.is-set { border-color: var(--main-dark); color: var(--main-dark); font-weight: var(--fw-semibold); }
+.dy-fbtn-n { min-width: 20px; height: 20px; padding: 0 var(--sp-1-5); border-radius: var(--radius-full); background: var(--main-dark);
+  color: var(--surface); font-size: var(--fs-12); line-height: 20px; text-align: center; font-variant-numeric: tabular-nums; }
+.dy-fbtn-c { font-size: var(--fs-12); color: var(--text-gray); }
+.dy-fpop { position: absolute; top: calc(100% + var(--sp-1)); left: 0; z-index: var(--z-nav); min-width: 260px; max-width: 340px;
+  padding: var(--sp-2); border: 1px solid var(--card-line); border-radius: var(--radius-md); background: var(--surface); box-shadow: var(--shadow-md); }
+.dy-fpop-list { max-height: 280px; overflow-y: auto; }
+.dy-fopt { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--ctl-md); padding: 0 var(--sp-2); border-radius: var(--radius-sm);
+  font-size: var(--fs-14); color: var(--text-black); cursor: pointer; }
+.dy-fopt:hover { background: var(--surface-alt); }
+.dy-fopt input { width: 18px; height: 18px; margin: 0; flex-shrink: 0; accent-color: var(--main-dark); }
+.dy-fopt-n { margin-left: auto; font-size: var(--fs-13); color: var(--text-gray); font-variant-numeric: tabular-nums; }
+.dy-fpop-sec { margin: var(--sp-2) var(--sp-2) var(--sp-1); padding-top: var(--sp-2); border-top: 1px solid var(--card-line);
+  font-size: var(--fs-13); font-weight: var(--fw-semibold); color: var(--text-black); }
+.dy-fpop .dy-facet-range { display: flex; align-items: center; gap: var(--sp-1); padding: 0 var(--sp-2) var(--sp-1); font-size: var(--fs-12); color: var(--text-gray); }
+.dy-fpop input.form-input.dy-facet-num { width: 84px; height: var(--ctl-sm); min-height: var(--ctl-sm); padding: 0 var(--sp-2); font-size: var(--fs-13); }
+.dy-fpop-foot { margin-top: var(--sp-2); padding-top: var(--sp-2); border-top: 1px solid var(--card-line); text-align: right; }
+.dy-facet-sort { display: inline-flex; align-items: center; gap: var(--sp-1-5); margin-left: auto; font-size: var(--fs-13); color: var(--text-gray); }
+.dy-facet-sort .form-select { width: auto; }
+.dy-facet-flag { color: var(--status-danger-fg); }
+.dy-facet-more { min-height: 32px; padding: 0 var(--sp-2); border: 0; background: none; font: inherit; font-size: var(--fs-12); color: var(--main-dark); cursor: pointer; text-decoration: underline; }
+.dy-facet-more:focus-visible { outline: 2px solid var(--main); outline-offset: 2px; border-radius: var(--radius-xs); }
+.dy-facet-picked { display: flex; flex-wrap: wrap; gap: var(--sp-1-5); align-items: center; padding: var(--sp-1-5) 0; margin-bottom: var(--sp-1-5);
+  border-bottom: 1px solid var(--card-line); font-size: var(--fs-13); }
+.dy-facet-picked-k { font-size: var(--fs-13); color: var(--text-gray); margin-right: var(--sp-1); }
+.dy-facet-total { margin-left: auto; color: var(--text-gray); white-space: nowrap; }
+.dy-facet-total b { color: var(--text-black); }
+.dy-sorth { display: inline-flex; align-items: center; gap: var(--sp-1); min-height: 32px; padding: 0; border: 0; background: none;
+  font: inherit; font-weight: inherit; color: inherit; cursor: pointer; white-space: nowrap; }
+.dy-sorth span { color: var(--text-gray); font-size: var(--fs-12); }
+.dy-sorth.is-on span { color: var(--main-dark); }
+.dy-sorth:hover { color: var(--main-dark); }
+.dy-sorth:focus-visible { outline: 2px solid var(--main); outline-offset: 2px; border-radius: var(--radius-xs); }
+/* 도급관리 계약 표 — 머리는 접지 않고, 금액은 오른쪽·고정폭 숫자로 자릿수를 맞춘다(2026-11-25) */
+.con-table thead th { white-space: nowrap; }
+/* PC 목록 글자 — 본문 14px · 머리와 보조 줄 13px. 12px 는 쓰지 않는다(2026-11-25 «너무 작은 폰트») */
+.table-compact.con-table th { font-size: var(--fs-13); }
+.table-compact.con-table td { font-size: var(--fs-14); }
+.con-sub { margin-top: var(--sp-0-5); font-size: var(--fs-13); color: var(--text-gray); }
+.con-notice { font-size: var(--fs-13); }
+/* 법정 3항목 칸 — 머리 두 줄, 칸 안은 가운데 */
+.con-table th:has(.con-th-legal), .con-table td:has(> .con-lchk-sel), .con-table td:has(> .con-lna), .con-table td:has(> .chip-status) { text-align: center; }
+.con-th-legal { display: inline-block; line-height: 1.35; white-space: normal; word-break: keep-all; }
+.con-lna { color: var(--text-gray); }
+.table-compact.con-table th, .table-compact.con-table td { padding-left: var(--sp-2-5); padding-right: var(--sp-2-5); }
+/* 한글은 기본값이면 음절 사이 아무 데서나 줄이 바뀐다(«증설공사(1 / 단계)») — 띄어쓰기에서만 바꾸고, 띄어쓰기 없는 긴 낱말만 예외로 자른다 */
+.con-table td { word-break: keep-all; overflow-wrap: break-word; line-height: 1.5; }
+.con-judge { min-width: 84px; }
+.con-acts { display: flex; flex-wrap: wrap; gap: var(--sp-1-5); }
+/* 선택 상자 — 고른 값은 글자와 테두리 색으로 함께 말한다(색만으로 말하지 않는다) */
+select.form-select.con-lchk-sel { width: 92px; height: var(--ctl-sm); min-height: var(--ctl-sm); padding-top: 0; padding-bottom: 0; font-size: var(--fs-14); color: var(--text-gray); flex-shrink: 0; }
+select.form-select.con-lchk-sel.is-y { border-color: var(--main-dark); color: var(--main-dark); font-weight: var(--fw-semibold); }
+select.form-select.con-lchk-sel.is-n { border-color: var(--status-danger-fg); color: var(--status-danger-fg); font-weight: var(--fw-semibold); }
+/* 체크 변경 이력 — 접어 두고 필요할 때 펼친다(키보드로 열린다) */
+.con-lhist { margin-top: var(--sp-1); font-size: var(--fs-13); color: var(--text-gray); }
+.con-lhist > summary { cursor: pointer; width: max-content; min-height: 24px; color: var(--main-dark); text-decoration: underline; }
+.con-lhist > summary:focus-visible { outline: 2px solid var(--main); outline-offset: 2px; border-radius: var(--radius-xs); }
+.con-lhist ol { margin: var(--sp-1) 0 0; padding-left: var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-0-5); }
+.con-lhist b { font-weight: var(--fw-semibold); color: var(--text-black); }
+.con-acts .btn { white-space: nowrap; }
+.con-table td { font-variant-numeric: tabular-nums; }
+.con-table th:has(.con-th-num), .con-table td:has(.con-amt) { text-align: right; }
+.con-amt { white-space: nowrap; }
+.con-name { min-width: 160px; }
+/* 1280px 에서는 서약서 칸까지 다 들어오지 않는다 — 옆으로 넘겨도 고르기 칸·사업명은 왼쪽에 붙어 있어 어느 계약인지 잃지 않는다 */
+.con-table th:has(#cn-selall), .con-table td:has(> input[type="checkbox"]) { width: 42px; min-width: 42px; }
+/* 좁은 화면(767px 이하)에서는 고정 칸이 화면 대부분을 덮어 고정하지 않는다 */
+@media (min-width: 768px) {
+  .con-table th:has(#cn-selall), .con-table td:has(> input[type="checkbox"]) { position: sticky; left: 0; z-index: var(--z-base); }
+  .con-table th:has(.con-th-name), .con-table td:has(.con-name) { position: sticky; left: 0; z-index: var(--z-base); box-shadow: inset -1px 0 0 var(--card-line); }
+  .con-table:has(#cn-selall) th:has(.con-th-name), .con-table:has(#cn-selall) td:has(.con-name) { left: 42px; }
+  .con-table thead th:has(#cn-selall), .con-table thead th:has(.con-th-name) { background: var(--gray-100); }
+  .con-table tbody td:has(> input[type="checkbox"]), .con-table tbody td:has(.con-name) { background: var(--surface); }
+  .con-table tbody tr:hover td:has(> input[type="checkbox"]), .con-table tbody tr:hover td:has(.con-name) { background: var(--page-bg); }
+}
+.con-name-meta { margin-top: var(--sp-1); font-size: var(--fs-13); color: var(--text-gray); }
+.con-name-meta .chip-mini { margin-right: var(--sp-1); }
+.con-period { white-space: nowrap; }
+.con-co { min-width: 96px; max-width: 140px; }
+.con-table input[type="checkbox"] { width: 18px; height: 18px; cursor: pointer; }
+/* 고른 줄은 옅은 브랜드 색으로 — 체크 하나만으로는 긴 표에서 어느 줄을 골랐는지 놓친다 */
+.con-table tbody tr:has(> td > input[type="checkbox"]:checked) td,
+.con-table tbody tr:has(> td > input[type="checkbox"]:checked) td:has(.con-name),
+.con-table tbody tr:has(> td > input[type="checkbox"]:checked) td:has(> input[type="checkbox"]) { background: var(--brand-50); }
+.con-bulkbar { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; margin-bottom: var(--sp-2); padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--main); border-radius: var(--radius-md); background: var(--surface); font-size: var(--fs-13); }
+.con-bulkbar .con-bulk-undo { margin-left: auto; }
+@media (max-width: 767px) {
+  /* 좁은 화면 — 검색이 한 줄을 다 쓰고, 조건 버튼은 그 아래 두 칸씩, 펼친 목록은 막대 폭 전체(GitLab · Red Hat) */
+  .dy-fbar #cn-q { min-width: 0; flex-basis: 100%; }
+  .dy-fbar-dd { width: 100%; display: grid; grid-template-columns: 1fr 1fr; }
+  .dy-fwrap { position: static; }
+  .dy-fbtn { width: 100%; justify-content: space-between; }
+  .dy-fpop { left: 0; right: 0; max-width: none; }
+  .dy-facet-sort { margin-left: 0; }
+  .con-name { min-width: 160px; }
+  /* 판정 탭 5개가 57px 씩 눌려 «안│함»처럼 끊긴다 — 좁은 화면에서는 줄을 바꿔 세 칸씩 놓는다 */
+  .con-tabs { flex-wrap: wrap; }
+  .con-tabs .tab { flex: 1 1 30%; white-space: nowrap; }
+  .dy-facet-total { margin-left: 0; flex-basis: 100%; }
+}
 
 .rl-imp-cards { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; }
 
