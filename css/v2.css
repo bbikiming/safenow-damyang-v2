@@ -2834,6 +2834,11 @@ textarea.bgt-in { resize: vertical; min-height: 44px; line-height: 1.5; text-ali
 .con-table th:has(.con-th-legal), .con-table td:has(> .con-lchk-sel), .con-table td:has(> .con-lna), .con-table td:has(> .chip-status) { text-align: center; }
 .con-th-legal { display: inline-block; line-height: 1.35; white-space: normal; word-break: keep-all; }
 .con-lna { color: var(--text-gray); }
+.con-fix { margin-left: calc(var(--sp-2) * -1); }
+.con-fixed { margin-left: var(--sp-1); }
+.con-fixlog { margin-top: var(--sp-3); padding-top: var(--sp-2); border-top: 1px solid var(--card-line); font-size: var(--fs-13); }
+.con-fixlog ol { margin: var(--sp-1) 0 0; padding-left: var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-0-5); }
+.btn.con-del { margin-right: auto; color: var(--status-danger-fg); border-color: var(--status-danger-fg); }
 .table-compact.con-table th, .table-compact.con-table td { padding-left: var(--sp-2-5); padding-right: var(--sp-2-5); }
 /* 한글은 기본값이면 음절 사이 아무 데서나 줄이 바뀐다(«증설공사(1 / 단계)») — 띄어쓰기에서만 바꾸고, 띄어쓰기 없는 긴 낱말만 예외로 자른다 */
 .con-table td { word-break: keep-all; overflow-wrap: break-word; line-height: 1.5; }

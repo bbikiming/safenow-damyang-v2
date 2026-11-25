@@ -22,7 +22,7 @@
     'use strict';
     const V = () => global.DYV2;
     const R = () => global.DYROLE;
-    const SKEY = 'dy-contract-v4';   /* v3(2026-11-25): 법정 3항목 이행 체크(chk) · v4(같은 날): 체크 변경 이력(chkLog) */
+    const SKEY = 'dy-contract-v6';   /* v3(2026-11-25): 법정 3항목 이행 체크(chk) · v4(같은 날): 체크 변경 이력(chkLog) */
 
     /* 파일 머리글 — 줄바꿈·공백을 지운 이름으로 찾는다(실제 파일 머리글이 «계약해지\r\n여부»처럼 줄이 갈려 있다).
        열 순서로 찾지 않는다 — e호조 화면에서 내려받는 열 구성이 바뀌어도 이름이 같으면 읽힌다. */
@@ -86,6 +86,9 @@
             mgr: '', mgrSt: '미시행',
             chk: {},   /* 법정 3항목 이행 체크 { k: { v:'Y'|'N', by, at } } — 11-20 팀장 보고 14:45 */
             chkLog: [], /* 체크 변경 이력 [{ k, from, to, by, at }] — 덮어쓰면 «누가 했음을 안 함으로 바꿨나»가 사라진다 */
+            deptFix: '', /* 감독부서 고침 — e호조 감독부서가 조직도 이름과 다를 때 재난안전과가 고른 조직도 부서. 원장 값은 그대로 둔다(재반입이 덮지 않게) */
+            fixLog: [], /* 정보 고침 이력 [{ field, from, to, by, at, reason }] — 구분·감독부서·직접 등록 값 */
+            recheck: null, /* 재반입으로 금액·기간이 바뀐 계약 { at, what } — 누가 체크를 다시 고르면 풀린다 */
         }, o);
     }
     function split(period) {
@@ -98,6 +101,7 @@
           계약기간은 목록 화면에 없어 10건 중 1건만 있다(지어내지 않는다). 재난안전과 박안전이 계약 뒤
           며칠 안에 «대상»으로 판정한 상태다(2026-11-13 기준 예시 이력 — 판정일은 계약일 + 3~6일).
        ② 직접 등록한 공사 4건(감독부서는 조직도 부서) — 끝난 공사 1 · 진행 중 3(그중 하나는 50억 이상이라 안전관리자 선임 대상).
+          수급업체는 직접 등록의 필수 칸이라 예시 이름을 «(예시)»를 붙여 둔다(비어 있으면 [고치기]가 막힌다 — 2026-11-25 점검).
        e호조 반입분은 시드로 두지 않는다 — 실제 파일을 올려야 들어온다. */
     function seed() {
         const NO_SITE = ['4172', '4171', '4164'];   /* 정책연구 · 교통성검토 · 설계안정성검토 — 현장 작업 없음 */
@@ -120,16 +124,16 @@
                 duty: NO_SITE.indexOf(a[0]) >= 0 ? '아니오' : '예' });
         });
         const org = [
-            blank({ id: 'M-1', src: 'manual', kind: '공사', cat: '공사', name: '군도 5호선 정비공사', dept: '건설과', start: '2026-03-02', end: '2026-10-30', amount: 1240000000,
+            blank({ id: 'M-1', src: 'manual', kind: '공사', cat: '공사', name: '군도 5호선 정비공사', dept: '건설과', co: '(예시)군도건설', brn: '', start: '2026-03-02', end: '2026-10-30', amount: 1240000000,
                     judge: '대상', judgedBy: '박안전', judgedAt: '2026-02-26 10:30', duty: '예', startFix: '2026-03-04', mgrSt: '완료',
                     chk: { oshcost: { v: 'Y', by: '박현장', at: '2026-03-06 10:12' }, tech: { v: 'Y', by: '박현장', at: '2026-03-06 10:13' } } }),
-            blank({ id: 'M-2', src: 'manual', kind: '공사', cat: '공사', name: '담양정수장 내진보강 공사', dept: '물순환사업소', start: '2026-06-01', end: '2026-12-20', amount: 870000000,
+            blank({ id: 'M-2', src: 'manual', kind: '공사', cat: '공사', name: '담양정수장 내진보강 공사', dept: '물순환사업소', co: '(예시)정수토건', start: '2026-06-01', end: '2026-12-20', amount: 870000000,
                     judge: '대상', judgedBy: '박안전', judgedAt: '2026-05-27 14:00', duty: '예', startFix: '2026-06-03', mgrSt: '완료',
                     chk: { oshcost: { v: 'Y', by: '하정수', at: '2026-06-05 15:40' }, tech: { v: 'Y', by: '하정수', at: '2026-06-05 15:41' } } }),
-            blank({ id: 'M-3', src: 'manual', kind: '공사', cat: '공사', name: '담양 공공하수처리시설 증설공사(1단계)', dept: '물순환사업소', start: '2026-09-14', end: '2027-12-31', amount: 6480000000,
+            blank({ id: 'M-3', src: 'manual', kind: '공사', cat: '공사', name: '담양 공공하수처리시설 증설공사(1단계)', dept: '물순환사업소', co: '(예시)하수환경건설', start: '2026-09-14', end: '2027-12-31', amount: 6480000000,
                     judge: '대상', judgedBy: '박안전', judgedAt: '2026-09-08 11:20', duty: '예', startFix: '2026-09-21', mgr: '', mgrSt: '진행',
                     chk: { oshcost: { v: 'Y', by: '하정수', at: '2026-09-23 09:30' }, tech: { v: 'Y', by: '하정수', at: '2026-09-23 09:31' }, ledger: { v: 'N', by: '하정수', at: '2026-09-23 09:32' } } }),
-            blank({ id: 'M-4', src: 'manual', kind: '공사', cat: '공사', name: '담양종합체육관 지붕 방수 보수공사', dept: '문화체육과', start: '2026-10-19', end: '2026-12-18', amount: 386000000,
+            blank({ id: 'M-4', src: 'manual', kind: '공사', cat: '공사', name: '담양종합체육관 지붕 방수 보수공사', dept: '문화체육과', co: '(예시)방수공업', start: '2026-10-19', end: '2026-12-18', amount: 386000000,
                     judge: '대상', judgedBy: '박안전', judgedAt: '2026-10-14 09:45' }),
         ];
         /* 예시 체크는 이력도 함께 — 처음 고른 기록 한 줄씩 */
@@ -192,10 +196,11 @@
        «산업안전보건관리비 계상이 돼 있냐 기술지도 지도하고 있냐 안전보건대장 … 이것만 법적 사항들만 계속 체크».
        군이 수급인 자료를 받아 입력·평가하지 않고, 그 계약 감독부서가 «했다/안 했다»만 남긴다.
        체크할 수 있는 항목 = legal() 이 낸 항목 중 판정 보류(hold)가 아닌 것. 보류·금액 미상은 체크 대상이 아니다. */
-    function checkItems(r) { const L = legal(r); return L.state === 'some' ? L.items.filter(i => !i.hold) : []; }
-    function actOf(k) { const L = LEGAL.find(x => x.k === k); return L ? L.act : k; }
+    function checkItems(r) { if (r.cancel === 'Y') return []; const L = legal(r); return L.state === 'some' ? L.items.filter(i => !i.hold) : []; }
+    function actOf(k) { if (k === 'recheck') return '값 바뀜 다시 확인'; const L = LEGAL.find(x => x.k === k); return L ? L.act : k; }
     /* na(공사 아님·기준 미만) · todo(금액 미상·판정 보류·아직 안 고른 항목) · no(하나라도 «안 함») · done(전부 «했음») */
     function checkState(r) {
+        if (r.cancel === 'Y') return 'na';   /* 해지된 계약은 체크 대상이 아니다 — 이미 남긴 체크는 지우지 않는다 */
         const L = legal(r);
         if (L.state === 'na' || L.state === 'none') return 'na';
         if (L.state === 'unknown' || L.items.some(i => i.hold)) return 'todo';
@@ -204,7 +209,14 @@
         return items.every(i => c[i.k] && c[i.k].v === 'Y') ? 'done' : 'todo';
     }
     function checkLog(r, k) { return (r.chkLog || []).filter(e => !k || e.k === k); }
-    function checkText(v) { return v === 'Y' ? '했음' : v === 'N' ? '안 함' : '확인 전'; }
+    function checkText(v) { return v === 'Y' ? '했음' : v === 'N' ? '안 함' : v === 'OK' ? '확인함' : '확인 전'; }
+    /* «값 바뀜 — 다시 확인»을 값은 그대로 둔 채 확인했다고 남긴다 — 값이 맞으면 고를 것이 없어 표시를 풀 길이 없었다 */
+    function clearRecheck(id) {
+        const r = get(id); if (!r || !r.recheck) return { ok: false, why: '다시 확인할 것이 없습니다' };
+        if (!canActRow(r)) return { ok: false, why: (deptOf(r) || '감독부서') + ' 담당자가 확인합니다' };
+        (r.chkLog = r.chkLog || []).push({ k: 'recheck', from: '', to: 'OK', by: actor(), at: stamp(), what: r.recheck.what });
+        r.recheck = null; save(); return { ok: true };
+    }
     function setCheck(id, k, v) {
         const r = get(id); if (!r) return { ok: false, why: '계약을 찾을 수 없습니다' };
         if (!canActRow(r)) return { ok: false, why: (r.dept ? r.dept + ' ' : '감독부서 ') + '담당자가 체크합니다' };
@@ -217,6 +229,7 @@
         const by = actor(), at = stamp();
         if (v) r.chk[k] = { v: v, by: by, at: at }; else delete r.chk[k];
         r.chkLog.push({ k: k, from: from, to: v, by: by, at: at });
+        r.recheck = null;   /* 누가 다시 골랐으면 «다시 확인» 표시를 푼다 */
         save(); return { ok: true, row: r };
     }
 
@@ -225,7 +238,8 @@
 
     /* ── 권한 — 반입·판정은 주관부서 담당자, 착공일·점검은 그 계약 감독부서 담당자(주관부서 포함) ── */
     function canManage() { const D = R(); return !D || D.canAct(D.OWNER_DEPT); }
-    function deptIdOf(r) { return V().deptIdOf ? V().deptIdOf(r.dept) : ''; }
+    function deptOf(r) { return r.deptFix || r.dept || ''; }
+    function deptIdOf(r) { return V().deptIdOf ? V().deptIdOf(deptOf(r)) : ''; }
     /* 계약 줄의 처리(착공일·점검표·위험성평가 확인·서약서)는 그 계약 **사업부서 담당자**와 주관부서 담당자만 한다.
        사업부서가 조직도에 없으면(deptIdOf → '') canAct('') 가 «부서 없는 전사 항목»으로 읽혀 **모든 부서 담당자가
        통과**했다 — 운영 P06(담양읍 계정에 관광과·건설과 계약의 [점검표 작성]·[첨부]가 열림)이 그 구멍이다.
@@ -291,8 +305,23 @@
                 LEDGER.forEach(k => { if (String(ex[k]) !== String(L[k])) prev[k] = ex[k]; });
                 const wasMissing = ex.missing;
                 if (Object.keys(prev).length || wasMissing) {
-                    imp.changed.push({ id: ex.id, prev: prev, missing: wasMissing, changed: ex.changed });
+                    imp.changed.push({ id: ex.id, prev: prev, missing: wasMissing, changed: ex.changed, recheck: ex.recheck, chk: JSON.parse(JSON.stringify(ex.chk || {})), chkLogN: (ex.chkLog || []).length });
+                    const beforeKeys = checkItems(ex).map(i => i.k);
                     LEDGER.forEach(k => { ex[k] = L[k]; });
+                    /* 금액·기간이 바뀌면 법정 항목이 달라질 수 있다 — 더는 걸리지 않는 항목의 체크는 이력에 남기고 비운다
+                       (남겨 두면 금액이 다시 오를 때 확인 없이 «했음»이 되살아난다). 체크가 있던 계약에는 «다시 확인»을 단다. */
+                    const keyChanged = ['amount', 'start', 'signed', 'end', 'kind'].filter(k => k in prev);
+                    if (keyChanged.length && Object.keys(ex.chk || {}).length) {
+                        const afterKeys = checkItems(ex).map(i => i.k);
+                        Object.keys(ex.chk).forEach(k => {
+                            if (afterKeys.indexOf(k) >= 0) return;
+                            (ex.chkLog = ex.chkLog || []).push({ k: k, from: ex.chk[k].v, to: '', by: '반입(값 변경)', at: imp.at });
+                            delete ex.chk[k];
+                        });
+                        const fmt = (k, v) => k === 'amount' ? (Number(v) || 0).toLocaleString('ko-KR') + '원' : (v || '-');
+                        ex.recheck = { at: imp.at, what: keyChanged.map(k => ({ amount: '계약금액', start: '시작일', signed: '계약일', end: '종료일', kind: '계약종류' })[k] + ' ' + fmt(k, prev[k]) + ' → ' + fmt(k, ex[k])).join(' · '),
+                            before: beforeKeys };
+                    }
                     ex.missing = false;
                     if (Object.keys(prev).length && ex.judge !== '미판정') ex.changed = true;
                 }
@@ -323,7 +352,8 @@
         const blk = undoBlockers(imp);
         if (blk.length) return { ok: false, why: '이 반입으로 들어온 계약 중 ' + blk.length + '건은 이미 판정·착공일·법정 의무 체크 기록이 있어 되돌릴 수 없습니다' };
         st.rows = st.rows.filter(r => imp.added.indexOf(r.id) < 0);
-        imp.changed.forEach(c => { const r = get(c.id); if (!r) return; Object.assign(r, c.prev); r.missing = c.missing; r.changed = c.changed; });
+        imp.changed.forEach(c => { const r = get(c.id); if (!r) return; Object.assign(r, c.prev); r.missing = c.missing; r.changed = c.changed;
+            if (c.chk) { r.chk = c.chk; r.recheck = c.recheck || null; if (r.chkLog && c.chkLogN != null) r.chkLog = r.chkLog.slice(0, c.chkLogN); } });
         imp.missingSet.forEach(i => { const r = get(i); if (r) r.missing = false; });
         (imp.prevImport || []).forEach(x => { const r = get(x.id); if (r) r.importId = x.importId; });
         imp.undone = true; save();
@@ -386,12 +416,53 @@
         });
         return out;
     }
+    /* ── 정보 고침 — 구분·감독부서는 재난안전과, 직접 등록 값은 그 부서 담당자·재난안전과. 사유와 함께 이력에 남긴다 ── */
+    function fixRow(id, d, reason) {
+        const r = get(id); if (!r) return { ok: false, why: '계약을 찾을 수 없습니다' };
+        const why = String(reason || '').trim();
+        const isManual = r.src === 'manual';
+        if (!isManual && !canManage()) return { ok: false, why: '구분·감독부서 고침은 재난안전과 담당자가 합니다' };
+        if (isManual && !canActRow(r) && !canManage()) return { ok: false, why: (deptOf(r) || '감독부서') + ' 담당자가 고칩니다' };
+        if (!isManual && !why) return { ok: false, why: '고치는 사유를 적어 주세요 — e호조 원장과 다른 값을 쓰는 근거입니다' };
+        const by = actor(), at = stamp(), log = [];
+        const set = (field, label, to) => {
+            const from = field === 'dept' && !isManual ? deptOf(r) : r[field];
+            if (to == null || String(from == null ? '' : from) === String(to)) return;
+            log.push({ field: label, from: from == null ? '' : String(from), to: String(to), by: by, at: at, reason: why });
+            if (field === 'dept' && !isManual) r.deptFix = (to === r.dept ? '' : to);
+            else r[field] = to;
+        };
+        if (d.cat != null) { if (CATS.indexOf(d.cat) < 0) return { ok: false, why: '구분 값이 잘못됐습니다' }; set('cat', '구분', d.cat); }
+        if (d.dept != null) set('dept', '감독부서', d.dept);
+        if (isManual) {
+            if (d.name != null) set('name', '사업명', d.name);
+            if (d.co != null) set('co', '수급업체', d.co);
+            if (d.brn != null) set('brn', '사업자등록번호', d.brn);
+            if (d.start != null) { set('start', '계약 시작', d.start); r.signed = r.start; }
+            if (d.end != null) set('end', '계약 종료', d.end);
+            if (d.amount != null) set('amount', '계약금액', d.amount);
+        }
+        if (!log.length) return { ok: true, row: r, same: true };
+        (r.fixLog = r.fixLog || []).push.apply(r.fixLog, log);
+        save(); return { ok: true, row: r, n: log.length };
+    }
+    /* 직접 등록 삭제 — 사유 필수. 지운 계약은 기록(체크·이력 포함)을 «삭제한 계약»에 남긴다 */
+    function removeManual(id, reason) {
+        const st = state(), r = get(id);
+        if (!r || r.src !== 'manual') return { ok: false, why: '직접 등록한 계약만 지울 수 있습니다' };
+        if (!canActRow(r) && !canManage()) return { ok: false, why: (deptOf(r) || '감독부서') + ' 담당자가 지웁니다' };
+        const why = String(reason || '').trim();
+        if (!why) return { ok: false, why: '지우는 사유를 적어 주세요' };
+        (st.removed = st.removed || []).push({ row: JSON.parse(JSON.stringify(r)), by: actor(), at: stamp(), reason: why });
+        st.rows = st.rows.filter(x => x.id !== id);
+        save(); return { ok: true };
+    }
     function maskBrn(b) { return b && b.length === 10 ? b.slice(0, 3) + '-' + b.slice(3, 5) + '-*****' : ''; }
 
     global.DYCON = {
         COLS, KEEP, CATS, LEGAL, MGR_MIN, BANDS, bandOf, wonShort,
         state, rows, get, roundOf, startOf, startBasis, periodBad, amountOk, flagged, inRound, ended,
-        legal, mgrDuty, canManage, canActRow, deptIdOf, checkItems, checkState, setCheck, actOf, checkLog, checkText,
+        legal, mgrDuty, canManage, canActRow, deptIdOf, checkItems, checkState, setCheck, actOf, checkLog, checkText, deptOf, fixRow, removeManual, clearRecheck,
         parse, applyImport, lastImport, undoImport, setJudge, undoBulk, setAttrs, setStartFix, setMgr,
         addManual, updateManual, vendors, maskBrn,
         reset() { ST = seed(); save(); },

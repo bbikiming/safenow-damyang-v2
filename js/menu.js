@@ -2595,7 +2595,7 @@
             };
             const rowGate = (r, what) => {
                 if (C.canActRow(r)) return false;
-                V.toast(what + V.josa(what, '은', '는') + ' ' + (r.dept ? r.dept + ' ' : '감독부서 ') + '담당자가 합니다' + (canAct() ? '' : ' — 관리감독자는 조회만 합니다.'));
+                V.toast(what + V.josa(what, '은', '는') + ' ' + (C.deptOf(r) ? C.deptOf(r) + ' ' : '감독부서 ') + '담당자가 합니다' + (canAct() ? '' : ' — 관리감독자는 조회만 합니다.'));
                 return true;
             };
 
@@ -2605,7 +2605,7 @@
                 if (skip !== 'tab' && S.tab !== '전체' && (LIGHT ? !inTab(r, S.tab) : r.judge !== S.tab)) return false;
                 if (S.q) {
                     const q = S.q.toLowerCase();
-                    if (![r.name, r.co, r.mngNo, r.srcNo, r.dept].some(x => String(x || '').toLowerCase().indexOf(q) >= 0)) return false;
+                    if (![r.name, r.co, r.mngNo, r.srcNo, C.deptOf(r)].some(x => String(x || '').toLowerCase().indexOf(q) >= 0)) return false;
                 }
                 if (skip !== 'cats' && S.cats.length && S.cats.indexOf(r.cat) < 0) return false;
                 if (skip !== 'bands') {
@@ -2616,11 +2616,13 @@
                         if (S.max != null && r.amount > S.max) return false;
                     }
                 }
-                if (skip !== 'depts' && S.depts.length && S.depts.indexOf(r.dept || '') < 0) return false;
+                if (skip !== 'depts' && S.depts.length && S.depts.indexOf(C.deptOf(r)) < 0) return false;
                 if (skip !== 'legals' && S.legals.length && !legalKeys(r).some(k => S.legals.indexOf(k) >= 0)) return false;
                 if (S.flag && !(C.flagged(r) || r.missing || r.changed)) return false;
                 /* 기본 보기는 이번 회차와 기간이 겹치는 계약 — 기간이 뒤집혀 판정할 수 없는 계약은 빼지 않는다(숨기면 고칠 기회가 없다) */
-                if (!S.wide && C.inRound(r, rd) === false) return false;
+                /* 단, 현황표 모드에서 «확인 남음»·«안 함» 계약은 회차와 무관하게 남긴다 — 법정 의무는 계약마다 한 번이라
+                   지난 회차에 놓친 계약을 회차로 거르면 조용히 묻힌다(2026-11-25 시나리오 점검 #1) */
+                if (!S.wide && C.inRound(r, rd) === false && !(LIGHT && ['todo', 'no'].indexOf(C.checkState(r)) >= 0)) return false;
                 return true;
             };
             /* ── 정렬 ── 값이 없는 계약(금액 없음·기간 미확인)은 방향과 무관하게 맨 뒤 — 앞에 오면 «가장 큰/작은 계약»이 빈 줄로 가려진다 */
@@ -2717,7 +2719,8 @@
                     '<ul style="font-size:var(--fs-12); color:var(--text-gray); margin:10px 0 0; padding-left:18px; line-height:1.7;">' +
                         '<li>받는 칸 — ' + Object.values(C.COLS).join(' · ') + ' (하나라도 없으면 파일 전체를 받지 않습니다)</li>' +
                         '<li>받아 두는 칸 — ' + Object.values(C.KEEP).join(' · ') + ' · 재무 집행 칸(지급·선급 등)은 받지 않습니다</li>' +
-                        '<li>새 계약은 «미판정»으로 오릅니다 — 점검할 계약은 [판정]으로 고릅니다</li>' +
+                        (LIGHT ? '<li>공사는 계약금액으로 법정 의무가 자동으로 붙고, 감독부서가 항목마다 «했음 / 안 함»을 고릅니다</li>'
+                            : '<li>새 계약은 «미판정»으로 오릅니다 — 점검할 계약은 [판정]으로 고릅니다</li>') +
                         '<li>이번 파일에 없는 계약은 지우지 않고 «최근 파일에 없음»으로 둡니다 · 판정·착공일 등 이 화면에서 정한 값은 덮지 않습니다</li>' +
                     '</ul>',
                     '<button class="btn btn-secondary" onclick="DYV2.closeModal()">취소</button>' +
@@ -2995,6 +2998,90 @@
                 panel.scrollIntoView({ block: 'nearest' });
             }
 
+            /* ── 계약 고치기 (2026-11-25 시나리오 점검 #3·#4·#6) ──
+               직접 등록: 그 부서 담당자·재난안전과가 값 전부를 고치고 지운다(CLAUDE.md §4 «회수 경로»).
+               반입분: 원장 값(e호조)은 그대로 두고 재난안전과가 **구분**과 **감독부서**만 사유와 함께 고친다 —
+               «물품»으로 온 설치 공사는 구분이 틀려 법정 의무가 빠지고, 조직도에 없는 감독부서는 그 부서가 체크하지 못한다. */
+            PG.conFix = id => {
+                const r = C.get(id); if (!r) return;
+                if (!canFix(r)) { V.toast(r.src === 'manual' ? (C.deptOf(r) || '감독부서') + ' 담당자가 고칩니다' : '구분·감독부서 고침은 재난안전과 담당자가 합니다'); return; }
+                const manual = r.src === 'manual';
+                const catSel = '<select class="form-select" id="cf-cat">' + C.CATS.map(c => '<option' + (c === r.cat ? ' selected' : '') + '>' + c + '</option>').join('') + '</select>';
+                const deptCtl = C.canManage()
+                    ? '<div class="orgpick-field" id="cn-dept-field"><div style="display:flex; gap:6px;"><input type="text" id="cn-dept" readonly value="' + esc(C.deptOf(r)) + '" placeholder="조직도에서 부서 선택" style="flex:1;">' +
+                        '<button type="button" class="btn btn-outline" onclick="ORGPICK.toggle(\'cn-dept-field\', \'dept\', \'PG.conPickDept\')">조직도</button></div></div>'
+                    : '<div><input type="text" id="cn-dept" readonly value="' + esc(C.deptOf(r)) + '" style="width:100%;"></div>';
+                const log = (r.fixLog || []).slice().reverse();
+                const body =
+                    (manual ? '' : '<div class="edoc-linkcard">e호조 원장 값은 바꾸지 않습니다 — 계약종류 «' + esc(r.kind || '-') + '» · 감독부서 «' + esc(r.dept || '-') + '». 여기서 고친 구분·감독부서로 법정 의무와 체크할 부서를 정합니다.</div>') +
+                    '<div class="preset-form-grid">' +
+                    (manual
+                        ? '<span class="k">사업명 <span class="req">*</span></span><input type="text" id="cf-name" value="' + esc(r.name) + '">' +
+                          '<span class="k">구분 <span class="req">*</span></span>' + catSel +
+                          '<span class="k">계약기간 <span class="req">*</span></span><div style="display:flex; gap:6px;"><input type="date" id="cf-from" value="' + esc(r.start || r.signed || '') + '" aria-label="계약 시작일"><input type="date" id="cf-to" value="' + esc(r.end || '') + '" aria-label="계약 종료일"></div>' +
+                          '<span class="k">계약금액 <span class="req">*</span></span><input type="text" id="cf-amt" inputmode="numeric" value="' + (C.amountOk(r) ? r.amount : '') + '">' +
+                          '<span class="k">수급업체 <span class="req">*</span></span><input type="text" id="cf-co" value="' + esc(r.co || '') + '">' +
+                          '<span class="k">감독부서 <span class="req">*</span></span>' + deptCtl +
+                          '<span class="k">사업자등록번호 <span class="opt">선택</span></span><input type="text" id="cf-brn" inputmode="numeric" value="' + esc(r.brn || '') + '">' +
+                          '<span class="k">고치는 사유 <span class="opt">선택</span></span><input type="text" id="cf-why" placeholder="예: 금액 오기 정정">'
+                        : '<span class="k">구분 <span class="req">*</span></span>' + catSel +
+                          '<span class="k">감독부서 <span class="req">*</span></span>' + deptCtl +
+                          '<span class="k">고치는 사유 <span class="req">*</span></span><input type="text" id="cf-why" placeholder="예: 실제로는 정수장 안 설치 공사 / 조직도상 물순환사업소">') +
+                    '</div>' +
+                    (log.length ? '<div class="con-fixlog"><b>고침 이력 ' + log.length + '건</b><ol>' + log.map(e =>
+                        '<li>' + esc(e.field) + ' ' + esc(e.from || '-') + ' → ' + esc(e.to) + ' <span class="file-hint">' + esc(e.by) + ' · ' + esc(e.at) + (e.reason ? ' · ' + esc(e.reason) : '') + '</span></li>').join('') + '</ol></div>' : '');
+                V.openModal('계약 고치기 — ' + esc(r.name), body,
+                    (manual ? '<button class="btn btn-outline con-del" onclick="PG.conDelAsk(\'' + id + '\')">삭제</button>' : '') +
+                    '<button class="btn btn-secondary" onclick="DYV2.closeModal()">취소</button>' +
+                    '<button class="btn btn-primary" onclick="PG.conFixSave(\'' + id + '\')">저장</button>');
+            };
+            PG.conFixSave = id => {
+                const r = C.get(id); if (!r) return;
+                const val = k => ((document.getElementById(k) || {}).value || '').trim();
+                const d = { cat: val('cf-cat'), dept: val('cn-dept') };
+                if (!d.dept) { V.toast('감독부서를 고르세요 — 그 부서가 법정 의무를 체크합니다.'); return; }
+                if (r.src === 'manual') {
+                    const amt = val('cf-amt').replace(/,/g, ''), from = val('cf-from'), to = val('cf-to');
+                    d.name = val('cf-name'); d.co = val('cf-co'); d.brn = val('cf-brn').replace(/\D/g, '');
+                    if (!d.name) { V.toast('사업명을 입력하세요.'); return; }
+                    if (!d.co) { V.toast('수급업체명을 입력하세요.'); return; }
+                    if (d.brn && d.brn.length !== 10) { V.toast('사업자등록번호 10자리를 확인하세요.'); return; }
+                    if (!from || !to) { V.toast('계약 기간을 확인하세요 — 시작일과 종료일을 모두 입력하세요.'); return; }
+                    if (from > to) { V.toast('종료일이 시작일보다 앞섭니다.'); return; }
+                    if (!/^\d+$/.test(amt) || Number(amt) <= 0) { V.toast('계약금액을 원 단위 숫자로 입력하세요.'); return; }
+                    d.start = from; d.end = to; d.amount = Number(amt);
+                }
+                const res = C.fixRow(id, d, val('cf-why'));
+                if (!res.ok) { V.toast(res.why); return; }
+                V.closeModal();
+                if (res.same) { V.toast('바뀐 값이 없습니다'); return; }
+                const its = C.checkItems(res.row);
+                V.toast('고쳤습니다(' + res.n + '건) — ' + (its.length ? '법정 의무: ' + its.map(i => C.actOf(i.k)).join(' · ') : '금액 기준 법정 의무 없음'));
+                render();
+            };
+            /* 삭제 확인은 새 모달이 아니라 고치기 창 안 인라인 패널(단일 모달 규칙). 무엇이 사라지는지 수로 밝힌다 */
+            PG.conDelAsk = id => {
+                const r = C.get(id); if (!r) return;
+                const host = document.querySelector('#v2-modal .modal-body'); if (!host) return;
+                const old = document.getElementById('cf-del'); if (old) { old.remove(); return; }
+                const chkN = Object.keys(r.chk || {}).length, logN = (r.chkLog || []).length;
+                const panel = document.createElement('div');
+                panel.id = 'cf-del'; panel.className = 'stack-inline';
+                panel.innerHTML =
+                    '<div class="stack-inline-head"><span>이 계약을 지웁니다</span><button type="button" class="modal-close" onclick="PG.conDelAsk(\'' + id + '\')" aria-label="닫기">&times;</button></div>' +
+                    '<div class="stack-inline-body">목록에서 빠집니다' + (chkN || logN ? ' — 법정 의무 체크 ' + chkN + '건과 변경 이력 ' + logN + '건도 목록에서 사라집니다(삭제 기록에는 남습니다)' : '') + '.' +
+                        '<div style="margin-top:8px;"><label class="form-label" for="cf-del-why">지우는 사유 <span class="req">*</span></label><input type="text" id="cf-del-why" class="form-input" placeholder="예: 같은 계약을 두 번 등록함"></div></div>' +
+                    '<div class="stack-inline-foot"><button class="btn btn-sm btn-secondary" onclick="PG.conDelAsk(\'' + id + '\')">취소</button>' +
+                        '<button class="btn btn-sm btn-primary" onclick="PG.conDelDo(\'' + id + '\')">지우기</button></div>';
+                host.appendChild(panel); panel.scrollIntoView({ block: 'nearest' });
+                PG.conFocus('cf-del-why');
+            };
+            PG.conDelDo = id => {
+                const res = C.removeManual(id, ((document.getElementById('cf-del-why') || {}).value || '').trim());
+                if (!res.ok) { V.toast(res.why); return; }
+                V.closeModal(); V.toast('계약을 지웠습니다 — 삭제 기록에 남았습니다'); render();
+            };
+
             /* ── 점검표 · 위험성평가 실시 확인 · 서약서 — 점검 대상 계약만, 그 계약 감독부서 담당자가 ── */
             const checkGate = (r, what) => {
                 if (rowGate(r, what)) return true;
@@ -3082,11 +3169,15 @@
                 if (r.changed && !LIGHT) tags.push(chip('warning', '판정 후 변경됨', '판정한 뒤 반입한 파일에서 계약 값이 바뀌었습니다 — 판정을 다시 보세요'));
                 if (r.missing) tags.push(chip('neutral', '최근 파일에 없음', '가장 최근 반입 파일에 이 계약이 없습니다 — 지우지 않고 남깁니다'));
                 if (C.periodBad(r)) tags.push(chip('danger', '기간 확인 필요', '준공예정일이 계약일보다 이릅니다 — e호조에서 정정'));
-                if (r.cancel === 'Y') tags.push(chip('neutral', '해지'));
+                if (r.cancel === 'Y') tags.push(chip('neutral', '해지', LIGHT ? '해지된 계약 — 법정 의무 체크 대상이 아닙니다' : ''));
+                if (LIGHT && r.recheck) tags.push(chip('warning', '값 바뀜 — 다시 확인', '반입 ' + r.recheck.at + ' · ' + r.recheck.what + ' — 항목을 다시 고르거나 [확인함]을 누르면 풀립니다') +
+                    (C.canActRow(r) ? ' <button type="button" class="dy-facet-more" onclick="PG.conRecheckOk(\'' + r.id + '\')">확인함</button>' : ''));
+                if (LIGHT && !C.deptOf(r)) tags.push(chip('warning', '감독부서 없음', '체크할 부서가 없어 재난안전과가 체크합니다 — [고치기]로 부서를 정하세요'));
+                else if (LIGHT && !C.deptIdOf(r)) tags.push(chip('warning', '조직도에 없는 부서', '«' + C.deptOf(r) + '»가 조직도에 없어 그 부서 담당자가 체크할 수 없습니다 — 재난안전과가 [고치기]로 조직도 부서를 고르세요'));
                 if (r.term === '장기') tags.push('<span class="chip-mini wt">장기계속</span>');
                 /* 점검 유형은 사업명 아래 첫 표지로 붙인다 — 칸 하나를 줄여 1280px 에서 판정·점검 칸이 화면 안에 들어오게(2026-11-25) */
                 return '<div class="con-name"><b>' + esc(r.name) + '</b>' + (tags.length ? ' ' + tags.join(' ') : '') +
-                    '<div class="con-name-meta">' + catCell(r) + (r.dept ? esc(r.dept) + ' · ' : '') + (LIGHT ? srcShort(r) : srcText(r)) + '</div>' + (LIGHT ? histHtml(r) : '') + '</div>';
+                    '<div class="con-name-meta">' + catCell(r) + (C.deptOf(r) ? esc(C.deptOf(r)) + ' · ' : '') + (LIGHT ? srcShort(r) : srcText(r)) + '</div>' + (LIGHT ? histHtml(r) + fixLink(r) : '') + '</div>';
             };
             function catCell(r) {
                 return '<span class="chip-mini pdca" title="점검 유형' + (r.src === 'ehojo' && r.kind && r.kind !== r.cat ? ' — e호조 원값 ' + esc(r.kind) : '') + '">' + esc(r.cat) + '</span>' +
@@ -3140,16 +3231,30 @@
                 return b.length ? '<div class="con-acts">' + b.join('') + '</div>' : '<span class="rl-ro-none">-</span>';
             };
             /* 법정 3항목 «확인 전 / 했음 / 안 함» — 그 계약 감독부서 담당자(주관부서 포함)가 고른다. */
+            /* 그 항목이 왜 걸리지 않나 — 기술지도는 금액 말고 공사기간(1개월 미만)으로도 빠진다 */
+            const whyNot = (r, Lg) => {
+                if (Lg.k === 'tech' && r.amount >= Lg.min && r.amount < Lg.max) return '공사기간 1개월 미만';
+                if (Lg.max && r.amount >= Lg.max) return (Lg.max / 1e8).toLocaleString() + '억원 이상';
+                return (Lg.min / 1e8 >= 1 ? (Lg.min / 1e8).toLocaleString() + '억원' : (Lg.min / 1e4).toLocaleString() + '만원') + ' 미만';
+            };
+            /* [고치기] — 직접 등록은 그 부서 담당자·재난안전과가 값 전부(+삭제), 반입분은 재난안전과가 구분·감독부서만 */
+            const canFix = r => r.src === 'manual' ? (C.canActRow(r) || C.canManage()) : C.canManage();
+            const fixLink = r => {
+                const log = r.fixLog || [];
+                return (canFix(r) ? '<button type="button" class="dy-facet-more con-fix" onclick="PG.conFix(\'' + r.id + '\')">고치기</button>' : '') +
+                    (log.length ? '<span class="file-hint con-fixed" title="' + esc(log.slice(-3).map(e => e.field + ' ' + (e.from || '-') + ' → ' + e.to + ' · ' + e.by + ' ' + e.at + (e.reason ? ' · ' + e.reason : '')).join('\n')) + '">고침 ' + log.length + '건</span>' : '');
+            };
             const legalCols = r => {
                 const L = C.legal(r);
                 const dash = why => '<span class="con-lna" title="' + why + '">—</span>';
+                if (r.cancel === 'Y') return C.LEGAL.map(() => dash('해당 없음 — 해지된 계약'));
                 if (L.state === 'na') return C.LEGAL.map(() => dash('해당 없음 — 공사 아님'));
                 if (L.state === 'none') return C.LEGAL.map(() => dash('해당 없음 — 기준 금액 미만'));
                 if (L.state === 'unknown') return [chip('warning', '금액 확인 필요', '계약금액이 없어 법정 의무를 판정할 수 없습니다'), dash('금액을 알 수 없음'), dash('금액을 알 수 없음')];
                 const can = C.canActRow(r), c = r.chk || {};
                 return C.LEGAL.map(Lg => {
                     const i = L.items.find(x => x.k === Lg.k);
-                    if (!i) return dash('해당 없음 — 금액 기준 밖');
+                    if (!i) return dash('해당 없음 — ' + whyNot(r, Lg));
                     if (i.hold) return chip('warning', /기간/.test(i.label) ? '기간 확인 필요' : '판정 보류', i.label + ' — ' + i.basis);
                     const cur = c[i.k] ? c[i.k].v : '', who = c[i.k] ? c[i.k].by + ' · ' + c[i.k].at : '';
                     if (!can) return chip(cur === 'Y' ? 'success' : cur === 'N' ? 'danger' : 'neutral', C.checkText(cur), who);
@@ -3165,11 +3270,12 @@
             const histHtml = r => {
                 const log = C.checkLog(r);
                 /* 처음 고른 기록뿐이면(바꾼 적 없으면) 내지 않는다 — 그 사람·시각은 선택 상자 툴팁에 있다 */
-                if (!log.some(e => e.from)) return '';
+                if (!log.some(e => e.from || e.k === 'recheck')) return '';
                 return '<details class="con-lhist"><summary>변경 이력 ' + log.length + '건</summary><ol>' +
-                    log.slice().reverse().map(e => '<li><b>' + esc(C.actOf(e.k)) + '</b> ' + C.checkText(e.from) + ' → ' + C.checkText(e.to) +
+                    log.slice().reverse().map(e => '<li><b>' + esc(C.actOf(e.k)) + '</b> ' + (e.k === 'recheck' ? esc(e.what || '') + ' — 확인함' : C.checkText(e.from) + ' → ' + C.checkText(e.to)) +
                         ' <span class="file-hint">' + esc(e.by) + ' · ' + esc(e.at) + '</span></li>').join('') + '</ol></details>';
             };
+            PG.conRecheckOk = id => { const res = C.clearRecheck(id); if (!res.ok) { V.toast(res.why); return; } V.toast('값이 바뀐 계약을 확인했습니다 — 변경 이력에 남았습니다'); reRender(); };
             PG.conChk = (id, k, v) => {
                 const r = C.get(id); if (!r) return;
                 if (rowGate(r, '법정 의무 체크')) return;
@@ -3227,7 +3333,7 @@
                 };
                 const head = ['사업명', '구분', '감독부서', '수급업체', '계약 시작', '계약 종료', '계약금액(원)', '출처']
                     .concat(C.LEGAL.map(L => L.act)).concat(['변경 이력(건)']);
-                const rows = list.map(r => [r.name, r.cat, r.dept || '', r.co || '', C.startOf(r), r.end || '', C.amountOk(r) ? r.amount : '',
+                const rows = list.map(r => [r.name, r.cat, C.deptOf(r), r.co || '', C.startOf(r), r.end || '', C.amountOk(r) ? r.amount : '',
                     r.src === 'ehojo' ? 'e호조 ' + (r.mngNo || '') : r.src === 'gyeyak' ? '계약정보시스템 ' + (r.srcNo || '') + '(예시 자료)' : '직접 등록']
                     .concat(C.LEGAL.map(L => cell(r, L.k))).concat([C.checkLog(r).length]));
                 const cond = picked.length ? picked.map(h => h.replace(/<[^>]+>|✕/g, '').trim()).join(' · ') : '조건 없음';
@@ -3266,7 +3372,7 @@
                     '<button type="button" class="btn btn-sm btn-outline" onclick="PG.conRange()">적용</button></div>';
             /* 감독부서 — 많이 걸린 순. 길면 목록 안에서만 스크롤한다 */
             const deptCount = {};
-            all.filter(r => match(r, 'depts')).forEach(r => { const d = r.dept || ''; deptCount[d] = (deptCount[d] || 0) + 1; });
+            all.filter(r => match(r, 'depts')).forEach(r => { const d = C.deptOf(r); deptCount[d] = (deptCount[d] || 0) + 1; });
             S.depts.forEach(d => { if (!(d in deptCount)) deptCount[d] = 0; });
             const deptAll = Object.keys(deptCount).sort((a, b) => deptCount[b] - deptCount[a] || a.localeCompare(b, 'ko'));
             PG._conDepts = deptAll;
@@ -3308,7 +3414,7 @@
                 /* 결과 줄 — 건 조건이 있으면 칩, 없으면 지금 보는 범위. 오른쪽에 건수·합계 */
                 '<div class="dy-facet-picked" aria-live="polite">' +
                     (condN ? picked.join('') + '<button type="button" class="dy-facet-more" onclick="PG.conReset()">전체 해제</button>'
-                        : '<span class="dy-facet-picked-k">' + (S.wide ? '모든 기간의 계약' : esc(rd.label) + '와 기간이 겹치는 계약') + '</span>') +
+                        : '<span class="dy-facet-picked-k">' + (S.wide ? '모든 기간의 계약' : esc(rd.label) + '와 기간이 겹치는 계약' + (LIGHT ? ' · 지난 회차의 확인 남음·안 함 포함' : '')) + '</span>') +
                     /* 요약 상자를 걷으며 «자료 확인 필요»가 묻히지 않게 — 있을 때만 한 줄로 */
                     (flagN && !S.flag ? '<button type="button" class="dy-facet-more dy-facet-flag" onclick="PG.conSet(\'flag\', true)">자료 확인 필요 ' + flagN.toLocaleString() + '건 보기</button>' : '') +
                     /* 건수는 탭이 이미 말한다 — 여기서는 금액 합계만 */
@@ -3358,7 +3464,8 @@
                     periodCell(r), amtText(r)].concat(LIGHT ? legalCols(r) : [legalCell(r), '<div class="con-judge">' + judgeCell(r) + '</div>', manageCell(r)])
                 ))).replace('class="table-figma"', 'class="table-figma table-compact con-table"') + (pages > 1 ? V.pager({ page: S.page, pages: pages, total: list.length, fn: 'PG.conPage', label: '계약 목록 페이지' }) : '')
                 : '<div class="v2-empty">' + (all.length ? '조건에 맞는 계약이 없습니다.' : '아직 올리거나 등록한 계약이 없습니다.' +
-                    '<br><span style="font-size:var(--fs-12);">[e호조 파일 올리기]로 계약대장을 올리면 목록이 만들어집니다.</span>') + '</div>';
+                    '<br><span class="file-hint">' + (C.canManage() ? '[e호조 파일 올리기]로 계약대장을 올리면 목록이 만들어집니다.'
+                        : '재난안전과가 e호조 계약대장을 올리면 목록이 만들어집니다. e호조에 없는 계약은 [＋ 사업 직접 등록]으로 넣습니다.') + '</span>') + '</div>';
 
             /* 현황표 모드의 요약 상자는 탭 숫자(확인 남음·안 함·모두 했음·해당 없음)를 한 번 더 말할 뿐이라 걷었다 — 같은 축을 두 곳에서 세지 않는다(§14-12) */
             return (LIGHT ? '' : statboxes([
