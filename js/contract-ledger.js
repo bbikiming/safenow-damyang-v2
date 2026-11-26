@@ -7,12 +7,14 @@
  * 있었다(SCR-SBM-002 §6 «같은 원장을 쓴다»).
  *
  * 계약이 들어오는 경로는 둘이다 — e호조 계약대장 **파일 반입**(주관부서 담당자)과
- * **직접 등록**(e호조에 없는 계약). 반입은 점검이 아니다: 반입분은 «미판정»으로
- * 오르고, 주관부서 담당자가 판정한 계약만 점검표·평가 대상이 된다.
+ * **직접 등록**(e호조에 없는 계약). 법정 의무(산업안전보건관리비 계상 · 기술지도 계약 ·
+ * 안전보건대장 작성)는 구분·금액으로 자동으로 붙고, 그 계약 감독부서 담당자가 항목마다
+ * «했음 / 안 함»을 남긴다(11-20 팀장 보고 14:45). 2026-11-26 — 점검 대상 판정·반기 점검표·
+ * 위험성평가 확인·수급인 평가·서약서 축을 걷었다(기획-도급관리-할일·알림-레거시정리-20261126 §6).
  *
  * 계약 원장 값(관리번호·계약종류·계약명·계약일자·준공예정일자·총계약금액·업체명·
  * 사업자등록번호·감독부서)은 이 시스템이 고치지 않는다 — 다음 반입에 덮인다.
- * 사람이 정하는 값(판정·점검 유형·도급인 의무 적용·건축허가 대상·착공일 보완·
+ * 사람이 정하는 값(구분·감독부서 고침·건축허가 대상·착공일 보완·법정 의무 체크·
  * 안전관리자)은 반입이 덮지 않는다.
  *
  * 근거 — 도급관리 정의서 §6 «e호조 계약대장 파일 반입» · «점검 항목 생성 규칙»,
@@ -22,7 +24,7 @@
     'use strict';
     const V = () => global.DYV2;
     const R = () => global.DYROLE;
-    const SKEY = 'dy-contract-v6';   /* v3(2026-11-25): 법정 3항목 이행 체크(chk) · v4(같은 날): 체크 변경 이력(chkLog) */
+    const SKEY = 'dy-contract-v7';   /* v3(2026-11-25): 법정 3항목 이행 체크(chk) · v4(같은 날): 체크 변경 이력(chkLog) · v7(2026-11-26): 판정 축 제거 */
 
     /* 파일 머리글 — 줄바꿈·공백을 지운 이름으로 찾는다(실제 파일 머리글이 «계약해지\r\n여부»처럼 줄이 갈려 있다).
        열 순서로 찾지 않는다 — e호조 화면에서 내려받는 열 구성이 바뀌어도 이름이 같으면 읽힌다. */
@@ -30,13 +32,13 @@
         mngNo: '계약대장관리번호', kind: '계약종류', name: '계약명', signed: '계약일자',
         end: '준공예정일자', amount: '총계약금액', co: '업체명', brn: '사업자등록번호', dept: '감독부서',
     };
-    /* 받아 두는 칸 — 없어도 반입은 된다. 해지여부는 점검 대상에서 거르는 필터, 계약내용은 판정 근거,
+    /* 받아 두는 칸 — 없어도 반입은 된다. 해지여부는 법정 의무 체크에서 거르는 필터, 계약내용은 [고치기] 판단 근거,
        신규/장기는 «장기계속» 표시에만 쓴다. */
     const KEEP = { cancel: '계약해지여부', content: '계약내용', term: '신규/장기' };
     const LEDGER = ['kind', 'name', 'signed', 'start', 'end', 'amount', 'co', 'brn', 'dept', 'cancel', 'content', 'term'];
 
     /* 점검 유형 = RFP SFR-013 관리 항목 5분류. e호조 원값(공사·용역·물품)과 **다른 칸**이다.
-       물품은 «기타»가 기본 — 담양군 시설 안에서 설치 작업이 따를 때만 판정자가 «구매설치»로 바꾼다. */
+       물품은 «기타»가 기본 — 담양군 시설 안에서 설치 작업이 따를 때만 재난안전과가 [고치기]로 «구매설치»로 바꾼다. */
     const CATS = ['공사', '용역', '구매설치', '위탁', '기타'];
     const KIND_TO_CAT = { '공사': '공사', '용역': '용역', '물품': '기타' };
 
@@ -81,8 +83,8 @@
         return Object.assign({
             id: '', src: 'manual', mngNo: '', srcNo: '', kind: '', name: '', signed: '', start: '', end: '',
             amount: '', co: '', brn: '', dept: '', owner: '담양군', cancel: '', content: '', term: '',
-            cat: '기타', judge: '미판정', reason: '', judgedBy: '', judgedAt: '', duty: '미확인', permit: false,
-            startFix: '', missing: false, changed: false, importId: '',
+            cat: '기타', permit: false,   /* permit: 건축허가 대상 공사(1억 미만이라도 기술지도 — 시행령 §59) · [고치기]로 */
+            startFix: '', missing: false, importId: '',
             mgr: '', mgrSt: '미시행',
             chk: {},   /* 법정 3항목 이행 체크 { k: { v:'Y'|'N', by, at } } — 11-20 팀장 보고 14:45 */
             chkLog: [], /* 체크 변경 이력 [{ k, from, to, by, at }] — 덮어쓰면 «누가 했음을 안 함으로 바꿨나»가 사라진다 */
@@ -98,47 +100,41 @@
 
     /* ── 예시 자료 ──
        ① 담양군 계약정보시스템(gyeyak.damyang.go.kr) 공개 목록에서 옮겨 적은 계약 10건 — id 는 그 시스템 「번호」.
-          계약기간은 목록 화면에 없어 10건 중 1건만 있다(지어내지 않는다). 재난안전과 박안전이 계약 뒤
-          며칠 안에 «대상»으로 판정한 상태다(2026-11-13 기준 예시 이력 — 판정일은 계약일 + 3~6일).
+          계약기간은 목록 화면에 없어 10건 중 1건만 있다(지어내지 않는다). 전부 용역이라 법정 의무(공사만)는 없다.
        ② 직접 등록한 공사 4건(감독부서는 조직도 부서) — 끝난 공사 1 · 진행 중 3(그중 하나는 50억 이상이라 안전관리자 선임 대상).
+          법정 의무 체크는 «확인 남음»이 두 부서에 하나씩 남게 둔다 — 물순환사업소 M-2 기술지도 계약 · 문화체육과 M-4 두 항목
+          (내 할일 «도급 계약 법정 의무 확인» 카드가 실제 판정으로 뜬다 — 2026-11-26).
           수급업체는 직접 등록의 필수 칸이라 예시 이름을 «(예시)»를 붙여 둔다(비어 있으면 [고치기]가 막힌다 — 2026-11-25 점검).
        e호조 반입분은 시드로 두지 않는다 — 실제 파일을 올려야 들어온다. */
     function seed() {
-        const NO_SITE = ['4172', '4171', '4164'];   /* 정책연구 · 교통성검토 · 설계안정성검토 — 현장 작업 없음 */
         const gy = [
-            ['4173', '2026년 담양군 마을상수도 기술진단용역 추진, 감독공무원 지명 및 임명', '물순환사업소', '(주)우리종합기술', '2026-08-11', '2026-08-14 ~ 2027-08-13', 61000000, '2026-08-17 10:20'],
-            ['4172', '2026년도 의원 연구단체 정책개발연구용역 계약 추진', '의회사무과', '(사)한국행정발전연구원', '2026-07-30', '', 20460000, '2026-08-04 14:05'],
-            ['4171', '담양군보건소 이전신축 조성사업 교통성검토 용역', '보건소', '(주)우리이엔티', '2026-07-28', '', 22000000, '2026-08-03 09:40'],
-            ['4170', '2026년 담양공공하수처리시설 정밀안전점검 용역 시행', '물순환사업소', '(주)태성기술개발', '2026-07-27', '', 16300000, '2026-07-31 11:15'],
-            ['4169', '2026년 고서공공하수처리시설 외 1개소 하반기 정기안전점검용역 시행', '물순환사업소', '주식회사 길성이앤시', '2026-07-24', '', 11200000, '2026-07-29 15:30'],
-            ['4168', '가사문학면 학선리 개선동마을 등 3개소 소규모수도시설 지하수영향조사 용역', '물순환사업소', '(주)우진엔지니어링', '2026-07-17', '', 19980000, '2026-07-22 10:00'],
-            ['4167', '창평면 용수리 부동제 여수로 정비공사 폐기물처리용역 - 도급액', '본청', '(주)금성환경산업', '2026-07-07', '', 1555000, '2026-07-10 16:20'],
-            ['4166', '농어촌 생활용수(창평지구) 개발사업 폐기물처리용역(1차)', '물순환사업소', '(주)대림환경', '2026-07-06', '', 58700000, '2026-07-09 09:50'],
-            ['4165', '담양, 고서, 무증, 태암 공공하수도 재해복구사업 실시설계 용역', '물순환사업소', '(주)진성기술단', '2026-07-01', '', 16100000, '2026-07-06 13:10'],
-            ['4164', '담양읍 백동리(251-15) 하수관로 정비사업 설계안정성검토', '물순환사업소', '(주)태성기술개발', '2026-07-01', '', 7500000, '2026-07-06 13:25'],
+            ['4173', '2026년 담양군 마을상수도 기술진단용역 추진, 감독공무원 지명 및 임명', '물순환사업소', '(주)우리종합기술', '2026-08-11', '2026-08-14 ~ 2027-08-13', 61000000],
+            ['4172', '2026년도 의원 연구단체 정책개발연구용역 계약 추진', '의회사무과', '(사)한국행정발전연구원', '2026-07-30', '', 20460000],
+            ['4171', '담양군보건소 이전신축 조성사업 교통성검토 용역', '보건소', '(주)우리이엔티', '2026-07-28', '', 22000000],
+            ['4170', '2026년 담양공공하수처리시설 정밀안전점검 용역 시행', '물순환사업소', '(주)태성기술개발', '2026-07-27', '', 16300000],
+            ['4169', '2026년 고서공공하수처리시설 외 1개소 하반기 정기안전점검용역 시행', '물순환사업소', '주식회사 길성이앤시', '2026-07-24', '', 11200000],
+            ['4168', '가사문학면 학선리 개선동마을 등 3개소 소규모수도시설 지하수영향조사 용역', '물순환사업소', '(주)우진엔지니어링', '2026-07-17', '', 19980000],
+            ['4167', '창평면 용수리 부동제 여수로 정비공사 폐기물처리용역 - 도급액', '본청', '(주)금성환경산업', '2026-07-07', '', 1555000],
+            ['4166', '농어촌 생활용수(창평지구) 개발사업 폐기물처리용역(1차)', '물순환사업소', '(주)대림환경', '2026-07-06', '', 58700000],
+            ['4165', '담양, 고서, 무증, 태암 공공하수도 재해복구사업 실시설계 용역', '물순환사업소', '(주)진성기술단', '2026-07-01', '', 16100000],
+            ['4164', '담양읍 백동리(251-15) 하수관로 정비사업 설계안정성검토', '물순환사업소', '(주)태성기술개발', '2026-07-01', '', 7500000],
         ].map(a => {
             const p = split(a[5]);
             return blank({ id: 'G-' + a[0], src: 'gyeyak', srcNo: a[0], kind: '용역', cat: '용역', name: a[1], dept: a[2], co: a[3],
-                signed: a[4], start: p.from, end: p.to, amount: a[6], judge: '대상', judgedBy: '박안전', judgedAt: a[7],
-                /* 도급인 의무 — 담양군 시설·장소에서 수급인 종사자가 일하는 용역은 «예», 서면 연구·검토 용역은 «아니오» */
-                duty: NO_SITE.indexOf(a[0]) >= 0 ? '아니오' : '예' });
+                signed: a[4], start: p.from, end: p.to, amount: a[6] });
         });
         const org = [
-            blank({ id: 'M-1', src: 'manual', kind: '공사', cat: '공사', name: '군도 5호선 정비공사', dept: '건설과', co: '(예시)군도건설', brn: '', start: '2026-03-02', end: '2026-10-30', amount: 1240000000,
-                    judge: '대상', judgedBy: '박안전', judgedAt: '2026-02-26 10:30', duty: '예', startFix: '2026-03-04', mgrSt: '완료',
+            blank({ id: 'M-1', src: 'manual', kind: '공사', cat: '공사', name: '군도 5호선 정비공사', dept: '건설과', co: '(예시)군도건설', brn: '', start: '2026-03-02', end: '2026-10-30', amount: 1240000000, startFix: '2026-03-04', mgrSt: '완료',
                     chk: { oshcost: { v: 'Y', by: '박현장', at: '2026-03-06 10:12' }, tech: { v: 'Y', by: '박현장', at: '2026-03-06 10:13' } } }),
-            blank({ id: 'M-2', src: 'manual', kind: '공사', cat: '공사', name: '담양정수장 내진보강 공사', dept: '물순환사업소', co: '(예시)정수토건', start: '2026-06-01', end: '2026-12-20', amount: 870000000,
-                    judge: '대상', judgedBy: '박안전', judgedAt: '2026-05-27 14:00', duty: '예', startFix: '2026-06-03', mgrSt: '완료',
-                    chk: { oshcost: { v: 'Y', by: '하정수', at: '2026-06-05 15:40' }, tech: { v: 'Y', by: '하정수', at: '2026-06-05 15:41' } } }),
-            blank({ id: 'M-3', src: 'manual', kind: '공사', cat: '공사', name: '담양 공공하수처리시설 증설공사(1단계)', dept: '물순환사업소', co: '(예시)하수환경건설', start: '2026-09-14', end: '2027-12-31', amount: 6480000000,
-                    judge: '대상', judgedBy: '박안전', judgedAt: '2026-09-08 11:20', duty: '예', startFix: '2026-09-21', mgr: '', mgrSt: '진행',
+            blank({ id: 'M-2', src: 'manual', kind: '공사', cat: '공사', name: '담양정수장 내진보강 공사', dept: '물순환사업소', co: '(예시)정수토건', start: '2026-06-01', end: '2026-12-20', amount: 870000000, startFix: '2026-06-03', mgrSt: '완료',
+                    chk: { oshcost: { v: 'Y', by: '하정수', at: '2026-06-05 15:40' } } }),
+            blank({ id: 'M-3', src: 'manual', kind: '공사', cat: '공사', name: '담양 공공하수처리시설 증설공사(1단계)', dept: '물순환사업소', co: '(예시)하수환경건설', start: '2026-09-14', end: '2027-12-31', amount: 6480000000, startFix: '2026-09-21', mgr: '', mgrSt: '진행',
                     chk: { oshcost: { v: 'Y', by: '하정수', at: '2026-09-23 09:30' }, tech: { v: 'Y', by: '하정수', at: '2026-09-23 09:31' }, ledger: { v: 'N', by: '하정수', at: '2026-09-23 09:32' } } }),
-            blank({ id: 'M-4', src: 'manual', kind: '공사', cat: '공사', name: '담양종합체육관 지붕 방수 보수공사', dept: '문화체육과', co: '(예시)방수공업', start: '2026-10-19', end: '2026-12-18', amount: 386000000,
-                    judge: '대상', judgedBy: '박안전', judgedAt: '2026-10-14 09:45' }),
+            blank({ id: 'M-4', src: 'manual', kind: '공사', cat: '공사', name: '담양종합체육관 지붕 방수 보수공사', dept: '문화체육과', co: '(예시)방수공업', start: '2026-10-19', end: '2026-12-18', amount: 386000000 }),
         ];
         /* 예시 체크는 이력도 함께 — 처음 고른 기록 한 줄씩 */
         org.forEach(r => Object.keys(r.chk || {}).forEach(k => r.chkLog.push({ k: k, from: '', to: r.chk[k].v, by: r.chk[k].by, at: r.chk[k].at })));
-        return { v: 3, rows: gy.concat(org), imports: [], seq: 4, lastBulk: null };
+        return { v: 3, rows: gy.concat(org), imports: [], seq: 4 };
     }
     function state() { if (!ST) ST = load() || seed(); return ST; }
     function rows() { return state().rows; }
@@ -213,13 +209,13 @@
     /* «값 바뀜 — 다시 확인»을 값은 그대로 둔 채 확인했다고 남긴다 — 값이 맞으면 고를 것이 없어 표시를 풀 길이 없었다 */
     function clearRecheck(id) {
         const r = get(id); if (!r || !r.recheck) return { ok: false, why: '다시 확인할 것이 없습니다' };
-        if (!canActRow(r)) return { ok: false, why: (deptOf(r) || '감독부서') + ' 담당자가 확인합니다' };
+        if (!canCheck(r)) return { ok: false, why: checkDenyMsg(r) };
         (r.chkLog = r.chkLog || []).push({ k: 'recheck', from: '', to: 'OK', by: actor(), at: stamp(), what: r.recheck.what });
         r.recheck = null; save(); return { ok: true };
     }
     function setCheck(id, k, v) {
         const r = get(id); if (!r) return { ok: false, why: '계약을 찾을 수 없습니다' };
-        if (!canActRow(r)) return { ok: false, why: (r.dept ? r.dept + ' ' : '감독부서 ') + '담당자가 체크합니다' };
+        if (!canCheck(r)) return { ok: false, why: checkDenyMsg(r) };
         if (!checkItems(r).some(i => i.k === k)) return { ok: false, why: '이 계약의 법정 의무 항목이 아닙니다' };
         if (['Y', 'N', ''].indexOf(v) < 0) return { ok: false, why: '값이 잘못됐습니다' };
         if (!r.chk) r.chk = {};
@@ -248,6 +244,91 @@
         const D = R(); if (!D) return true;
         const id = deptIdOf(r);
         return id ? D.canAct(id) : D.canAct(D.OWNER_DEPT);
+    }
+    /* 법정 의무 체크는 그 계약 **감독부서 담당자만** 남긴다(2026-11-26) — canActRow 는 DYROLE.canAct 라 재난안전과 담당자에게
+       전 부서를 연다. 그러면 재난안전과가 남의 부서 «했음»을 대신 남겨 기록의 값이 없어진다(교육 DYEDU.canActOwnDept 와 같은 근거).
+       감독부서를 조직도에서 찾지 못한 계약은 아무도 체크하지 않는다 — 재난안전과가 [고치기]로 부서를 정한다(ownerTodo). */
+    function canCheck(r) {
+        const D = R(); if (!D || !D.current) return true;
+        const p = D.current(), id = deptIdOf(r);
+        return !!(p && p.tier === 'staff' && id && p.deptId === id);
+    }
+    function checkDenyMsg(r) {
+        if (!deptIdOf(r)) return '감독부서가 조직도에 없어 체크할 부서가 없습니다 — 재난안전과가 [고치기]로 감독부서를 정하면 그 부서가 체크합니다';
+        const D = R(), p = D && D.current ? D.current() : null;
+        /* 관리·감독 계층에게 «그 부서 담당자가 체크합니다»만 말하면 자기 부서 계약에서도 왜 안 되는지 모른다 */
+        if (p && p.tier !== 'staff') return '관리·감독 계층은 조회만 합니다 — ' + deptOf(r) + ' 담당자가 체크합니다';
+        return deptOf(r) + ' 담당자가 체크합니다';
+    }
+
+    /* ── 할 일 (2026-11-26 · 기획-도급관리-할일·알림-레거시정리 §3) ──
+       무엇이 할 일인지는 여기 한 곳이 정한다 — 내 할일 카드·대시보드 부서 할 일 수·알림 판정이 같은 함수를 센다.
+       기한은 두지 않는다(법이 정한 시점은 계획·착공 단계이고 체크는 대개 그 뒤에 남기는 기록이다 — 지난 날짜를 기한으로
+       달면 거의 전부 «지연»이 된다). 회차도 보지 않는다(법정 의무는 계약마다 한 번). «안 함»은 기록으로 끝난다. */
+    function pendingOf(r) {
+        if (!r || r.cancel === 'Y') return null;
+        const c = r.chk || {};
+        const items = checkItems(r).filter(i => !(c[i.k] && (c[i.k].v === 'Y' || c[i.k].v === 'N')));
+        const recheck = !!r.recheck && checkItems(r).length > 0;
+        return (items.length || recheck) ? { items: items, recheck: recheck } : null;
+    }
+    function deptTodo(deptId) {
+        const out = { n: 0, rows: [], byItem: {}, recheck: 0 };
+        if (!deptId) return out;
+        rows().forEach(r => {
+            if (deptIdOf(r) !== deptId) return;
+            const pd = pendingOf(r); if (!pd) return;
+            out.rows.push(r); out.n++;
+            pd.items.forEach(i => { out.byItem[i.k] = (out.byItem[i.k] || 0) + 1; });
+            if (pd.recheck) out.recheck++;
+        });
+        return out;
+    }
+    /* 재난안전과가 정리할 계약 — 법정 의무가 걸리는데 감독부서를 조직도에서 못 찾았거나, e호조 공사인데 금액·기간이 비어
+       의무를 판정할 수 없다(조용히 «해당 없음»이 되면 관리비·기술지도 대상이 사라진다). 기술지도 120억~150억 판정 보류는
+       업종 입력이 없어 누구도 풀 수 없으므로 넣지 않는다(눌러도 할 수 없는 할 일). */
+    function noDept(r) { if (r.cancel === 'Y' || deptIdOf(r)) return false; const L = legal(r); return checkItems(r).length > 0 || L.state === 'unknown'; }
+    function noAmt(r) { return r.cancel !== 'Y' && r.src === 'ehojo' && r.cat === '공사' && (!amountOk(r) || periodBad(r)); }
+    function needsFix(r) { return noDept(r) || noAmt(r); }
+    function ownerTodo() {
+        const a = rows().filter(noDept), b = rows().filter(noAmt);
+        return { n: rows().filter(needsFix).length, nodept: a, noamt: b };
+    }
+
+    /* ── 알림 «도급 계약 법정 의무 확인 요청» (§4) ──
+       저장 전 snapTodo() 를 떠 두고 저장 뒤 notifyNew(before, what) 를 부르면, 감독부서 확인 대상이 새로 생긴 부서마다
+       한 건씩 알린다. 저장한 사람의 부서에는 보내지 않는다(자기 부서 일을 자기에게 알리지 않는다).
+       받는 사람은 DYADM.deptContacts(부서 안전보건 담당자 → 없으면 부서장). 아무도 없으면 보내지 않는다(보냈다고 가장하지 않는다). */
+    /* 부서 → 계약 → 남은 항목 키(값 바뀜은 'recheck'). 줄 단위로만 비교하면 이미 남은 항목이 있던 계약에 항목이 더 붙을 때
+       (예: [고치기]로 건축허가 대상 → 기술지도 추가) 알림이 빠진다 — 항목 단위로 비교한다. */
+    function snapTodo() {
+        const m = {};
+        rows().forEach(r => {
+            const id = deptIdOf(r), pd = id && pendingOf(r); if (!pd) return;
+            (m[id] = m[id] || {})[r.id] = pd.items.map(i => i.k).concat(pd.recheck ? ['recheck'] : []);
+        });
+        return m;
+    }
+    function notifyNew(before, what) {
+        const after = snapTodo(), sent = [];
+        const D = R(), me = D && D.current ? D.current() : null;
+        const L = global.DYLayout, ADM = global.DYADM;
+        Object.keys(after).forEach(deptId => {
+            const was = before[deptId] || {};
+            const fresh = Object.keys(after[deptId]).filter(id => after[deptId][id].some(k => !(was[id] || []).includes(k))).map(get).filter(Boolean);
+            if (!fresh.length || (me && me.deptId === deptId)) return;
+            const c = ADM && ADM.deptContacts ? ADM.deptContacts(deptId) : { people: [] };
+            const uids = (c.people || []).map(x => x.uid).filter(Boolean);
+            const detail = typeof what === 'function' ? what(fresh) : what;
+            if (uids.length && L && L.ntfPush) {
+                L.ntfPush({ cat: 'compliance', catLabel: '도급', toUids: uids,   /* 알림 칸 «이행» 칩으로 찾는다(도급 칩은 따로 두지 않는다) */
+                    title: '도급 계약 법정 의무 확인 요청 — ' + detail,
+                    href: 'menu.html?m=contract&tab=' + encodeURIComponent('확인 남음') + '&dept=' + encodeURIComponent(deptId),
+                    work: 'my-work.html?cat=contract', basis: 'osh-72' });
+            }
+            sent.push({ deptId: deptId, n: fresh.length, to: uids.length ? (ADM && ADM.contactText ? ADM.contactText(deptId) : '') : '' });
+        });
+        return sent;
     }
     function actor() { const D = R(); const p = D && D.current && D.current(); return p ? p.name : '담당자'; }
     function stamp() { const d = new Date(), z = n => String(n).padStart(2, '0'); return today() + ' ' + z(d.getHours()) + ':' + z(d.getMinutes()); }
@@ -305,7 +386,7 @@
                 LEDGER.forEach(k => { if (String(ex[k]) !== String(L[k])) prev[k] = ex[k]; });
                 const wasMissing = ex.missing;
                 if (Object.keys(prev).length || wasMissing) {
-                    imp.changed.push({ id: ex.id, prev: prev, missing: wasMissing, changed: ex.changed, recheck: ex.recheck, chk: JSON.parse(JSON.stringify(ex.chk || {})), chkLogN: (ex.chkLog || []).length });
+                    imp.changed.push({ id: ex.id, prev: prev, missing: wasMissing, recheck: ex.recheck, chk: JSON.parse(JSON.stringify(ex.chk || {})), chkLogN: (ex.chkLog || []).length });
                     const beforeKeys = checkItems(ex).map(i => i.k);
                     LEDGER.forEach(k => { ex[k] = L[k]; });
                     /* 금액·기간이 바뀌면 법정 항목이 달라질 수 있다 — 더는 걸리지 않는 항목의 체크는 이력에 남기고 비운다
@@ -323,7 +404,6 @@
                             before: beforeKeys };
                     }
                     ex.missing = false;
-                    if (Object.keys(prev).length && ex.judge !== '미판정') ex.changed = true;
                 }
                 imp.prevImport.push({ id: ex.id, importId: ex.importId });
                 ex.importId = imp.id;
@@ -340,19 +420,19 @@
         save();
         return imp;
     }
-    /* 가장 최근 반입만 되돌린다 — 그 뒤에 판정을 시작한 계약이 있으면 막는다(판정·점검 기록이 그 행에 붙는다). */
+    /* 가장 최근 반입만 되돌린다 — 그 뒤에 착공일·법정 의무 체크·고침 기록이 붙은 계약이 있으면 막는다. */
     function undoBlockers(imp) {
         /* 법정 3항목 체크 기록이 붙은 계약도 막는다 — 지우면 그 기록과 변경 이력까지 사라진다(2026-11-25 점검에서 실제로 지워졌다) */
-        return imp.added.map(get).filter(r => r && (r.judge !== '미판정' || r.startFix || Object.keys(r.chk || {}).length || (r.chkLog || []).length));
+        return imp.added.map(get).filter(r => r && (r.startFix || r.permit || Object.keys(r.chk || {}).length || (r.chkLog || []).length || (r.fixLog || []).length));
     }
     function lastImport() { const im = state().imports.filter(x => !x.undone); return im[im.length - 1] || null; }
     function undoImport(id) {
         const st = state(), imp = st.imports.find(x => x.id === id);
         if (!imp || imp.undone || imp !== lastImport()) return { ok: false, why: '가장 최근 반입만 되돌릴 수 있습니다' };
         const blk = undoBlockers(imp);
-        if (blk.length) return { ok: false, why: '이 반입으로 들어온 계약 중 ' + blk.length + '건은 이미 판정·착공일·법정 의무 체크 기록이 있어 되돌릴 수 없습니다' };
+        if (blk.length) return { ok: false, why: '이 반입으로 들어온 계약 중 ' + blk.length + '건은 이미 착공일·법정 의무 체크·고침 기록이 있어 되돌릴 수 없습니다' };
         st.rows = st.rows.filter(r => imp.added.indexOf(r.id) < 0);
-        imp.changed.forEach(c => { const r = get(c.id); if (!r) return; Object.assign(r, c.prev); r.missing = c.missing; r.changed = c.changed;
+        imp.changed.forEach(c => { const r = get(c.id); if (!r) return; Object.assign(r, c.prev); r.missing = c.missing;
             if (c.chk) { r.chk = c.chk; r.recheck = c.recheck || null; if (r.chkLog && c.chkLogN != null) r.chkLog = r.chkLog.slice(0, c.chkLogN); } });
         imp.missingSet.forEach(i => { const r = get(i); if (r) r.missing = false; });
         (imp.prevImport || []).forEach(x => { const r = get(x.id); if (r) r.importId = x.importId; });
@@ -360,33 +440,6 @@
         return { ok: true, imp: imp };
     }
 
-    /* ── 판정 ── 제외는 사유 없이 저장하지 않는다(종이 서식의 실패 모드가 «해당 없음으로 적고 빠져나가기»였다) */
-    function setJudge(ids, judge, reason, opts) {
-        if (['미판정', '대상', '제외'].indexOf(judge) < 0) return { ok: false, why: '판정 값이 잘못됐습니다' };
-        if (judge === '제외' && !String(reason || '').trim()) return { ok: false, why: '제외 사유를 적어야 합니다' };
-        const st = state(), prev = [];
-        ids.map(get).filter(Boolean).forEach(r => {
-            prev.push({ id: r.id, judge: r.judge, reason: r.reason, judgedBy: r.judgedBy, judgedAt: r.judgedAt, changed: r.changed });
-            r.judge = judge; r.reason = judge === '제외' ? String(reason).trim() : '';
-            r.judgedBy = actor(); r.judgedAt = stamp(); r.changed = false;
-        });
-        if (opts && opts.bulk) st.lastBulk = { at: stamp(), judge: judge, prev: prev };
-        save();
-        return { ok: true, n: prev.length };
-    }
-    function undoBulk() {
-        const st = state(), b = st.lastBulk; if (!b) return { ok: false };
-        b.prev.forEach(p => { const r = get(p.id); if (r) Object.assign(r, { judge: p.judge, reason: p.reason, judgedBy: p.judgedBy, judgedAt: p.judgedAt, changed: p.changed }); });
-        st.lastBulk = null; save();
-        return { ok: true, n: b.prev.length };
-    }
-    function setAttrs(id, a) {
-        const r = get(id); if (!r) return null;
-        if (a.cat && CATS.indexOf(a.cat) >= 0) r.cat = a.cat;
-        if (a.duty && ['예', '아니오', '미확인'].indexOf(a.duty) >= 0) r.duty = a.duty;
-        if (typeof a.permit === 'boolean') r.permit = a.permit;
-        save(); return r;
-    }
     function setStartFix(id, date) {
         const r = get(id); if (!r) return { ok: false, why: '계약을 찾지 못했습니다' };
         if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) return { ok: false, why: '날짜 형식이 아닙니다' };
@@ -395,27 +448,15 @@
     }
     function setMgr(id, name, st) { const r = get(id); if (!r) return null; if (name != null) r.mgr = name; if (st) r.mgrSt = st; save(); return r; }
 
-    /* 직접 등록 — e호조에 없는 계약. 등록 자체가 «이 계약을 점검하겠다»는 뜻이라 판정 «대상»으로 들어간다. */
+    /* 직접 등록 — e호조에 없는 계약. 법정 의무는 구분·금액으로 자동으로 붙는다. */
     function addManual(d) {
         const st = state();
         st.seq = (st.seq || 0) + 1;
-        const row = blank(Object.assign({ id: 'M-' + st.seq, src: 'manual', kind: d.cat, cat: d.cat, judge: '대상', judgedBy: actor(), judgedAt: stamp() }, d));
+        const row = blank(Object.assign({ id: 'M-' + st.seq, src: 'manual', kind: d.cat, cat: d.cat }, d));
         st.rows.push(row); save(); return row;
     }
     function updateManual(id, d) { const r = get(id); if (!r || r.src !== 'manual') return null; Object.assign(r, d); save(); return r; }
 
-    /* 수급업체 — 점검 대상 계약에서 파생. 사업자등록번호가 있으면 그것으로 묶고(상호 표기가 둘이어도 한 업체),
-       없으면(직접 등록·옮겨 적은 계약) 상호로 묶는다. */
-    function vendors() {
-        const out = [];
-        rows().filter(r => r.judge === '대상' && r.co).forEach(r => {
-            const key = r.brn || ('co:' + r.co);
-            const v = out.find(x => x.key === key);
-            if (v) { v.biz.push(r.name); if (v.names.indexOf(r.co) < 0) v.names.push(r.co); v.co = r.co; }
-            else out.push({ key: key, brn: r.brn, co: r.co, names: [r.co], biz: [r.name] });
-        });
-        return out;
-    }
     /* ── 정보 고침 — 구분·감독부서는 재난안전과, 직접 등록 값은 그 부서 담당자·재난안전과. 사유와 함께 이력에 남긴다 ── */
     function fixRow(id, d, reason) {
         const r = get(id); if (!r) return { ok: false, why: '계약을 찾을 수 없습니다' };
@@ -434,6 +475,8 @@
         };
         if (d.cat != null) { if (CATS.indexOf(d.cat) < 0) return { ok: false, why: '구분 값이 잘못됐습니다' }; set('cat', '구분', d.cat); }
         if (d.dept != null) set('dept', '감독부서', d.dept);
+        /* 건축허가 대상 — 1억 미만 공사라도 기술지도가 걸린다(시행령 §59). 받던 자리가 판정 창뿐이라 판정을 걷으며 여기로 옮겼다(2026-11-26) */
+        if (d.permit != null) { const to = !!d.permit; if (!!r.permit !== to) { log.push({ field: '건축허가 대상', from: r.permit ? '예' : '아니오', to: to ? '예' : '아니오', by: by, at: at, reason: why }); r.permit = to; } }
         if (isManual) {
             if (d.name != null) set('name', '사업명', d.name);
             if (d.co != null) set('co', '수급업체', d.co);
@@ -462,9 +505,10 @@
     global.DYCON = {
         COLS, KEEP, CATS, LEGAL, MGR_MIN, BANDS, bandOf, wonShort,
         state, rows, get, roundOf, startOf, startBasis, periodBad, amountOk, flagged, inRound, ended,
-        legal, mgrDuty, canManage, canActRow, deptIdOf, checkItems, checkState, setCheck, actOf, checkLog, checkText, deptOf, fixRow, removeManual, clearRecheck,
-        parse, applyImport, lastImport, undoImport, setJudge, undoBulk, setAttrs, setStartFix, setMgr,
-        addManual, updateManual, vendors, maskBrn,
+        legal, mgrDuty, canManage, canActRow, canCheck, checkDenyMsg, deptIdOf, checkItems, checkState, setCheck,
+        pendingOf, deptTodo, ownerTodo, needsFix, snapTodo, notifyNew, actOf, checkLog, checkText, deptOf, fixRow, removeManual, clearRecheck,
+        parse, applyImport, lastImport, undoImport, setStartFix, setMgr,
+        addManual, updateManual, maskBrn,
         reset() { ST = seed(); save(); },
     };
 })(window);

@@ -331,7 +331,8 @@
             /* 원료·제조물 건수는 대장에서 센다 — 하드코딩하면 등록·중지 후 화면과 어긋난다 */
             /* 이행 관리는 ?item= 으로 그 이행항목을 펼친 채 연다(운영 E12) — 조건 없이 보내면 첫 화면에 항목이 없다 */
             { name: '중대재해·급박한 위험 대비 매뉴얼 점검',   basis: '시행령 §4 8호', cycle: '반기 1회 점검', st: '진행',   href: 'cmp-status.html?item=IND-08', due: H2_DUE },
-            { name: '도급·용역·위탁 시 기준·절차 확인',        basis: '시행령 §4 9호', cycle: '반기 1회 점검', st: '미착수', href: 'menu.html?m=contract', due: H2_DUE },
+            /* 반기 도급 점검은 반기 의무이행 자체점검표의 도급 항목이 맡는다 — 도급관리는 계약별 법정 3항목 체크만 남겼다(2026-11-26) */
+            { name: '도급·용역·위탁 시 기준·절차 확인',        basis: '시행령 §4 9호', cycle: '반기 1회 점검', st: '미착수', href: 'menu.html?m=comply&axis=industrial', due: H2_DUE },
         ];
         const doneN = duties.filter(d => d.st === '완료').length;
         const dutyCard =

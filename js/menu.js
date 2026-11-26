@@ -2553,56 +2553,56 @@
             return voiceCountBar() + renderVoiceList();
         },
 
-        /* ── 도급관리 [SFR-007·013]: e호조 계약대장 반입·직접 등록 → 점검 대상 판정 → 반기 점검표·위험성평가 실시 확인 → 수급인 평가 ──
+        /* ── 도급관리 [SFR-007·013]: e호조 계약대장 반입·직접 등록 → 법정 의무 자동 판정(구분·금액) → 감독부서가 «했음/안 함» 체크 ──
+           확인할 계약이 생기면 감독부서에 알림·내 할일(DYCON.notifyNew·deptTodo) — 2026-11-26.
            계약 원장은 DYCON(js/contract-ledger.js) 하나다 — 조직 › 공사별 안전관리자 선임 현황도 같은 원장을 읽는다.
            근거: 도급관리 정의서 §4·§5·§6, docs/planning/전달-개발-e호조계약대장-회신-20261015-v1.md */
         contract() {
             const C = window.DYCON;
             const rd = C.roundOf();
             const all = C.rows();
-            /* «법정 의무 이행 현황표» 모드 (2026-11-25 · 11-20 팀장 보고 14:45 «점검표 작성 이거 평가 확인 이런 것도 다 빼버리고
+            /* «법정 의무 이행 현황표» (2026-11-25 · 11-20 팀장 보고 14:45 «점검표 작성 이거 평가 확인 이런 것도 다 빼버리고
                … 산업안전보건 관리비 계상이 돼 있냐 기술지도 지도하고 있냐 안전보건대장 … 이것만»).
-               목록은 사업 기본정보 + 법정 3항목 «했음/안 함» 체크만 보인다. 판정·반기 점검표·위험성평가 확인·서약서·수급인 평가는
-               화면에서만 걷었다 — 회의가 축소를 노무사 협의 뒤로 보류했으므로(R01·R06) 결과가 다르면 이 값을 false 로 되돌린다. */
-            const LIGHT = true;
+               목록은 사업 기본정보 + 법정 3항목 «했음/안 함» 체크다. 11-25 에 화면에서만 숨겼던 판정·반기 점검표·위험성평가 확인·
+               서약서·수급인 평가·착공일 입력은 2026-11-26 에 코드까지 걷었다 — 반기 도급 점검(시행령 §4제9호)은 반기 의무이행
+               자체점검표의 도급 항목이 맡는다(기획-도급관리-할일·알림-레거시정리-20261126 §6). */
             const TAB_ST = { '확인 남음': 'todo', '안 함': 'no', '모두 했음': 'done', '해당 없음': 'na' };
             /* «법정 의무 대상» = 해당 없음(공사 아님·기준 금액 미만)을 뺀 전부 — 관리할 줄만. 기본 탭이다(2026-11-25 검수 §3-2) */
             const TAB_DUE = '법정 의무 대상';
-            const TABS = LIGHT ? [TAB_DUE, '확인 남음', '안 함', '모두 했음', '해당 없음', '전체'] : ['미판정', '대상', '제외', '전체'];
-            const inTab = (r, t) => t === '전체' ? true : t === TAB_DUE ? C.checkState(r) !== 'na' : C.checkState(r) === TAB_ST[t];
+            const TABS = [TAB_DUE, '확인 남음', '안 함', '모두 했음', '해당 없음', '전체'];
+            /* «확인 남음»에는 «값 바뀜 — 다시 확인»이 붙은 계약도 넣는다 — 내 할일 카드가 그 계약을 세는데(DYCON.pendingOf)
+               카드가 보내는 탭에 없으면 누르고 와서 찾을 수 없다(2026-11-26 권한별 검수). 그 계약은 «안 함»·«모두 했음»에도 함께 보인다. */
+            const inTab = (r, t) => t === '전체' ? true : t === TAB_DUE ? C.checkState(r) !== 'na'
+                : t === '확인 남음' ? (C.checkState(r) === 'todo' || !!C.pendingOf(r)) : C.checkState(r) === TAB_ST[t];
             /* 조건 상태 — 2026-11-25 채용 사이트형 상세 조건으로 바꿨다(11-20 회의자료 6번 «공사·용역 금액별 구분»).
                구분·금액 구간·감독부서·법정 적용은 여러 개를 고르고(같은 줄 안은 «또는», 줄 사이는 «그리고»),
                금액은 구간 칩 또는 직접 입력(만원) 중 하나다. 정렬은 S.sort 하나 — 위 정렬 상자와 표 머리가 같은 값을 본다. */
             const S = PG._con || (PG._con = { tab: '', q: '', cats: [], bands: [], depts: [], legals: [], min: null, max: null,
-                flag: false, wide: false, sort: 'start-desc', open: '', page: 1, sel: {} });
+                flag: false, fixOnly: false, wide: false, sort: 'start-desc', open: '', page: 1 });
             ['cats', 'bands', 'depts', 'legals'].forEach(k => { if (!Array.isArray(S[k])) S[k] = []; });
-            /* 기본 탭은 «미판정» — 들어왔을 때 남은 판단이 바로 보여야 한다. 미판정이 없으면 «전체». */
-            if (!S.tab || TABS.indexOf(S.tab) < 0) S.tab = LIGHT ? TAB_DUE : (all.some(r => r.judge === '미판정') ? '미판정' : '전체');
+            /* 내 할일·알림에서 온 주소 — tab · dept(부서 id) · fix=1(재난안전과 정리 필요). 처음 한 번만 읽고 조건 칩으로 보인다
+               (그 자리에서 풀 수 있다 — CLAUDE.md §17 «목적지가 화면에 보여야 한다»). 2026-11-26 */
+            if (!PG._conUrlRead) {
+                PG._conUrlRead = true;
+                const q = new URLSearchParams(location.search);
+                const t = q.get('tab'); if (t && TABS.indexOf(t) >= 0) S.tab = t;
+                const dp = q.get('dept'), dn = dp && V.orgNode ? (V.orgNode(dp) || {}).name : '';
+                if (dn) { S.depts = [dn]; S.page = 1; }
+                if (q.get('fix') === '1') { S.fixOnly = true; S.page = 1; }
+            }
+            /* 기본 탭은 «법정 의무 대상» — 해당 없음(공사 아님·기준 금액 미만)을 뺀, 관리할 줄만 */
+            if (!S.tab || TABS.indexOf(S.tab) < 0) S.tab = TAB_DUE;
             const PAGE = 25;
-            const conCheckId = r => 'EDOC-도급점검-' + r.id + '-' + rd.key;
-            const conRiskNext = r => {
-                const base = 'EDOC-도급위험성-' + r.id + '-';
-                if (E.statusOf(base + '최초') !== '확정') return { id: base + '최초', kind: '최초', btn: '위험성평가 확인' };
-                let n = 1;
-                while (E.statusOf(base + '수시-' + n) === '확정') n++;
-                return { id: base + '수시-' + n, kind: '수시', btn: E.statusOf(base + '수시-' + n) ? '수시 확인 이어서' : '수시 확인 추가' };
-            };
-            /* 반입·판정은 주관부서 담당자, 점검·착공일은 그 계약 감독부서 담당자(주관부서 포함) — 버튼과 저장 양쪽에 건다. */
+            /* 반입은 주관부서 담당자, 법정 의무 체크는 그 계약 감독부서 담당자(C.canCheck) — 버튼과 저장 양쪽에 건다. */
             const manageGate = what => {
                 if (C.canManage()) return false;
-                V.toast(what + V.josa(what, '은', '는') + ' 주관부서(재난안전과) 담당자가 합니다 — ' + (canAct() ? '감독부서는 판정된 계약의 점검표를 작성합니다.' : '관리감독자는 조회만 합니다.'));
+                V.toast(what + V.josa(what, '은', '는') + ' 주관부서(재난안전과) 담당자가 합니다 — ' + (canAct() ? '감독부서는 목록에서 법정 의무를 체크합니다.' : '관리감독자는 조회만 합니다.'));
                 return true;
             };
-            const rowGate = (r, what) => {
-                if (C.canActRow(r)) return false;
-                V.toast(what + V.josa(what, '은', '는') + ' ' + (C.deptOf(r) ? C.deptOf(r) + ' ' : '감독부서 ') + '담당자가 합니다' + (canAct() ? '' : ' — 관리감독자는 조회만 합니다.'));
-                return true;
-            };
-
             /* ── 조건 ── skip 에 준 축 하나는 빼고 본다 — 칩 옆 건수가 «이 칩을 더 누르면 몇 건이 되나»를 말하게(채용 사이트의 조건별 건수와 같다) */
             const legalKeys = r => { const L = C.legal(r); return L.state === 'unknown' ? ['unknown'] : (L.state === 'none' ? ['none'] : L.items.map(i => i.k)); };
             const match = (r, skip) => {
-                if (skip !== 'tab' && S.tab !== '전체' && (LIGHT ? !inTab(r, S.tab) : r.judge !== S.tab)) return false;
+                if (skip !== 'tab' && S.tab !== '전체' && !inTab(r, S.tab)) return false;
                 if (S.q) {
                     const q = S.q.toLowerCase();
                     if (![r.name, r.co, r.mngNo, r.srcNo, C.deptOf(r)].some(x => String(x || '').toLowerCase().indexOf(q) >= 0)) return false;
@@ -2618,11 +2618,13 @@
                 }
                 if (skip !== 'depts' && S.depts.length && S.depts.indexOf(C.deptOf(r)) < 0) return false;
                 if (skip !== 'legals' && S.legals.length && !legalKeys(r).some(k => S.legals.indexOf(k) >= 0)) return false;
-                if (S.flag && !(C.flagged(r) || r.missing || r.changed)) return false;
+                if (S.flag && !(C.flagged(r) || r.missing)) return false;
+                /* 재난안전과 정리 필요 — 감독부서를 조직도에서 못 찾았거나 금액·기간이 비어 법정 의무를 판정할 수 없는 계약(C.needsFix) */
+                if (S.fixOnly && !C.needsFix(r)) return false;
                 /* 기본 보기는 이번 회차와 기간이 겹치는 계약 — 기간이 뒤집혀 판정할 수 없는 계약은 빼지 않는다(숨기면 고칠 기회가 없다) */
-                /* 단, 현황표 모드에서 «확인 남음»·«안 함» 계약은 회차와 무관하게 남긴다 — 법정 의무는 계약마다 한 번이라
+                /* 단, «확인 남음»·«안 함» 계약은 회차와 무관하게 남긴다 — 법정 의무는 계약마다 한 번이라
                    지난 회차에 놓친 계약을 회차로 거르면 조용히 묻힌다(2026-11-25 시나리오 점검 #1) */
-                if (!S.wide && C.inRound(r, rd) === false && !(LIGHT && ['todo', 'no'].indexOf(C.checkState(r)) >= 0)) return false;
+                if (!S.wide && C.inRound(r, rd) === false && !(['todo', 'no'].indexOf(C.checkState(r)) >= 0 || C.pendingOf(r))) return false;
                 return true;
             };
             /* ── 정렬 ── 값이 없는 계약(금액 없음·기간 미확인)은 방향과 무관하게 맨 뒤 — 앞에 오면 «가장 큰/작은 계약»이 빈 줄로 가려진다 */
@@ -2647,10 +2649,10 @@
             if (S.page > pages) S.page = pages;
             const pageRows = list.slice((S.page - 1) * PAGE, S.page * PAGE);
             const reRender = () => { render(); };
-            PG.conTab = t => { S.tab = t; S.page = 1; S.sel = {}; reRender(); };
+            PG.conTab = t => { S.tab = t; S.page = 1; reRender(); };
             PG.conSet = (k, v) => { S[k] = v; S.page = 1; reRender(); };
             PG.conQ = el => { S.q = el.value; S.page = 1; const pos = el.selectionStart; reRender(); const n = document.getElementById('cn-q'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) { /* 무시 */ } } };
-            PG.conReset = () => { Object.assign(S, { q: '', cats: [], bands: [], depts: [], legals: [], min: null, max: null, flag: false, wide: false, page: 1, sel: {} }); reRender(); };
+            PG.conReset = () => { Object.assign(S, { q: '', cats: [], bands: [], depts: [], legals: [], min: null, max: null, flag: false, fixOnly: false, wide: false, page: 1 }); reRender(); };
             /* 칩 하나 켜고 끄기 — 금액 구간을 고르면 직접 입력 범위는 비운다(둘이 함께 걸리면 «왜 0건이지»가 된다) */
             PG.conToggle = (k, v) => {
                 const a = S[k]; if (!Array.isArray(a)) return;
@@ -2674,7 +2676,7 @@
             PG.conPopKey = e => { if (e.key === 'Escape') { e.preventDefault(); PG.conClose(); } };
             PG.conClear = k => {
                 if (k === 'bands') { S.bands = []; S.min = null; S.max = null; }
-                else if (k === 'etc') { S.flag = false; S.wide = false; }
+                else if (k === 'etc') { S.flag = false; S.fixOnly = false; S.wide = false; }
                 else S[k] = [];
                 S.page = 1; reRender(); PG.conFocus('cn-fb-' + k);
             };
@@ -2700,11 +2702,6 @@
             PG.conRangeKey = e => { if (e.key === 'Enter') { e.preventDefault(); PG.conRange(); } };
             PG.conRangeClear = () => { S.min = null; S.max = null; S.page = 1; reRender(); };
             PG.conPage = p => { S.page = p; reRender(); };
-            PG.conSel = (id, on) => { if (on) S.sel[id] = true; else delete S.sel[id]; reRender(); };
-            PG.conSelAll = () => { list.forEach(r => { S.sel[r.id] = true; }); reRender(); };
-            PG.conSelClear = () => { S.sel = {}; reRender(); };
-            const selIds = Object.keys(S.sel).filter(id => C.get(id));
-
             /* ── e호조 계약대장 파일 반입 (정의서 §5-4·§6) ── */
             PG.conImport = () => {
                 if (manageGate('e호조 계약대장 반입')) return;
@@ -2719,9 +2716,8 @@
                     '<ul style="font-size:var(--fs-12); color:var(--text-gray); margin:10px 0 0; padding-left:18px; line-height:1.7;">' +
                         '<li>받는 칸 — ' + Object.values(C.COLS).join(' · ') + ' (하나라도 없으면 파일 전체를 받지 않습니다)</li>' +
                         '<li>받아 두는 칸 — ' + Object.values(C.KEEP).join(' · ') + ' · 재무 집행 칸(지급·선급 등)은 받지 않습니다</li>' +
-                        (LIGHT ? '<li>공사는 계약금액으로 법정 의무가 자동으로 붙고, 감독부서가 항목마다 «했음 / 안 함»을 고릅니다</li>'
-                            : '<li>새 계약은 «미판정»으로 오릅니다 — 점검할 계약은 [판정]으로 고릅니다</li>') +
-                        '<li>이번 파일에 없는 계약은 지우지 않고 «최근 파일에 없음»으로 둡니다 · 판정·착공일 등 이 화면에서 정한 값은 덮지 않습니다</li>' +
+                        '<li>공사는 계약금액으로 법정 의무가 자동으로 붙고, 감독부서가 항목마다 «했음 / 안 함»을 고릅니다 — 확인할 계약이 생긴 감독부서에는 알림과 내 할일이 갑니다</li>' +
+                        '<li>이번 파일에 없는 계약은 지우지 않고 «최근 파일에 없음»으로 둡니다 · 구분·감독부서 고침·법정 의무 체크 등 이 화면에서 정한 값은 덮지 않습니다</li>' +
                     '</ul>',
                     '<button class="btn btn-secondary" onclick="DYV2.closeModal()">취소</button>' +
                     '<button class="btn btn-primary" id="cn-imp-run" onclick="PG.conImportRun()">반입</button>');
@@ -2751,8 +2747,19 @@
                 DYXLSX.read(f).then(t => {
                     const P = C.parse(t.rows);
                     if (P.error) { V.toast(P.error); if (btn) { btn.disabled = false; btn.textContent = '반입'; } return; }
+                    const before = C.snapTodo();
                     const imp = C.applyImport(P.list, { file: f.name, extracted: date, skipped: P.skipped });
-                    S.tab = LIGHT ? '확인 남음' : '미판정'; S.page = 1; S.sel = {};
+                    /* 감독부서마다 «새 계약 a건 · 값 바뀜 b건» 한 건씩 알린다(저장 한 번 × 부서 하나 — 기획 §4-1) */
+                    /* 새로 들어온 계약 · 체크가 있었는데 값이 바뀐 계약 · 체크가 없었는데 값이 바뀌어 법정 의무가 새로 걸린 계약을 가른다
+                       (뒤 둘을 «새 계약»으로 부르면 이미 있던 계약을 처음 보는 것으로 읽는다 — 2026-11-26 검수) */
+                    const sent = C.notifyNew(before, fresh => {
+                        const isNew = r => imp.added.indexOf(r.id) >= 0, isRc = r => !isNew(r) && r.recheck && r.recheck.at === imp.at;
+                        const nw = fresh.filter(isNew).length, rc = fresh.filter(isRc).length, up = fresh.length - nw - rc;
+                        return [nw ? '새 계약 ' + nw + '건' : '', rc ? '값 바뀜 ' + rc + '건' : '', up ? '값이 바뀌어 의무가 새로 걸린 계약 ' + up + '건' : '']
+                            .filter(Boolean).join(' · ') + '(e호조 반입)';
+                    });
+                    PG._conSent = { id: imp.id, sent: sent };
+                    S.tab = '확인 남음'; S.page = 1;
                     PG.conImportResult(imp.id);
                     render();
                 }).catch(err => {
@@ -2767,6 +2774,20 @@
                 if (!rows.length) return '';
                 return '<p class="file-hint" style="margin:0 0 10px;">' + what + ' ' + rows.length.toLocaleString() + '건 중 법정 의무 대상 <b>' + hit.toLocaleString() + '건</b>' +
                     (hit ? ' — ' + C.LEGAL.filter(L => n[L.k]).map(L => L.act + ' ' + n[L.k]).join(' · ') + '. 감독부서가 목록에서 했는지 체크합니다.' : '.') + '</p>';
+            };
+            /* 누구에게 알렸나 — 반입·등록·고침 뒤에 밝힌다. 받는 사람이 없는 부서는 «받는 사람 없음»(보냈다고 가장하지 않는다) */
+            const sentHtml = sent => {
+                if (!sent || !sent.length) return '';
+                const nm = id => (V.orgNode && V.orgNode(id) || {}).name || id;
+                return '<p class="file-hint" style="margin:0 0 10px;">확인 요청 알림 — ' + sent.map(x => esc(nm(x.deptId)) + ' ' + x.n + '건' +
+                    (x.to ? ' → ' + esc(x.to) : ' (받는 사람 없음 — 담당자·부서장 미등록)')).join(' · ') + ' · 그 부서 내 할일에도 «도급 계약 법정 의무 확인» 카드가 생깁니다.</p>';
+            };
+            const sentToast = sent => {
+                if (!sent || !sent.length) return '';
+                const nm = id => (V.orgNode && V.orgNode(id) || {}).name || id;
+                const ok = sent.filter(x => x.to), none = sent.filter(x => !x.to);
+                return (ok.length ? ' · ' + ok.map(x => nm(x.deptId)).join('·') + '에 확인 요청을 알렸습니다' : '') +
+                    (none.length ? ' · ' + none.map(x => nm(x.deptId)).join('·') + V.josa(nm(none[none.length - 1].deptId), '은', '는') + ' 받는 사람(담당자·부서장)이 없어 알리지 못했습니다 — 내 할일 카드는 생깁니다' : '');
             };
             PG.conImportResult = id => {
                 const imp = C.state().imports.find(x => x.id === id); if (!imp) return;
@@ -2785,15 +2806,15 @@
                     ]) +
                     '<p style="font-size:var(--fs-12); color:var(--text-gray); margin:0 0 10px;">' + esc(imp.file) + ' · 추출 기준일 ' + esc(imp.extracted) + ' · ' + esc(imp.by) + ' ' + esc(imp.at) +
                         (imp.skipped.length ? ' · <b>받지 않은 행 ' + imp.skipped.length + '건</b> — ' + imp.skipped.slice(0, 3).map(s => s.row + '행 ' + esc(s.why)).join(', ') + (imp.skipped.length > 3 ? ' 외' : '') : '') + '</p>' +
-                    (LIGHT ? legalSummary(imp.added.map(C.get).filter(Boolean), '새 계약') : '') +
+                    legalSummary(imp.added.map(C.get).filter(Boolean), '새 계약') +
+                    sentHtml(PG._conSent && PG._conSent.id === imp.id ? PG._conSent.sent : null) +
                     (flaggedRows.length ? '<p class="check-notice" style="margin-bottom:10px;">자료 확인 필요 ' + flaggedRows.length + '건 — 준공예정일이 계약일보다 이르거나 계약금액이 0원입니다. e호조에서 바로잡은 뒤 계약대장 파일을 다시 올리면 반영됩니다.</p>' : '') +
                     (longest.length
                         ? '<p style="font-weight:var(--fw-semibold); margin:6px 0;">기간이 긴 순 (상위 ' + longest.length + '건)</p>' +
                           tbl(['계약명', '계약일', '준공예정', '기간'], longest.map(r => [esc(r.name), esc(r.start || r.signed), esc(r.end), dayN(r).toLocaleString() + '일']))
                         : ''),
                     '<button class="btn btn-secondary" onclick="DYV2.closeModal()">닫기</button>' +
-                    (LIGHT ? '<button class="btn btn-primary" onclick="DYV2.closeModal(); PG.conTab(\'확인 남음\')">확인 남은 계약 보기</button>'
-                        : '<button class="btn btn-primary" onclick="DYV2.closeModal(); PG.conTab(\'미판정\')">미판정 계약 보기</button>'));
+                    '<button class="btn btn-primary" onclick="DYV2.closeModal(); PG.conTab(\'확인 남음\')">확인 남은 계약 보기</button>');
             };
             PG.conImportUndo = id => {
                 if (manageGate('반입 되돌리기')) return;
@@ -2803,7 +2824,7 @@
                     '<ul style="line-height:1.8; padding-left:18px;"><li>새로 들어온 계약 <b>' + imp.added.length + '건</b>을 지웁니다</li>' +
                     '<li>값이 바뀐 계약 <b>' + imp.changed.length + '건</b>을 반입 전 값으로 돌립니다</li>' +
                     '<li>«최근 파일에 없음»으로 바뀐 계약 <b>' + imp.missingSet.length + '건</b>의 표시를 지웁니다</li></ul>' +
-                    '<p style="font-size:var(--fs-12); color:var(--text-gray);">이 반입으로 들어온 계약에 판정·착공일·법정 의무 체크 기록이 있으면 되돌릴 수 없습니다 — 지우면 그 기록이 함께 사라집니다.</p>',
+                    '<p style="font-size:var(--fs-12); color:var(--text-gray);">이 반입으로 들어온 계약에 착공일·법정 의무 체크·고침 기록이 있으면 되돌릴 수 없습니다 — 지우면 그 기록이 함께 사라집니다.</p>',
                     '<button class="btn btn-secondary" onclick="DYV2.closeModal()">취소</button>' +
                     '<button class="btn btn-primary" onclick="PG.conImportUndoDo(\'' + id + '\')">되돌리기</button>');
             };
@@ -2811,99 +2832,7 @@
                 if (manageGate('반입 되돌리기')) return;
                 const res = C.undoImport(id);
                 if (!res.ok) { V.toast(res.why); return; }
-                V.closeModal(); S.sel = {}; V.toast('반입을 되돌렸습니다 — 신규 ' + res.imp.added.length + '건 삭제 · 변경 ' + res.imp.changed.length + '건 복원'); render();
-            };
-
-            /* ── 판정 (정의서 §6 «점검 항목 생성 규칙») ── */
-            const info = (k, v) => '<span class="k">' + k + '</span><div>' + (v || '<span class="rl-ro-none">-</span>') + '</div>';
-            PG.conJudge = id => {
-                if (manageGate('점검 대상 판정')) return;
-                const r = C.get(id); if (!r) return;
-                const radio = (name, vals, cur) => '<div style="display:flex; gap:14px; flex-wrap:wrap;">' + vals.map(v =>
-                    '<label style="display:inline-flex; gap:6px; align-items:center;"><input type="radio" name="' + name + '" value="' + v + '"' + (v === cur ? ' checked' : '') + '>' + v + '</label>').join('') + '</div>';
-                const smallBuild = r.cat === '공사' && C.amountOk(r) && r.amount < 1e8;
-                V.openModal('점검 대상 판정 — ' + esc(r.name),
-                    '<div class="preset-form-grid">' +
-                        info('출처', srcText(r)) +
-                        info('원값 구분', esc(r.kind || '-')) +
-                        info('계약기간', esc((r.start || r.signed || '?') + ' ~ ' + (r.end || '?'))) +
-                        info('계약금액', amtText(r)) +
-                        info('수급업체', esc(r.co || '') + (r.brn ? ' <span class="rl-ro-none">' + C.maskBrn(r.brn) + '</span>' : '')) +
-                        info('감독부서', esc(r.dept || '')) +
-                        (r.content ? info('계약내용', esc(r.content)) : '') +
-                    '</div><hr style="border:none; border-top:1px solid var(--card-line); margin:12px 0;">' +
-                    '<div class="preset-form-grid">' +
-                        '<span class="k">점검 대상 <span class="req">*</span></span>' + radio('cj-judge', ['미판정', '대상', '제외'], r.judge) +
-                        '<span class="k">제외 사유</span><textarea id="cj-reason" class="form-input" rows="2" placeholder="제외할 때만 — 예: 단순 물품 납품, 담양군 시설 안 작업 없음">' + esc(r.reason || '') + '</textarea>' +
-                        '<span class="k">점검 유형 <span class="req">*</span></span><select class="form-select" id="cj-cat">' + C.CATS.map(c => '<option' + (c === r.cat ? ' selected' : '') + '>' + c + '</option>').join('') + '</select>' +
-                        '<span class="k">도급인 의무 적용</span><div>' + radio('cj-duty', ['예', '아니오', '미확인'], r.duty) +
-                            '<p style="font-size:var(--fs-12); color:var(--text-gray); margin:4px 0 0;">담양군이 관리하는 장소(청사·시설)에서 수급인 근로자가 작업하는가 — 공사는 담양군이 시공을 주도하는가. «예»이면 산안법 제64조(협의체·순회점검·수급인 교육 확인)가 이행 관리의 계약 단위 할 일로 생깁니다. 발주 공사는 보통 «아니오»입니다(시공사 의무).</p></div>' +
-                        (smallBuild ? '<span class="k">건축허가 대상</span><label style="display:inline-flex; gap:6px; align-items:center;"><input type="checkbox" id="cj-permit"' + (r.permit ? ' checked' : '') + '>건축허가 대상 공사(금액과 무관하게 기술지도 대상)</label>' : '') +
-                    '</div>',
-                    '<button class="btn btn-secondary" onclick="DYV2.closeModal()">취소</button>' +
-                    '<button class="btn btn-primary" onclick="PG.conJudgeSave(\'' + id + '\')">저장</button>');
-            };
-            PG.conJudgeSave = id => {
-                if (manageGate('점검 대상 판정')) return;
-                const pick = n => { const el = document.querySelector('input[name="' + n + '"]:checked'); return el ? el.value : ''; };
-                const judge = pick('cj-judge'), duty = pick('cj-duty');
-                const reason = ((document.getElementById('cj-reason') || {}).value || '').trim();
-                const cat = (document.getElementById('cj-cat') || {}).value;
-                const pm = document.getElementById('cj-permit');
-                if (judge === '제외' && !reason) { V.toast('제외 사유를 적으세요 — 사유 없는 제외는 저장하지 않습니다.'); return; }
-                const res = C.setJudge([id], judge, reason);
-                if (!res.ok) { V.toast(res.why); return; }
-                C.setAttrs(id, { cat: cat, duty: duty, permit: pm ? pm.checked : undefined });
-                V.closeModal(); V.toast('판정을 저장했습니다 — ' + judge + (judge === '대상' ? ' · 이번 회차 점검표와 위험성평가 확인이 생깁니다' : '')); render();
-            };
-            /* 일괄 판정 — 조건을 걸고 «이 조건 N건 선택» 뒤 한 번에. 대상 지정은 권하지 않는다(점검표가 생기는 쪽이라 잘못 지정하면 일이 늘어난다) */
-            PG.conBulk = judge => {
-                if (manageGate('일괄 판정')) return;
-                const ids = Object.keys(S.sel).filter(id => C.get(id));
-                if (!ids.length) { V.toast('판정할 계약을 먼저 고르세요.'); return; }
-                V.openModal(judge === '제외' ? '고른 ' + ids.length + '건 제외' : '고른 ' + ids.length + '건 점검 대상으로',
-                    (judge === '제외'
-                        ? '<p>' + ids.length + '건을 점검 대상에서 <b>제외</b>합니다. 사유는 판정 이력으로 남고 제외한 계약은 «제외» 탭에 그대로 보입니다.</p>' +
-                          '<textarea id="cj-bulk-reason" class="form-input" rows="3" placeholder="제외 사유 (필수) — 예: 단순 물품 납품, 담양군 시설 안 작업 없음"></textarea>'
-                        : '<p>' + ids.length + '건을 <b>점검 대상</b>으로 지정합니다. 대상마다 이번 회차 점검표와 위험성평가 확인이 생깁니다 — 잘못 지정하면 할 일이 늘어나므로 조건을 다시 확인하세요.</p>') +
-                    '<p style="font-size:var(--fs-12); color:var(--text-gray);">직후에는 [일괄 판정 되돌리기]로 이 묶음을 한 번에 되돌릴 수 있습니다.</p>',
-                    '<button class="btn btn-secondary" onclick="DYV2.closeModal()">취소</button>' +
-                    '<button class="btn btn-primary" onclick="PG.conBulkDo(\'' + judge + '\')">' + ids.length + '건 ' + (judge === '제외' ? '제외' : '대상 지정') + '</button>');
-            };
-            PG.conBulkDo = judge => {
-                if (manageGate('일괄 판정')) return;
-                const ids = Object.keys(S.sel).filter(id => C.get(id));
-                const reason = ((document.getElementById('cj-bulk-reason') || {}).value || '').trim();
-                if (judge === '제외' && !reason) { V.toast('제외 사유를 적으세요.'); return; }
-                const res = C.setJudge(ids, judge, reason, { bulk: true });
-                if (!res.ok) { V.toast(res.why); return; }
-                S.sel = {}; V.closeModal(); V.toast(res.n + '건을 ' + (judge === '제외' ? '제외했습니다' : '점검 대상으로 지정했습니다')); render();
-            };
-            PG.conBulkUndo = () => {
-                if (manageGate('일괄 판정 되돌리기')) return;
-                const res = C.undoBulk(); if (!res.ok) return;
-                V.toast('일괄 판정 ' + res.n + '건을 되돌렸습니다'); render();
-            };
-
-            /* ── 착공일(보완) — 원장에 착공일이 없다. 기술지도 기한(착공일 전날)·관리비 확인 주기가 이 날짜로 계산된다 ── */
-            PG.conStart = id => {
-                const r = C.get(id); if (!r) return;
-                if (rowGate(r, '착공일 입력')) return;
-                V.openModal('착공일 입력 — ' + esc(r.name),
-                    '<p style="font-size:var(--fs-12); color:var(--text-gray); margin:0 0 10px;">e호조 계약대장에는 착공일자가 없어 계약일(' + esc(r.signed || r.start || '-') + ')로 대신하고 있습니다. 실제 착공일을 넣으면 기술지도 계약 기한(착공일 전날까지)과 산업안전보건관리비 사용내역 확인 주기(공사 시작 후 6개월마다)가 이 날짜로 다시 계산됩니다. 파일을 다시 올려도 이 값은 덮이지 않습니다.</p>' +
-                    '<div class="preset-form-grid"><span class="k">착공일</span><input type="date" id="cn-start" value="' + esc(r.startFix || '') + '"' + (r.end ? ' max="' + esc(r.end) + '"' : '') + '></div>',
-                    '<button class="btn btn-secondary" onclick="DYV2.closeModal()">취소</button>' +
-                    (r.startFix ? '<button class="btn btn-outline" onclick="PG.conStartSave(\'' + id + '\', true)">지우기</button>' : '') +
-                    '<button class="btn btn-primary" onclick="PG.conStartSave(\'' + id + '\')">저장</button>');
-            };
-            PG.conStartSave = (id, clear) => {
-                const r = C.get(id); if (!r) return;
-                if (rowGate(r, '착공일 입력')) return;
-                const d = clear ? '' : ((document.getElementById('cn-start') || {}).value || '').trim();
-                if (!clear && !d) { V.toast('착공일을 입력하세요.'); return; }
-                const res = C.setStartFix(id, d);
-                if (!res.ok) { V.toast(res.why); return; }
-                V.closeModal(); V.toast(clear ? '착공일을 지웠습니다 — 계약일 기준으로 돌아갑니다' : '착공일을 저장했습니다'); render();
+                V.closeModal(); V.toast('반입을 되돌렸습니다 — 신규 ' + res.imp.added.length + '건 삭제 · 변경 ' + res.imp.changed.length + '건 복원'); render();
             };
 
             /* ── 직접 등록 — e호조에 없는 계약 ── */
@@ -2911,22 +2840,22 @@
                 if (actGate('도급사업 등록')) return;
                 V.openModal('도급·용역·위탁 사업 직접 등록',
                     '<div class="edoc-linkcard"><b>e호조에 없는 계약</b>(민간위탁 협약 등)을 등록합니다. ' +
-                        (LIGHT ? '사업명·기간·금액·업체만 넣으면 공사의 법정 의무를 자동으로 알려 줍니다.' : '등록한 계약은 점검 대상으로 들어갑니다.') + '</div>' +
+                        '사업명·기간·금액·업체만 넣으면 공사의 법정 의무를 자동으로 알려 줍니다.</div>' +
                     '<div class="preset-form-grid">' +
                     '<span class="k">사업명 <span class="req">*</span></span><input type="text" id="cn-name" placeholder="계약 건명 그대로 입력">' +
                     /* 구분 기본값을 «공사»로 열어 두면 아무것도 고르지 않은 사람의 사업이 조용히 공사가 된다 — 고르게 하고 비면 막는다. */
                     '<span class="k">구분 <span class="req">*</span></span><select class="form-select" id="cn-cat" onchange="PG.conAddHint()"><option value="">선택하세요</option>' + C.CATS.map(c => '<option>' + c + '</option>').join('') + '</select>' +
                     '<span class="k">계약기간 <span class="req">*</span></span><div style="display:flex; gap:6px;"><input type="date" id="cn-from" aria-label="계약 시작일" onchange="PG.conAddHint()"><input type="date" id="cn-to" aria-label="계약 종료일" onchange="PG.conAddHint()"></div>' +
-                    '<span class="k">계약금액' + (LIGHT ? ' <span class="req">*</span>' : '') + '</span><input type="text" id="cn-amt" inputmode="numeric" placeholder="예: 520000000 (원 단위 숫자)" oninput="PG.conAddHint()">' +
+                    '<span class="k">계약금액 <span class="req">*</span></span><input type="text" id="cn-amt" inputmode="numeric" placeholder="예: 520000000 (원 단위 숫자)" oninput="PG.conAddHint()">' +
                     '<span class="k">수급업체 <span class="req">*</span></span><input type="text" id="cn-co" placeholder="계약 상대자">' +
-                    /* 감독부서 — 이 계약의 법정 의무를 체크할 부서. 비우면 재난안전과만 체크할 수 있어 등록한 부서가 자기 계약을 못 고른다(2026-11-25 점검).
+                    /* 감독부서 — 이 계약의 법정 의무를 체크할 부서. 비우면 아무도 체크하지 못한다(2026-11-25 점검 · 11-26 체크는 감독부서만).
                        부서 담당자는 소속 부서로 고정, 재난안전과 담당자는 공용 조직도(ORGPICK)에서 고른다(CLAUDE.md §3). */
                     '<span class="k">감독부서 <span class="req">*</span></span>' + (C.canManage()
                         ? '<div class="orgpick-field" id="cn-dept-field"><div style="display:flex; gap:6px;"><input type="text" id="cn-dept" readonly placeholder="조직도에서 부서 선택" style="flex:1;">' +
                             '<button type="button" class="btn btn-outline" onclick="ORGPICK.toggle(\'cn-dept-field\', \'dept\', \'PG.conPickDept\')">조직도</button></div></div>'
                         : '<div><input type="text" id="cn-dept" readonly value="' + esc(myDeptName()) + '" style="width:100%;"><p class="file-hint" style="margin:4px 0 0;">소속 부서로 등록합니다.</p></div>') +
                     '<span class="k">사업자등록번호 <span class="opt">선택</span></span><input type="text" id="cn-brn" inputmode="numeric" placeholder="숫자 10자리 — 있으면 같은 업체를 번호로 묶습니다"></div>' +
-                    (LIGHT ? '<p id="cn-legal-hint" class="file-hint" aria-live="polite" style="margin-top:10px;">구분과 계약금액을 넣으면 이 계약의 법정 의무를 알려 드립니다.</p>' : ''),
+                    '<p id="cn-legal-hint" class="file-hint" aria-live="polite" style="margin-top:10px;">구분과 계약금액을 넣으면 이 계약의 법정 의무를 알려 드립니다.</p>',
                     '<button class="btn btn-secondary" onclick="DYV2.closeModal()">취소</button>' +
                     '<button class="btn btn-primary" onclick="PG.conSave()">등록</button>');
             };
@@ -2938,7 +2867,7 @@
                 if (L.state === 'unknown') return '계약금액을 넣으면 법정 의무를 알려 드립니다.';
                 if (L.state === 'none') return '기준 금액(2천만원) 미만이라 금액 기준 법정 의무가 없습니다.';
                 const ok = L.items.filter(i => !i.hold), hold = L.items.filter(i => i.hold);
-                return (ok.length ? '이 공사는 <b>' + ok.map(i => C.actOf(i.k)).join(' · ') + '</b> 대상입니다 — 등록한 뒤 목록에서 했는지 체크하세요.' : '') +
+                return (ok.length ? '이 공사는 <b>' + ok.map(i => C.actOf(i.k)).join(' · ') + '</b> 대상입니다 — 등록하면 감독부서가 목록에서 했는지 체크합니다.' : '') +
                     (hold.length ? ' ' + hold.map(i => esc(i.label)).join(' · ') + '.' : '');
             };
             PG.conAddHint = () => {
@@ -2969,16 +2898,18 @@
                 if (brn && brn.length !== 10) { V.toast('사업자등록번호 10자리를 확인하세요.'); return; }
                 if (!from || !to) { V.toast('계약 기간을 확인하세요 — 시작일과 종료일을 모두 입력하세요.'); return; }
                 if (from > to) { V.toast('종료일이 시작일보다 앞섭니다.'); return; }
-                if (LIGHT && !amt) { V.toast('계약금액을 입력하세요 — 금액으로 법정 의무를 판정합니다.'); return; }
+                if (!amt) { V.toast('계약금액을 입력하세요 — 금액으로 법정 의무를 판정합니다.'); return; }
                 if (amt && !/^\d+$/.test(amt)) { V.toast('계약금액을 원 단위 숫자로 입력하세요.'); return; }
                 if (amt && Number(amt) <= 0) { V.toast('계약금액은 0보다 커야 합니다.'); return; }
                 /* 중복은 막지 않고 확인을 받는다 — 판정 축은 «사업명·수급업체·기간» 셋이다(정의서 §5-1). */
                 if (!force && all.some(b => b.name === name && b.co === co && C.startOf(b) === from && b.end === to)) { conDupAsk(); return; }
+                const before = C.snapTodo();
                 const row = C.addManual({ name: name, cat: cat, co: co, brn: brn, dept: dept, signed: from, start: from, end: to, amount: amt ? Number(amt) : '' });
-                const its = LIGHT ? C.checkItems(row) : [];
+                /* 재난안전과가 다른 부서 명의로 등록하면 그 부서에 알린다 — 자기 부서 계약은 알리지 않는다(C.notifyNew 가 거른다) */
+                const sent = C.notifyNew(before, '«' + name + '» 직접 등록');
+                const its = C.checkItems(row);
                 V.closeModal();
-                V.toast(LIGHT ? '사업을 등록했습니다 — ' + (its.length ? its.map(i => C.actOf(i.k)).join(' · ') + ' 대상입니다. 목록에서 했는지 체크하세요' : '금액 기준 법정 의무는 없습니다')
-                    : '사업을 등록했습니다 — 수급인 안전보건 수준 평가를 진행하세요');
+                V.toast('사업을 등록했습니다 — ' + (its.length ? its.map(i => C.actOf(i.k)).join(' · ') + ' 대상입니다. ' + (C.canCheck(row) ? '목록에서 했는지 체크하세요' : C.deptOf(row) + V.josa(C.deptOf(row), '이', '가') + ' 체크합니다') : '금액 기준 법정 의무는 없습니다') + sentToast(sent));
                 render();
             }
             /* 확인은 새 모달이 아니라 등록 모달 본문 안 인라인 패널이다(단일 모달 규칙). */
@@ -3000,7 +2931,7 @@
 
             /* ── 계약 고치기 (2026-11-25 시나리오 점검 #3·#4·#6) ──
                직접 등록: 그 부서 담당자·재난안전과가 값 전부를 고치고 지운다(CLAUDE.md §4 «회수 경로»).
-               반입분: 원장 값(e호조)은 그대로 두고 재난안전과가 **구분**과 **감독부서**만 사유와 함께 고친다 —
+               반입분: 원장 값(e호조)은 그대로 두고 재난안전과가 **구분**·**감독부서**·**건축허가 대상**만 사유와 함께 고친다 —
                «물품»으로 온 설치 공사는 구분이 틀려 법정 의무가 빠지고, 조직도에 없는 감독부서는 그 부서가 체크하지 못한다. */
             PG.conFix = id => {
                 const r = C.get(id); if (!r) return;
@@ -3012,6 +2943,9 @@
                         '<button type="button" class="btn btn-outline" onclick="ORGPICK.toggle(\'cn-dept-field\', \'dept\', \'PG.conPickDept\')">조직도</button></div></div>'
                     : '<div><input type="text" id="cn-dept" readonly value="' + esc(C.deptOf(r)) + '" style="width:100%;"></div>';
                 const log = (r.fixLog || []).slice().reverse();
+                /* 건축허가 대상 — 1억 미만 공사라도 기술지도가 걸린다(시행령 §59). 받던 자리(판정 창)를 걷어 여기로 옮겼다(2026-11-26) */
+                const permitRow = (r.cat === '공사' && !(C.amountOk(r) && r.amount >= 1e8))
+                    ? '<span class="k">건축허가 대상</span><label style="display:inline-flex; gap:6px; align-items:center;"><input type="checkbox" id="cf-permit"' + (r.permit ? ' checked' : '') + '>건축허가 대상 공사 — 1억원 미만이라도 기술지도 계약 대상</label>' : '';
                 const body =
                     (manual ? '' : '<div class="edoc-linkcard">e호조 원장 값은 바꾸지 않습니다 — 계약종류 «' + esc(r.kind || '-') + '» · 감독부서 «' + esc(r.dept || '-') + '». 여기서 고친 구분·감독부서로 법정 의무와 체크할 부서를 정합니다.</div>') +
                     '<div class="preset-form-grid">' +
@@ -3022,10 +2956,10 @@
                           '<span class="k">계약금액 <span class="req">*</span></span><input type="text" id="cf-amt" inputmode="numeric" value="' + (C.amountOk(r) ? r.amount : '') + '">' +
                           '<span class="k">수급업체 <span class="req">*</span></span><input type="text" id="cf-co" value="' + esc(r.co || '') + '">' +
                           '<span class="k">감독부서 <span class="req">*</span></span>' + deptCtl +
-                          '<span class="k">사업자등록번호 <span class="opt">선택</span></span><input type="text" id="cf-brn" inputmode="numeric" value="' + esc(r.brn || '') + '">' +
+                          '<span class="k">사업자등록번호 <span class="opt">선택</span></span><input type="text" id="cf-brn" inputmode="numeric" value="' + esc(r.brn || '') + '">' + permitRow +
                           '<span class="k">고치는 사유 <span class="opt">선택</span></span><input type="text" id="cf-why" placeholder="예: 금액 오기 정정">'
                         : '<span class="k">구분 <span class="req">*</span></span>' + catSel +
-                          '<span class="k">감독부서 <span class="req">*</span></span>' + deptCtl +
+                          '<span class="k">감독부서 <span class="req">*</span></span>' + deptCtl + permitRow +
                           '<span class="k">고치는 사유 <span class="req">*</span></span><input type="text" id="cf-why" placeholder="예: 실제로는 정수장 안 설치 공사 / 조직도상 물순환사업소">') +
                     '</div>' +
                     (log.length ? '<div class="con-fixlog"><b>고침 이력 ' + log.length + '건</b><ol>' + log.map(e =>
@@ -3039,6 +2973,7 @@
                 const r = C.get(id); if (!r) return;
                 const val = k => ((document.getElementById(k) || {}).value || '').trim();
                 const d = { cat: val('cf-cat'), dept: val('cn-dept') };
+                const pm = document.getElementById('cf-permit'); if (pm) d.permit = pm.checked;
                 if (!d.dept) { V.toast('감독부서를 고르세요 — 그 부서가 법정 의무를 체크합니다.'); return; }
                 if (r.src === 'manual') {
                     const amt = val('cf-amt').replace(/,/g, ''), from = val('cf-from'), to = val('cf-to');
@@ -3051,12 +2986,15 @@
                     if (!/^\d+$/.test(amt) || Number(amt) <= 0) { V.toast('계약금액을 원 단위 숫자로 입력하세요.'); return; }
                     d.start = from; d.end = to; d.amount = Number(amt);
                 }
+                const before = C.snapTodo();
                 const res = C.fixRow(id, d, val('cf-why'));
                 if (!res.ok) { V.toast(res.why); return; }
                 V.closeModal();
                 if (res.same) { V.toast('바뀐 값이 없습니다'); return; }
+                /* 감독부서·구분·건축허가 대상이 바뀌어 어떤 부서에 확인할 항목이 새로 생기면 그 부서에 알린다 */
+                const sent = C.notifyNew(before, '«' + res.row.name + '» 계약 정보가 바뀌어 확인할 항목이 생겼습니다');
                 const its = C.checkItems(res.row);
-                V.toast('고쳤습니다(' + res.n + '건) — ' + (its.length ? '법정 의무: ' + its.map(i => C.actOf(i.k)).join(' · ') : '금액 기준 법정 의무 없음'));
+                V.toast('고쳤습니다(' + res.n + '건) — ' + (its.length ? '법정 의무: ' + its.map(i => C.actOf(i.k)).join(' · ') : '금액 기준 법정 의무 없음') + sentToast(sent));
                 render();
             };
             /* 삭제 확인은 새 모달이 아니라 고치기 창 안 인라인 패널(단일 모달 규칙). 무엇이 사라지는지 수로 밝힌다 */
@@ -3080,64 +3018,6 @@
                 const res = C.removeManual(id, ((document.getElementById('cf-del-why') || {}).value || '').trim());
                 if (!res.ok) { V.toast(res.why); return; }
                 V.closeModal(); V.toast('계약을 지웠습니다 — 삭제 기록에 남았습니다'); render();
-            };
-
-            /* ── 점검표 · 위험성평가 실시 확인 · 서약서 — 점검 대상 계약만, 그 계약 감독부서 담당자가 ── */
-            const checkGate = (r, what) => {
-                if (rowGate(r, what)) return true;
-                if (r.judge !== '대상') { V.toast('점검 대상으로 판정한 계약만 ' + what + V.josa(what, '을', '를') + ' 합니다.'); return true; }
-                if (r.cancel === 'Y') { V.toast('해지된 계약은 점검 대상이 아닙니다.'); return true; }
-                return false;
-            };
-            PG.conCheck = id => {
-                const row = C.get(id); if (!row) return;
-                if (checkGate(row, '도급 점검표 작성')) return;
-                const ir = C.inRound(row, rd);
-                if (ir === null) { V.toast('계약기간이 뒤집혀 회차를 판정할 수 없습니다 — e호조에서 기간을 정정한 파일을 다시 올리세요.'); return; }
-                if (ir === false) { V.toast('계약기간이 이번 회차(' + rd.label + ')와 겹치지 않아 이번 회차 점검 대상이 아닙니다'); return; }
-                /* 기록 키 = 계약 + 회차 — 한 반기의 점검표가 남은 반기까지 «작성완료»로 보이지 않게(정의서 §6).
-                   항목은 점검 유형으로 조립한다 — 공통 3개 + «공사»면 공사기간 기준(SCR-EDOC-005 §6). */
-                const build = row.cat === '공사';
-                const items = T.CHECKLIST_PRESETS.contract.concat(build ? T.CHECKLIST_PRESETS.contractBuild : []);
-                E.openForm({
-                    id: conCheckId(row), title: rd.label + ' 도급사업 안전보건 점검표 — ' + row.name, form: 'F5',
-                    source: '점검 유형 ' + esc(row.cat) + (build ? '' : ' · 적용하지 않은 항목: 공사기간 기준 — 공사가 아님'),
-                    ctx: { menuLabel: '도급관리 · 반기', checklist: items }, onChange: render,
-                });
-            };
-            PG.conRisk = id => {
-                const row = C.get(id); if (!row) return;
-                if (checkGate(row, '도급사업 위험성평가 실시 확인')) return;
-                const nx = conRiskNext(row);
-                E.openForm({
-                    id: nx.id, title: '도급사업 위험성평가 실시 확인 (' + nx.kind + ') — ' + row.name, form: 'F5',
-                    source: nx.kind === '최초' ? '최초 확인 — 이 사업의 작업을 시작하기 전 수급인의 위험성평가를 확인합니다'
-                                               : '수시 확인 — 작업이 바뀌었거나 사고가 났을 때 다시 확인합니다',
-                    ctx: { menuLabel: '도급관리 · 최초·수시', checklist: T.CHECKLIST_PRESETS.contractRisk }, onChange: render,
-                });
-            };
-            const vendors = C.vendors();
-            /* 수급인 평가는 그 업체 계약의 사업부서 담당자와 주관부서 담당자가 한다 — 계약 줄과 같은 판정(운영 P06).
-               아무 부서 담당자나 남의 부서 업체를 평가하면 평가가 누구 것인지 알 수 없다. */
-            const vendorRows = v => all.filter(r => r.judge === '대상' && r.co && (r.brn || ('co:' + r.co)) === v.key);
-            const canEvalVendor = v => C.canManage() || vendorRows(v).some(C.canActRow);
-            PG.conEval = ix => {
-                const v = vendors[ix]; if (!v) return;
-                if (actGate('수급인 평가 작성')) return;
-                if (!canEvalVendor(v)) { V.toast('수급인 평가는 그 업체 계약의 감독부서 담당자가 합니다.'); return; }
-                E.openForm({
-                    id: 'EDOC-수급인평가-' + (v.brn || v.co), title: '수급인 안전보건 수준 평가 — ' + v.co, form: 'F6',
-                    ctx: { menuLabel: '도급관리', scorelist: T.SCORE_PRESETS.contract }, onChange: render,
-                });
-            };
-            /* 서약서는 계약 건에 붙인다 — 파일 실물은 문서관리 연계 전이라 보관하지 않으므로 «첨부했다»고 말하지 않는다(§15). */
-            PG.conPledge = id => {
-                const row = C.get(id); if (!row) return;
-                if (checkGate(row, '안전보건 서약서 첨부')) return;
-                V.openModal('안전보건 서약서 첨부 — ' + esc(row.name),
-                    V.uploadDrop('서약서·계약서 사본을 첨부하세요 (다중 가능)', null, { hint: true }),
-                    '<button class="btn btn-secondary" onclick="DYV2.closeModal()">닫기</button>' +
-                    '<button class="btn btn-primary" onclick="DYV2.closeModal(); DYV2.notReady(\'서약서 파일 보관\', \'문서관리 연계\')">업로드</button>');
             };
 
             /* ── 표시 조각 ── */
@@ -3166,18 +3046,18 @@
             const chip = (tone, t, title) => '<span class="chip-status ' + tone + ' chip-sm"' + (title ? ' title="' + esc(title) + '"' : '') + '>' + t + '</span>';
             const nameCell = r => {
                 const tags = [];
-                if (r.changed && !LIGHT) tags.push(chip('warning', '판정 후 변경됨', '판정한 뒤 반입한 파일에서 계약 값이 바뀌었습니다 — 판정을 다시 보세요'));
                 if (r.missing) tags.push(chip('neutral', '최근 파일에 없음', '가장 최근 반입 파일에 이 계약이 없습니다 — 지우지 않고 남깁니다'));
                 if (C.periodBad(r)) tags.push(chip('danger', '기간 확인 필요', '준공예정일이 계약일보다 이릅니다 — e호조에서 정정'));
-                if (r.cancel === 'Y') tags.push(chip('neutral', '해지', LIGHT ? '해지된 계약 — 법정 의무 체크 대상이 아닙니다' : ''));
-                if (LIGHT && r.recheck) tags.push(chip('warning', '값 바뀜 — 다시 확인', '반입 ' + r.recheck.at + ' · ' + r.recheck.what + ' — 항목을 다시 고르거나 [확인함]을 누르면 풀립니다') +
-                    (C.canActRow(r) ? ' <button type="button" class="dy-facet-more" onclick="PG.conRecheckOk(\'' + r.id + '\')">확인함</button>' : ''));
-                if (LIGHT && !C.deptOf(r)) tags.push(chip('warning', '감독부서 없음', '체크할 부서가 없어 재난안전과가 체크합니다 — [고치기]로 부서를 정하세요'));
-                else if (LIGHT && !C.deptIdOf(r)) tags.push(chip('warning', '조직도에 없는 부서', '«' + C.deptOf(r) + '»가 조직도에 없어 그 부서 담당자가 체크할 수 없습니다 — 재난안전과가 [고치기]로 조직도 부서를 고르세요'));
+                if (r.cancel === 'Y') tags.push(chip('neutral', '해지', '해지된 계약 — 법정 의무 체크 대상이 아닙니다'));
+                if (r.recheck) tags.push(chip('warning', '값 바뀜 — 다시 확인', '반입 ' + r.recheck.at + ' · ' + r.recheck.what + ' — 항목을 다시 고르거나 [확인함]을 누르면 풀립니다') +
+                    (C.canCheck(r) ? ' <button type="button" class="dy-facet-more" onclick="PG.conRecheckOk(\'' + r.id + '\')">확인함</button>' : ''));
+                if (!C.deptOf(r)) tags.push(chip('warning', '감독부서 없음', '체크할 부서가 없습니다 — 재난안전과가 [고치기]로 부서를 정하면 그 부서가 체크합니다'));
+                else if (!C.deptIdOf(r)) tags.push(chip('warning', '조직도에 없는 부서', '«' + C.deptOf(r) + '»가 조직도에 없어 체크할 부서가 없습니다 — 재난안전과가 [고치기]로 조직도 부서를 고르면 그 부서가 체크합니다'));
+                if (r.permit && r.cat === '공사') tags.push(chip('info', '건축허가 대상', '1억원 미만이라도 건축허가 대상 공사라 기술지도 계약 대상입니다(시행령 §59)'));
                 if (r.term === '장기') tags.push('<span class="chip-mini wt">장기계속</span>');
                 /* 점검 유형은 사업명 아래 첫 표지로 붙인다 — 칸 하나를 줄여 1280px 에서 판정·점검 칸이 화면 안에 들어오게(2026-11-25) */
                 return '<div class="con-name"><b>' + esc(r.name) + '</b>' + (tags.length ? ' ' + tags.join(' ') : '') +
-                    '<div class="con-name-meta">' + catCell(r) + (C.deptOf(r) ? esc(C.deptOf(r)) + ' · ' : '') + (LIGHT ? srcShort(r) : srcText(r)) + '</div>' + (LIGHT ? histHtml(r) + fixLink(r) : '') + '</div>';
+                    '<div class="con-name-meta">' + catCell(r) + (C.deptOf(r) ? esc(C.deptOf(r)) + ' · ' : '') + srcShort(r) + '</div>' + histHtml(r) + fixLink(r) + '</div>';
             };
             function catCell(r) {
                 return '<span class="chip-mini pdca" title="점검 유형' + (r.src === 'ehojo' && r.kind && r.kind !== r.cat ? ' — e호조 원값 ' + esc(r.kind) : '') + '">' + esc(r.cat) + '</span>' +
@@ -3189,48 +3069,9 @@
                 if (!s && !e) h = '<span class="rl-ro-none">기간 미확인</span>';
                 else h = '<div class="con-period">' + (s ? esc(s) : '<span class="con-lna">시작 미상</span>') + ' ~<br>' + (e ? esc(e) : '<span class="con-lna">종료 미상</span>') + '</div>';
                 const basis = r.startFix ? '착공일 기준' : (r.src === 'ehojo' ? '계약일 기준' : (!r.start && r.signed ? '계약일 기준' : ''));
-                const tech = C.legal(r).items.some(i => i.k === 'tech');
-                /* 현황표 모드는 기술지도 계약 기한을 계산하지 않는다 — «착공일 미입력»·[착공일]은 그 계산용이라 걷는다(2026-11-25 검수 §3-1) */
-                const need = !LIGHT && r.cat === '공사' && tech && !r.startFix;
-                return h + (basis ? '<div class="con-sub">' + basis + '</div>' : '') +
-                    (need ? '<div>' + chip('warning', '착공일 미입력', '기술지도 계약 기한(착공일 전날)을 계산하려면 착공일이 필요합니다') + '</div>' : '') +
-                    (!LIGHT && r.cat === '공사' && C.canActRow(r) ? '<button class="btn btn-sm btn-outline" style="margin-top:4px;" onclick="PG.conStart(\'' + r.id + '\')">착공일</button>' : '');
+                return h + (basis ? '<div class="con-sub">' + basis + '</div>' : '');
             };
-            const legalCell = r => {
-                const L = C.legal(r);
-                if (L.state === 'na') return '<span class="rl-ro-none">-</span>';
-                if (L.state === 'unknown') return chip('warning', '금액 확인 필요');
-                if (L.state === 'none') return '<span class="rl-ro-none">해당 없음</span>';
-                return L.items.map(i => chip(i.hold ? 'warning' : 'info', i.label, i.basis)).join(' ');
-            };
-            const judgeTone = { '미판정': 'warning', '대상': 'info', '제외': 'neutral' };
-            const judgeCell = r => chip(judgeTone[r.judge] || 'neutral', r.judge, r.judge === '제외' ? '사유: ' + r.reason : (r.judgedBy ? r.judgedBy + ' ' + (r.judgedAt || '') : '')) +
-                (r.judge === '제외' && r.reason ? '<div style="font-size:var(--fs-12); color:var(--text-gray); max-width:180px;">' + esc(r.reason) + '</div>' : '') +
-                (r.judge === '대상' ? '<div style="font-size:var(--fs-12); color:var(--text-gray);">도급인 의무 ' + esc(r.duty) + '</div>' : '');
-            const checkCell = r => {
-                if (r.judge !== '대상') return '<span class="rl-ro-none">판정 후</span>';
-                if (r.cancel === 'Y') return '<span class="rl-ro-none">해지 — 대상 아님</span>';
-                const ir = C.inRound(r, rd);
-                const st = ir === true ? docStChip(conCheckId(r)) : '';
-                if (!C.canActRow(r)) return (st || '<span class="rl-ro-none">조회</span>');
-                return '<div style="display:flex; flex-direction:column; gap:var(--sp-1); align-items:flex-start;">' +
-                    (ir === true ? '<div>' + st + '</div><button class="btn btn-sm btn-primary" onclick="PG.conCheck(\'' + r.id + '\')">점검표 작성</button>'
-                        : ir === false ? '<span class="rl-ro-none">이번 회차 기간 밖</span>' : '<span class="rl-ro-none">기간 확인 필요</span>') +
-                    '<button class="btn btn-sm btn-outline" onclick="PG.conRisk(\'' + r.id + '\')">' + conRiskNext(r).btn + '</button></div>';
-            };
-            const pledgeCell = r => (r.judge === '대상' && r.cancel !== 'Y' && C.canActRow(r))
-                ? '<button class="btn btn-sm btn-secondary" onclick="PG.conPledge(\'' + r.id + '\')">첨부</button>' : '<span class="rl-ro-none">-</span>';
-            /* 11-20 회의(R07~R11) — 목록은 «현황표»로: 사업명·업체·기간·금액·법정 적용·판정만 남기고
-               반기 점검표·위험성평가 확인·서약서 칸은 걷었다. 그 단계를 뺄지는 회의가 보류(R09)라 기능은 지우지 않고
-               줄의 [점검·서류] 하나로 연다(2026-11-25). */
-            const tasksOpen = r => r.judge === '대상' && r.cancel !== 'Y';
-            const manageCell = r => {
-                const b = [];
-                if (C.canManage()) b.push('<button class="btn btn-sm btn-outline" onclick="PG.conJudge(\'' + r.id + '\')">판정</button>');
-                if (tasksOpen(r)) b.push('<button class="btn btn-sm btn-outline" onclick="PG.conTasks(\'' + r.id + '\')">점검·서류</button>');
-                return b.length ? '<div class="con-acts">' + b.join('') + '</div>' : '<span class="rl-ro-none">-</span>';
-            };
-            /* 법정 3항목 «확인 전 / 했음 / 안 함» — 그 계약 감독부서 담당자(주관부서 포함)가 고른다. */
+            /* 법정 3항목 «확인 전 / 했음 / 안 함» — 그 계약 감독부서 담당자만 고른다(C.canCheck — 재난안전과도 자기 부서 계약만, 2026-11-26). */
             /* 그 항목이 왜 걸리지 않나 — 기술지도는 금액 말고 공사기간(1개월 미만)으로도 빠진다 */
             const whyNot = (r, Lg) => {
                 if (Lg.k === 'tech' && r.amount >= Lg.min && r.amount < Lg.max) return '공사기간 1개월 미만';
@@ -3251,7 +3092,7 @@
                 if (L.state === 'na') return C.LEGAL.map(() => dash('해당 없음 — 공사 아님'));
                 if (L.state === 'none') return C.LEGAL.map(() => dash('해당 없음 — 기준 금액 미만'));
                 if (L.state === 'unknown') return [chip('warning', '금액 확인 필요', '계약금액이 없어 법정 의무를 판정할 수 없습니다'), dash('금액을 알 수 없음'), dash('금액을 알 수 없음')];
-                const can = C.canActRow(r), c = r.chk || {};
+                const can = C.canCheck(r), c = r.chk || {};
                 return C.LEGAL.map(Lg => {
                     const i = L.items.find(x => x.k === Lg.k);
                     if (!i) return dash('해당 없음 — ' + whyNot(r, Lg));
@@ -3278,7 +3119,7 @@
             PG.conRecheckOk = id => { const res = C.clearRecheck(id); if (!res.ok) { V.toast(res.why); return; } V.toast('값이 바뀐 계약을 확인했습니다 — 변경 이력에 남았습니다'); reRender(); };
             PG.conChk = (id, k, v) => {
                 const r = C.get(id); if (!r) return;
-                if (rowGate(r, '법정 의무 체크')) return;
+                if (!C.canCheck(r)) { V.toast(C.checkDenyMsg(r)); return; }
                 const before = C.checkState(r);
                 const res = C.setCheck(id, k, v);
                 if (!res.ok) { V.toast(res.why); return; }
@@ -3291,24 +3132,9 @@
                 }
                 reRender(); PG.conFocus('cn-chk-' + id + '-' + k);
             };
-            PG.conTasks = id => {
-                const r = C.get(id); if (!r || !tasksOpen(r)) return;
-                V.openModal('점검·서류 — ' + esc(r.name),
-                    '<div class="preset-form-grid">' +
-                        info('반기 점검 (' + esc(rd.label) + ')', checkCell(r)) +
-                        info('서약서·계약서 사본', pledgeCell(r)) +
-                    '</div>',
-                    '<button class="btn btn-secondary" onclick="DYV2.closeModal()">닫기</button>');
-            };
-
-            /* ── 요약 — 전부 아래 목록(원장)에서 센다. 점검표·평가 축은 «대상»에서, 남은 판단은 따로 ── */
-            const target = all.filter(r => r.judge === '대상');
-            const undecided = all.filter(r => r.judge === '미판정').length;
-            const checkTodo = target.filter(r => r.cancel !== 'Y' && C.inRound(r, rd) === true && !E.statusOf(conCheckId(r))).length;
-            const evalTodo = vendors.filter(v => !E.statusOf('EDOC-수급인평가-' + (v.brn || v.co))).length;
-            const dutyUnknown = target.filter(r => r.duty === '미확인').length;
+            /* ── 요약 — 전부 아래 목록(원장)에서 센다 ── */
             const flagN = all.filter(C.flagged).length;
-            const ehojoN = all.filter(r => r.src === 'ehojo').length, manualN = all.filter(r => r.src === 'manual').length, gyN = all.filter(r => r.src === 'gyeyak').length;
+            const fixN = all.filter(C.needsFix).length;
             const imps = C.state().imports, liveImp = C.lastImport();
 
             /* ── 필터 바 — 채용 사이트형 상세 조건 ──
@@ -3377,10 +3203,12 @@
             const deptAll = Object.keys(deptCount).sort((a, b) => deptCount[b] - deptCount[a] || a.localeCompare(b, 'ko'));
             PG._conDepts = deptAll;
             const deptBody = '<div class="dy-fpop-list">' + fempty(deptAll.map((d, ix) => fopt('depts', ix, S.depts.indexOf(d) >= 0, d || '부서 미기재', deptCount[d], 'PG.conToggleDept(' + ix + ')')).join('')) + '</div>';
-            const legalOpts = C.LEGAL.map(L => [L.k, LIGHT ? L.act : L.label, L.basis]).concat([['none', '해당 없음(공사)', '공사이지만 금액이 법정 기준에 닿지 않습니다'], ['unknown', '금액 확인 필요', '공사인데 계약금액이 비었습니다']]);
+            const legalOpts = C.LEGAL.map(L => [L.k, L.act, L.basis]).concat([['none', '해당 없음(공사)', '공사이지만 금액이 법정 기준에 닿지 않습니다'], ['unknown', '금액 확인 필요', '공사인데 계약금액이 비었습니다']]);
             const legalBody = fempty(legalOpts.map((o, ix) => fopt('legals', ix, S.legals.indexOf(o[0]) >= 0, o[1], facetN('legals', r => legalKeys(r).indexOf(o[0]) >= 0), "PG.conToggle('legals', '" + o[0] + "')", o[2])).join(''));
             const etcBody =
                 '<label class="dy-fopt"><input type="checkbox" id="cn-o-etc-0"' + (S.flag ? ' checked' : '') + ' onchange="PG.conSet(\'flag\', this.checked); PG.conFocus(\'cn-o-etc-0\')"><span>자료 확인이 필요한 계약만</span></label>' +
+                /* 재난안전과 정리 필요 — 내 할일 «도급 계약 정리» 카드의 목적지(기획 §5). 걸리는 계약이 있거나 이미 켰을 때만 */
+                ((fixN || S.fixOnly) ? '<label class="dy-fopt" title="감독부서를 조직도에서 못 찾았거나 금액·기간이 비어 법정 의무를 판정할 수 없는 계약"><input type="checkbox" id="cn-o-etc-2"' + (S.fixOnly ? ' checked' : '') + ' onchange="PG.conSet(\'fixOnly\', this.checked); PG.conFocus(\'cn-o-etc-2\')"><span>재난안전과 정리 필요만</span><span class="dy-fopt-n">' + fixN.toLocaleString() + '건</span></label>' : '') +
                 '<label class="dy-fopt" title="기본은 ' + esc(rd.label) + '와 기간이 겹치는 계약만 보입니다"><input type="checkbox" id="cn-o-etc-1"' + (S.wide ? ' checked' : '') + ' onchange="PG.conSet(\'wide\', this.checked); PG.conFocus(\'cn-o-etc-1\')"><span>' + esc(rd.label) + ' 밖 계약도 보기</span></label>';
             /* 적용한 조건 — «축: 값» 칩으로, 하나씩 ✕ 또는 전체 해제 */
             const picked = [];
@@ -3390,11 +3218,12 @@
             S.bands.forEach(k => { const b = C.BANDS.find(x => x.k === k); if (b) pick('금액: ' + b.label, "PG.conToggle('bands', '" + k + "')"); });
             if (rangeOn) pick('금액: ' + (S.min != null && S.max != null ? manText(S.min) + ' ~ ' + manText(S.max) : (S.min != null ? manText(S.min) + ' 이상' : manText(S.max) + ' 이하')), 'PG.conRangeClear()');
             S.depts.forEach(d => pick('부서: ' + (d || '부서 미기재'), 'PG.conToggleDept(' + deptAll.indexOf(d) + ')'));
-            S.legals.forEach(k => { const o = legalOpts.find(x => x[0] === k); if (o) pick((LIGHT ? '법정 의무: ' : '법정 적용: ') + o[1], "PG.conToggle('legals', '" + k + "')"); });
+            S.legals.forEach(k => { const o = legalOpts.find(x => x[0] === k); if (o) pick('법정 의무: ' + o[1], "PG.conToggle('legals', '" + k + "')"); });
             if (S.flag) pick('자료 확인 필요만', "PG.conSet('flag', false)");
+            if (S.fixOnly) pick('재난안전과 정리 필요만', "PG.conSet('fixOnly', false)");
             if (S.wide) pick(rd.label + ' 밖 포함', "PG.conSet('wide', false)");
             const condN = picked.length;
-            const tabN = t => t === '전체' ? base.length : base.filter(r => LIGHT ? inTab(r, t) : r.judge === t).length;
+            const tabN = t => t === '전체' ? base.length : base.filter(r => inTab(r, t)).length;
             const filterBar =
                 '<div class="tabs con-tabs" role="tablist" style="margin-bottom:10px;">' + TABS.map(t =>
                     '<button type="button" role="tab" class="tab' + (S.tab === t ? ' active' : '') + '" aria-selected="' + (S.tab === t) + '" onclick="PG.conTab(\'' + t + '\')">' + t + ' ' + tabN(t).toLocaleString() + '</button>').join('') + '</div>' +
@@ -3405,8 +3234,8 @@
                         fdd('cats', '구분', S.cats.length, catBody) +
                         fdd('bands', '계약금액', S.bands.length + (rangeOn ? 1 : 0), bandBody) +
                         fdd('depts', '감독부서', S.depts.length, deptBody) +
-                        fdd('legals', LIGHT ? '법정 의무' : '법정 적용', S.legals.length, legalBody) +
-                        fdd('etc', '기타', (S.flag ? 1 : 0) + (S.wide ? 1 : 0), etcBody) +
+                        fdd('legals', '법정 의무', S.legals.length, legalBody) +
+                        fdd('etc', '기타', (S.flag ? 1 : 0) + (S.fixOnly ? 1 : 0) + (S.wide ? 1 : 0), etcBody) +
                     '</div>' +
                     '<label class="dy-facet-sort"><span>정렬</span><select class="form-select" aria-label="정렬" onchange="PG.conSort(this.value)">' +
                         SORTS.map(x => '<option value="' + x[0] + '"' + (x[0] === S.sort ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></label>' +
@@ -3414,25 +3243,13 @@
                 /* 결과 줄 — 건 조건이 있으면 칩, 없으면 지금 보는 범위. 오른쪽에 건수·합계 */
                 '<div class="dy-facet-picked" aria-live="polite">' +
                     (condN ? picked.join('') + '<button type="button" class="dy-facet-more" onclick="PG.conReset()">전체 해제</button>'
-                        : '<span class="dy-facet-picked-k">' + (S.wide ? '모든 기간의 계약' : esc(rd.label) + '와 기간이 겹치는 계약' + (LIGHT ? ' · 지난 회차의 확인 남음·안 함 포함' : '')) + '</span>') +
+                        : '<span class="dy-facet-picked-k">' + (S.wide ? '모든 기간의 계약' : esc(rd.label) + '와 기간이 겹치는 계약 · 지난 회차의 확인 남음·안 함 포함') + '</span>') +
                     /* 요약 상자를 걷으며 «자료 확인 필요»가 묻히지 않게 — 있을 때만 한 줄로 */
                     (flagN && !S.flag ? '<button type="button" class="dy-facet-more dy-facet-flag" onclick="PG.conSet(\'flag\', true)">자료 확인 필요 ' + flagN.toLocaleString() + '건 보기</button>' : '') +
                     /* 건수는 탭이 이미 말한다 — 여기서는 금액 합계만 */
                     (sumAmt ? '<span class="dy-facet-total">계약금액 합계 <b title="' + won(sumAmt) + '">' + manText(sumAmt) + '</b></span>' : '') +
                 '</div>' +
-                /* 일괄 판정 줄은 고른 계약이 있을 때만 — 늘 떠 있는 회색 띠는 정보 없이 표를 아래로 민다(2026-11-25).
-                   «이 조건 N건 모두 고르기»는 표 머리의 체크칸이 맡는다. */
-                (!LIGHT && C.canManage() && (selIds.length || C.state().lastBulk)
-                    ? '<div class="con-bulkbar" role="region" aria-label="일괄 판정">' +
-                        (selIds.length
-                            ? '<span>고른 계약 <b>' + selIds.length.toLocaleString() + '</b>건</span>' +
-                              '<button class="btn btn-sm btn-primary" onclick="PG.conBulk(\'대상\')">점검 대상으로</button>' +
-                              '<button class="btn btn-sm btn-secondary" onclick="PG.conBulk(\'제외\')">제외 (사유 입력)</button>' +
-                              '<button class="btn btn-sm btn-outline" onclick="PG.conSelClear()">고르기 해제</button>'
-                            : '<span>방금 한 일괄 판정을 되돌릴 수 있습니다.</span>') +
-                        (C.state().lastBulk ? '<button class="btn btn-sm btn-outline con-bulk-undo" onclick="PG.conBulkUndo()">일괄 판정 되돌리기</button>' : '') +
-                      '</div>'
-                    : '');
+                '';
 
             const opsSkin = document.documentElement.getAttribute('data-skin') === 'ops';
             /* 정렬 머리 — 지금 정렬이 이 칸이면 화살표로 방향을 보인다(색만으로 말하지 않는다) */
@@ -3441,67 +3258,35 @@
                 return '<button type="button" class="dy-sorth' + (on ? ' is-on' : '') + '" onclick="PG.conSortCol(\'' + col + '\')" aria-label="' + label + ' 정렬 — 지금 ' +
                     (on ? (asc ? lo : hi) : '정렬 안 함') + ', 누르면 ' + (on && !asc ? lo : hi) + '">' + label + ' <span aria-hidden="true">' + (on ? (asc ? '▲' : '▼') : '↕') + '</span></button>';
             };
-            /* 표 머리 체크칸 = 지금 조건의 계약 전부 고르기. 일부만 고르면 «일부»(indeterminate)로 보인다. */
-            const listSel = list.filter(r => S.sel[r.id]).length;
-            const allOn = list.length > 0 && listSel === list.length;
-            if (C.canManage() && listSel && !allOn) setTimeout(() => { const h = document.getElementById('cn-selall'); if (h) h.indeterminate = true; }, 0);
-            const selHead = '<input type="checkbox" id="cn-selall"' + (allOn ? ' checked' : '') + (list.length ? '' : ' disabled') +
-                ' aria-label="이 조건 ' + list.length.toLocaleString() + '건 ' + (allOn ? '모두 고르기 해제' : '모두 고르기') + '" title="이 조건 ' + list.length.toLocaleString() + '건 모두 고르기"' +
-                ' onchange="this.checked ? PG.conSelAll() : PG.conSelClear()">';
-            const heads = LIGHT
-                /* 법정 3항목은 항목마다 칸 하나 — 줄마다 «산업안전보건관리비 계상»을 되풀이하지 않고 머리에 한 번만 쓴다(2026-11-25 PC 목록 정리) */
-                ? ['<span class="con-th-name">사업명</span>', '수급업체', sortHead('start', '계약기간', '최신순', '오래된순'),
+            /* 법정 3항목은 항목마다 칸 하나 — 줄마다 «산업안전보건관리비 계상»을 되풀이하지 않고 머리에 한 번만 쓴다(2026-11-25 PC 목록 정리) */
+            const heads = ['<span class="con-th-name">사업명</span>', '수급업체', sortHead('start', '계약기간', '최신순', '오래된순'),
                    '<span class="con-th-num">' + sortHead('amt', '계약금액', '높은순', '낮은순') + '</span>']
-                    .concat(C.LEGAL.map(L => '<span class="con-th-legal" title="' + esc(L.basis) + '">' + esc(L.act).replace(' ', '<br>') + '</span>'))
-                : (C.canManage() ? [selHead] : []).concat(['<span class="con-th-name">사업명</span>', '수급업체', sortHead('start', '계약기간', '최신순', '오래된순'), '<span class="con-th-num">' + sortHead('amt', '계약금액', '높은순', '낮은순') + '</span>', '법정 적용', '판정', '관리']);
+                    .concat(C.LEGAL.map(L => '<span class="con-th-legal" title="' + esc(L.basis) + '">' + esc(L.act).replace(' ', '<br>') + '</span>'));
             const table = pageRows.length
-                ? tbl(heads, pageRows.map(r => (!LIGHT && C.canManage()
-                        ? ['<input type="checkbox" aria-label="' + esc(r.name) + ' 고르기"' + (S.sel[r.id] ? ' checked' : '') + ' onchange="PG.conSel(\'' + r.id + '\', this.checked)">']
-                        : []).concat([
+                ? tbl(heads, pageRows.map(r => [
                     nameCell(r),
                     /* «(주)·(사)» 같은 머리 뒤에서만 줄을 바꾼다 — 띄어쓰기 없는 업체명이 음절 중간에서 잘리지 않게 */
                     '<div class="con-co">' + (r.co ? esc(r.co).replace(/^(\([^)]{1,4}\))/, '$1<wbr>') : '<span class="con-lna" title="업체 정보 없음">—</span>') + (r.brn ? '<div class="con-sub">' + C.maskBrn(r.brn) + '</div>' : '') + '</div>',
-                    periodCell(r), amtText(r)].concat(LIGHT ? legalCols(r) : [legalCell(r), '<div class="con-judge">' + judgeCell(r) + '</div>', manageCell(r)])
-                ))).replace('class="table-figma"', 'class="table-figma table-compact con-table"') + (pages > 1 ? V.pager({ page: S.page, pages: pages, total: list.length, fn: 'PG.conPage', label: '계약 목록 페이지' }) : '')
+                    periodCell(r), amtText(r)].concat(legalCols(r))
+                )).replace('class="table-figma"', 'class="table-figma table-compact con-table"') + (pages > 1 ? V.pager({ page: S.page, pages: pages, total: list.length, fn: 'PG.conPage', label: '계약 목록 페이지' }) : '')
                 : '<div class="v2-empty">' + (all.length ? '조건에 맞는 계약이 없습니다.' : '아직 올리거나 등록한 계약이 없습니다.' +
                     '<br><span class="file-hint">' + (C.canManage() ? '[e호조 파일 올리기]로 계약대장을 올리면 목록이 만들어집니다.'
                         : '재난안전과가 e호조 계약대장을 올리면 목록이 만들어집니다. e호조에 없는 계약은 [＋ 사업 직접 등록]으로 넣습니다.') + '</span>') + '</div>';
 
-            /* 현황표 모드의 요약 상자는 탭 숫자(확인 남음·안 함·모두 했음·해당 없음)를 한 번 더 말할 뿐이라 걷었다 — 같은 축을 두 곳에서 세지 않는다(§14-12) */
-            return (LIGHT ? '' : statboxes([
-                ['info', target.length.toLocaleString(), '점검 대상'],
-                [undecided ? 'warning' : 'success', undecided.toLocaleString(), '미판정'],
-                ['neutral', vendors.length.toLocaleString(), '수급업체'],
-                [checkTodo ? 'warning' : 'success', checkTodo.toLocaleString(), rd.label.slice(5) + ' 점검표 미작성'],
-                [evalTodo ? 'danger' : 'success', evalTodo.toLocaleString(), '수급인 미평가'],
-                [dutyUnknown ? 'warning' : 'success', dutyUnknown.toLocaleString(), '도급인 의무 미확인'],
-                [flagN ? 'danger' : 'success', flagN.toLocaleString(), '자료 확인 필요'],
-            ])) +
+            /* 요약 상자는 두지 않는다 — 탭 숫자(확인 남음·안 함·모두 했음·해당 없음)가 같은 말을 한다(§14-12) */
             /* 운영 화면 스킨(캡처용)에서는 운영과 같은 제목·버튼을 쓴다 — 기본 화면은 그대로다. */
-            sectionCard(opsSkin ? '도급·용역·위탁 사업 목록' : '도급·용역·위탁 계약 목록',
+            return sectionCard(opsSkin ? '도급·용역·위탁 사업 목록' : '도급·용역·위탁 계약 목록',
                 /* 운영 T09 — 목록 위 안내는 할 일만 말한다. 반입 건수·추출 기준일은 출처 줄과 반입 이력이 이미 보인다. */
                 '<div class="check-notice con-notice" style="margin-bottom:10px;">' +
-                    (LIGHT ? 'e호조 계약대장 파일을 올리면 계약 목록이 만들어집니다. 공사는 계약금액에 따라 법정 의무가 자동으로 붙고, 감독부서가 항목마다 «확인 전 / 했음 / 안 함» 중에 고릅니다.'
-                        : 'e호조 계약대장 파일을 올리면 계약 목록이 만들어집니다. 점검할 계약은 [판정]으로 고릅니다.') +
+                    'e호조 계약대장 파일을 올리면 계약 목록이 만들어집니다. 공사는 계약금액에 따라 법정 의무가 자동으로 붙고, 감독부서가 항목마다 «확인 전 / 했음 / 안 함» 중에 고릅니다. 확인할 계약이 생기면 그 감독부서에 알림과 내 할일이 갑니다.' +
                 '</div>' + filterBar + table,
                 (opsSkin
                     ? (canAct() ? '<button class="btn btn-sm btn-primary" onclick="PG.conAdd()">＋ 사업 등록</button>' : '')
                     : '<div style="display:flex; gap:6px; flex-wrap:wrap;">' +
-                        (LIGHT ? '<button class="btn btn-sm btn-outline" onclick="PG.conExport()" title="지금 조건의 계약 전부 · CSV(엑셀에서 열림)">엑셀 내려받기</button>' : '') +
+                        '<button class="btn btn-sm btn-outline" onclick="PG.conExport()" title="지금 조건의 계약 전부 · CSV(엑셀에서 열림)">엑셀 내려받기</button>' +
                         (C.canManage() ? '<button class="btn btn-sm btn-primary" onclick="PG.conImport()">e호조 파일 올리기</button>' : '') +
                         (canAct() ? '<button class="btn btn-sm btn-outline" onclick="PG.conAdd()">+ 사업 직접 등록</button>' : '') +
                       '</div>')) +
-            (LIGHT ? '' : sectionCard('수급인 안전보건 수준 평가',
-                (vendors.length
-                    ? tbl(['업체', '대상 사업', '평가 시점', '상태', ''], vendors.map((v, ix) => [
-                        esc(v.co) + (v.brn ? '<div style="font-size:var(--fs-12); color:var(--text-gray);">' + C.maskBrn(v.brn) + (v.names.length > 1 ? ' · 다른 표기 ' + v.names.filter(n => n !== v.co).map(esc).join(', ') : '') + '</div>' : ''),
-                        v.biz.slice(0, 3).map(esc).join('<br>') + (v.biz.length > 3 ? '<br><span class="rl-ro-none">외 ' + (v.biz.length - 3) + '건</span>' : ''),
-                        '계약 전 적격심사 + 반기',
-                        docStChip('EDOC-수급인평가-' + (v.brn || v.co)),
-                        (canAct() && canEvalVendor(v) ? '<button class="btn btn-sm btn-primary" onclick="PG.conEval(' + ix + ')">평가 작성</button>' : '<span class="rl-ro-none">조회</span>'),
-                    ]))
-                    : '<div class="v2-empty">평가 대상 업체가 없습니다.<br><span style="font-size:var(--fs-12);">점검 대상으로 판정한 계약의 수급업체가 여기에 나타납니다.</span></div>') +
-                '<p style="font-size:var(--fs-12); color:var(--text-gray); margin-top:8px;">평가는 <b>업체 단위</b>로 합니다 — 한 업체가 여러 사업을 맡으면 한 줄로 묶습니다.</p>')) +
             (imps.length
                 ? sectionCard('반입 이력',
                     tbl(['일시', '올린 사람', '파일', '추출 기준일', '파일의 계약', '신규', '변경', '최근 파일에 없음', '자료 확인 필요', ''], imps.slice().reverse().map(m => [

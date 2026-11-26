@@ -124,14 +124,10 @@
                걷었고, 반기 마감은 배포 기록에서 만드는 카드 10(«반기 마감 · 군수 보고»)이 맡는다. */
             /* C-02 «안전보건교육 3분기 실시 결과 정리»는 2026-11-17 에 걷었다 — 분기 실시 결과 보고를 2차 통화(11-16)로
                걷었고, 교육 할 일은 DYEDU.deptTodos 만 낸다(§4). 예시 카드가 없는 일을 «지연»으로 세고 있었다. */
-            /* 도급 — 파일 첨부형 (점검표 첨부로 완료) */
-            { id: 'K-01', cat: 'contract',   title: '도급사업 안전보건 점검표 제출 (군도 5호선)',
-              sub: '현장 점검표(서명본)를 첨부하면 완료됩니다',
-              due: '2026-11-17', dept: 'construct', dept_label: '건설과',
-              atype: 'attach', href: 'menu.html?m=contract', destLabel: '도급관리' },
-            { id: 'K-02', cat: 'contract',   title: '용역계약 재해예방 조치 검토',
-              due: '2026-11-24', dept: 'acct', dept_label: '회계과',
-              atype: 'menu', href: 'menu.html?m=contract', action: '검토하러 가기', destLabel: '도급관리' },
+            /* 도급 K-01 «도급사업 안전보건 점검표 제출»·K-02 «용역계약 재해예방 조치 검토»는 2026-11-26 에 걷었다 —
+               11-20 팀장 보고(«점검표 작성 이거 평가 확인 이런 것도 다 빼버리고»)로 도급관리 목록이 법정 3항목
+               «했음/안 함» 확인만 남겼고 두 카드가 가리키던 점검·검토 단계는 화면에 없다. 도급 할 일은 예시 카드가 아니라
+               원장 판정(DYCON.deptTodo·ownerTodo)으로 collectItems 가 낸다(기획-도급관리-할일·알림-레거시정리-20261126 §3). */
             /* 평가 */
             { id: 'E-01', cat: 'eval',       title: '2026년 하반기 인력평가 응답 (안전보건관리책임자)',
               due: '2026-11-30', dept: 'safety', dept_label: '재난안전과',
@@ -385,6 +381,49 @@
                         });
                     });
                 });
+            }
+        } catch (e) {}
+
+        /* 도급 — 무엇이 할 일인지는 DYCON.deptTodo / ownerTodo 한 곳이 정한다(2026-11-26 · 기획-도급관리-할일·알림-레거시정리 §3).
+         *   감독부서: 법정 의무(산업안전보건관리비 계상 · 기술지도 계약 · 안전보건대장 작성)를 아직 고르지 않은 계약 · 값 바뀜 다시 확인.
+         *   재난안전과: 감독부서를 조직도에서 못 찾았거나 금액·기간이 비어 법정 의무를 판정할 수 없는 계약.
+         * 계약마다가 아니라 부서마다 한 장이다(반입 한 번에 수백 건). 기한은 두지 않는다 — 법이 정한 시점(계획·착공 단계)은
+         * 대개 지난 뒤에 남기는 기록이라 지난 날짜를 기한으로 달면 거의 전부 «지연»이 된다. «안 함»은 기록으로 끝난다.
+         * 0건이면 카드를 내지 않는다(확인 대기 묶음 카드와 같은 방식) — 체크 기록은 도급관리 목록과 변경 이력에 남는다. */
+        try {
+            var CON = global.DYCON;
+            if (CON && CON.deptTodo && state.deptId) {
+                var ct = CON.deptTodo(state.deptId);
+                if (ct.n) {
+                    var itemTxt = CON.LEGAL.filter(function (L) { return ct.byItem[L.k]; }).map(function (L) { return L.act + ' ' + ct.byItem[L.k]; }).join(' · ');
+                    out.push({
+                        id: 'CON-CHK-' + state.deptId, cat: 'contract',
+                        title: '도급 계약 법정 의무 확인 — ' + ct.n + '건',
+                        sub: (itemTxt || '') + (ct.recheck ? (itemTxt ? ' · ' : '') + '값 바뀜 다시 확인 ' + ct.recheck + '건' : '') +
+                             ' · 감독부서가 항목마다 «했음 / 안 함»을 고릅니다',
+                        due: '', status: 'IN_PROGRESS',
+                        dept: state.deptId, dept_label: D().deptName(state.deptId),
+                        href: 'menu.html?m=contract&tab=' + encodeURIComponent('확인 남음') + '&dept=' + encodeURIComponent(state.deptId),
+                        atype: 'menu', action: '확인하러 가기', destLabel: '도급관리', remind: false
+                    });
+                }
+            }
+            var meK = global.DYROLE && global.DYROLE.current ? global.DYROLE.current() : null;
+            var ownK = global.DYROLE && global.DYROLE.OWNER_DEPT;
+            if (CON && CON.ownerTodo && meK && meK.tier === 'staff' && meK.deptId === ownK && state.deptId === ownK) {
+                var ot = CON.ownerTodo();
+                if (ot.n) {
+                    out.push({
+                        id: 'CON-FIX', cat: 'contract',
+                        title: '도급 계약 정리 — ' + ot.n + '건',
+                        sub: [ot.nodept.length ? '감독부서 정하기 ' + ot.nodept.length + '건([고치기]로 조직도 부서 지정 — 정해야 그 부서가 체크합니다)' : '',
+                              ot.noamt.length ? '금액·기간 확인 ' + ot.noamt.length + '건(e호조에서 바로잡아 다시 반입)' : ''].filter(Boolean).join(' · '),
+                        due: '', status: 'IN_PROGRESS',
+                        dept: ownK, dept_label: D().deptName(ownK),
+                        href: 'menu.html?m=contract&tab=' + encodeURIComponent('전체') + '&fix=1',
+                        atype: 'menu', action: '정리하러 가기', destLabel: '도급관리', remind: false
+                    });
+                }
             }
         } catch (e) {}
 
@@ -845,8 +884,12 @@
         items = items.filter(function (i) { return i.status !== 'DONE'; });
         var view = filterAndSort(items);
 
+        /* 선택지는 지금 할 일에 실재하는 분류만(+ 걸려 있는 조건) — 고르면 0건이 되는 선택지는
+           «있는데 안 보여준다»로 읽힌다(CLAUDE.md §5). 2026-11-26 도급 예시 카드를 걷으며 «도급»이 빈 선택지가 됐다. */
+        var catHas = {};
+        items.forEach(function (i) { catHas[i.cat] = true; });
         var catOpts = '<option value="">전체 카테고리</option>' +
-            Object.keys(CATS).map(function (k2) { return '<option value="' + k2 + '"' + (state.fCat === k2 ? ' selected' : '') + '>' + esc(CATS[k2].label) + '</option>'; }).join('');
+            Object.keys(CATS).filter(function (k2) { return catHas[k2] || state.fCat === k2; }).map(function (k2) { return '<option value="' + k2 + '"' + (state.fCat === k2 ? ' selected' : '') + '>' + esc(CATS[k2].label) + '</option>'; }).join('');
         var filters =
             '<div class="mw-filters">' +
                 /* 상태 셀렉트 제거(2026-08-11) — KPI 칩과 **같은 축을 두 번** 물었다.

@@ -2842,8 +2842,6 @@ textarea.bgt-in { resize: vertical; min-height: 44px; line-height: 1.5; text-ali
 .table-compact.con-table th, .table-compact.con-table td { padding-left: var(--sp-2-5); padding-right: var(--sp-2-5); }
 /* 한글은 기본값이면 음절 사이 아무 데서나 줄이 바뀐다(«증설공사(1 / 단계)») — 띄어쓰기에서만 바꾸고, 띄어쓰기 없는 긴 낱말만 예외로 자른다 */
 .con-table td { word-break: keep-all; overflow-wrap: break-word; line-height: 1.5; }
-.con-judge { min-width: 84px; }
-.con-acts { display: flex; flex-wrap: wrap; gap: var(--sp-1-5); }
 /* 선택 상자 — 고른 값은 글자와 테두리 색으로 함께 말한다(색만으로 말하지 않는다) */
 select.form-select.con-lchk-sel { width: 92px; height: var(--ctl-sm); min-height: var(--ctl-sm); padding-top: 0; padding-bottom: 0; font-size: var(--fs-14); color: var(--text-gray); flex-shrink: 0; }
 select.form-select.con-lchk-sel.is-y { border-color: var(--main-dark); color: var(--main-dark); font-weight: var(--fw-semibold); }
@@ -2854,34 +2852,21 @@ select.form-select.con-lchk-sel.is-n { border-color: var(--status-danger-fg); co
 .con-lhist > summary:focus-visible { outline: 2px solid var(--main); outline-offset: 2px; border-radius: var(--radius-xs); }
 .con-lhist ol { margin: var(--sp-1) 0 0; padding-left: var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-0-5); }
 .con-lhist b { font-weight: var(--fw-semibold); color: var(--text-black); }
-.con-acts .btn { white-space: nowrap; }
 .con-table td { font-variant-numeric: tabular-nums; }
 .con-table th:has(.con-th-num), .con-table td:has(.con-amt) { text-align: right; }
 .con-amt { white-space: nowrap; }
 .con-name { min-width: 160px; }
-/* 1280px 에서는 서약서 칸까지 다 들어오지 않는다 — 옆으로 넘겨도 고르기 칸·사업명은 왼쪽에 붙어 있어 어느 계약인지 잃지 않는다 */
-.con-table th:has(#cn-selall), .con-table td:has(> input[type="checkbox"]) { width: 42px; min-width: 42px; }
 /* 좁은 화면(767px 이하)에서는 고정 칸이 화면 대부분을 덮어 고정하지 않는다 */
 @media (min-width: 768px) {
-  .con-table th:has(#cn-selall), .con-table td:has(> input[type="checkbox"]) { position: sticky; left: 0; z-index: var(--z-base); }
   .con-table th:has(.con-th-name), .con-table td:has(.con-name) { position: sticky; left: 0; z-index: var(--z-base); box-shadow: inset -1px 0 0 var(--card-line); }
-  .con-table:has(#cn-selall) th:has(.con-th-name), .con-table:has(#cn-selall) td:has(.con-name) { left: 42px; }
-  .con-table thead th:has(#cn-selall), .con-table thead th:has(.con-th-name) { background: var(--gray-100); }
-  .con-table tbody td:has(> input[type="checkbox"]), .con-table tbody td:has(.con-name) { background: var(--surface); }
-  .con-table tbody tr:hover td:has(> input[type="checkbox"]), .con-table tbody tr:hover td:has(.con-name) { background: var(--page-bg); }
+  .con-table thead th:has(.con-th-name) { background: var(--gray-100); }
+  .con-table tbody td:has(.con-name) { background: var(--surface); }
+  .con-table tbody tr:hover td:has(.con-name) { background: var(--page-bg); }
 }
 .con-name-meta { margin-top: var(--sp-1); font-size: var(--fs-13); color: var(--text-gray); }
 .con-name-meta .chip-mini { margin-right: var(--sp-1); }
 .con-period { white-space: nowrap; }
 .con-co { min-width: 96px; max-width: 140px; }
-.con-table input[type="checkbox"] { width: 18px; height: 18px; cursor: pointer; }
-/* 고른 줄은 옅은 브랜드 색으로 — 체크 하나만으로는 긴 표에서 어느 줄을 골랐는지 놓친다 */
-.con-table tbody tr:has(> td > input[type="checkbox"]:checked) td,
-.con-table tbody tr:has(> td > input[type="checkbox"]:checked) td:has(.con-name),
-.con-table tbody tr:has(> td > input[type="checkbox"]:checked) td:has(> input[type="checkbox"]) { background: var(--brand-50); }
-.con-bulkbar { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; margin-bottom: var(--sp-2); padding: var(--sp-2) var(--sp-3);
-  border: 1px solid var(--main); border-radius: var(--radius-md); background: var(--surface); font-size: var(--fs-13); }
-.con-bulkbar .con-bulk-undo { margin-left: auto; }
 @media (max-width: 767px) {
   /* 좁은 화면 — 검색이 한 줄을 다 쓰고, 조건 버튼은 그 아래 두 칸씩, 펼친 목록은 막대 폭 전체(GitLab · Red Hat) */
   .dy-fbar #cn-q { min-width: 0; flex-basis: 100%; }
