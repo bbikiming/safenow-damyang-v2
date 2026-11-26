@@ -2842,6 +2842,8 @@ textarea.bgt-in { resize: vertical; min-height: 44px; line-height: 1.5; text-ali
 /* 건축허가 대상 칸 — 공사·1억원 미만일 때만. display 를 인라인 style 로 주면 hidden 이 먹지 않아 숨겨야 할 칸이 남고
    2열 격자가 한 칸씩 밀렸다(«수정 사유» 라벨이 입력 자리로 — 2026-11-26 PC 점검) */
 .con-nw { white-space: nowrap; }
+/* 입력 오류 칸 — 초점과 함께 빨간 테두리로 어디를 고칠지 보인다(고치기 시작하면 풀린다) */
+.preset-form-grid [aria-invalid="true"], .modal-body [aria-invalid="true"] { border-color: var(--status-danger-fg) !important; box-shadow: 0 0 0 2px var(--status-danger-bg); }
 .modal:has(.con-imp-res) .modal-content { max-width: 760px; }
 .con-imp-res > div { grid-template-columns: repeat(5, minmax(0, 1fr)) !important; }   /* 공용 statboxes 의 인라인 140px 최소폭을 이 창에서만 푼다 */
 .con-permit-l { display: inline-flex; gap: var(--sp-1-5); align-items: center; }
@@ -2871,6 +2873,7 @@ textarea.bgt-in { resize: vertical; min-height: 44px; line-height: 1.5; text-ali
 .con-now-no { flex: none; width: 1.4em; text-align: center; font-weight: var(--fw-bold); color: var(--main-dark); }
 .con-now-step.is-ok .con-now-no { color: var(--status-success-fg); }
 .con-about p { margin: 0 0 var(--sp-2); }
+.dy-help-sheet .con-about-items { grid-template-columns: 1fr; }   /* 도움말 창(500px)에서는 한 줄에 하나 */
 .con-about-items { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-2-5); }
 .con-about-item { padding: var(--sp-2-5); border: 1px solid var(--card-line); border-radius: var(--radius-sm); background: var(--surface); display: flex; flex-direction: column; gap: var(--sp-1); font-size: var(--fs-13); }
 .con-about-k { display: inline-block; min-width: 5.5em; color: var(--text-gray); font-weight: var(--fw-semibold); }

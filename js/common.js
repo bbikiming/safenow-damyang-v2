@@ -691,12 +691,19 @@
             t = document.createElement('div');
             t.id = 'toast';
             t.className = 'toast';
+            /* 화면 낭독기가 읽게 — 초점은 옮기지 않는다(2026-11-26 사용성 점검) */
+            t.setAttribute('role', 'status');
+            t.setAttribute('aria-live', 'polite');
             document.body.appendChild(t);
         }
+        if (!t.hasAttribute('role')) { t.setAttribute('role', 'status'); t.setAttribute('aria-live', 'polite'); }   /* 페이지에 미리 있는 자리도 */
         t.textContent = msg;
         t.classList.add('show');
         clearTimeout(window.__toastTimer);
-        window.__toastTimer = setTimeout(() => t.classList.remove('show'), 1800);
+        /* 읽을 시간 — 글자 수에 비례(최소 2.6초 · 최대 7초). 종전 1.8초 고정이면 «저장했습니다 — … · 다음 공사: …» 같은
+           긴 안내를 끝까지 읽기 전에 사라졌다(2026-11-26 사용성 점검) */
+        const ms = Math.min(7000, Math.max(2600, 600 + String(msg || '').length * 70));
+        window.__toastTimer = setTimeout(() => t.classList.remove('show'), ms);
     }
 
     /* ── 문서 카드 클릭 공통 액션 ──

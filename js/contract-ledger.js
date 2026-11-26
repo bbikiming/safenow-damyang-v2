@@ -54,13 +54,13 @@
     const ITEM_HELP = {
         oshcost: { when: '공사 · 2천만원 이상', ask: '사업 계획을 세울 때 공사금액(도급금액·사업비)에 산업안전보건관리비를 넣었나요?',
             law: '발주자가 건설공사 사업 계획을 수립할 때 산업안전보건관리비를 도급금액 또는 사업비에 계상', yes: '설계내역서·도급내역서에 관리비가 반영돼 있다',
-            eg: '예: 설계내역서 반영 · 도급내역서 1,200만원', ref: '산업안전보건법 제72조' },
+            eg: '예: 설계내역서 반영 · 도급내역서 1,200만원', egNo: '예: 설계 때 빠짐 — 변경계약 때 반영 예정', ref: '산업안전보건법 제72조' },
         tech: { when: '공사 · 1억원 이상 120억원 미만(1개월 미만 공사 제외 · 1억원 미만이라도 건축허가 대상이면 포함)', ask: '착공 전에 건설재해예방전문지도기관과 기술지도 계약을 맺었나요?',
             law: '발주자(또는 시공을 총괄·관리하는 자)가 착공하려는 경우 건설재해예방전문지도기관과 지도계약 체결', yes: '지도기관과 계약했다',
-            eg: '예: ○○안전기술 · 계약일 2026-03-02', ref: '산업안전보건법 제73조 · 시행령 제59조' },
+            eg: '예: ○○안전기술 · 계약일 2026-03-02', egNo: '예: 착공 전 계약을 놓침 — 지도기관 섭외 중', ref: '산업안전보건법 제73조 · 시행령 제59조' },
         ledger: { when: '공사 · 50억원 이상', ask: '계획·설계·시공 단계의 안전보건대장을 작성하거나 작성하게 하고 확인했나요?',
             law: '발주자가 계획 단계 기본안전보건대장 작성 → 설계 단계 설계안전보건대장 작성하게 하고 확인 → 시공 단계 공사안전보건대장 작성하게 하고 이행 확인', yes: '단계별 대장을 작성·확인했다',
-            eg: '예: 기본·설계 대장 확인, 공사대장 작성 중', ref: '산업안전보건법 제67조' },
+            eg: '예: 기본·설계 대장 확인, 공사대장 작성 중', egNo: '예: 기본안전보건대장 미작성 — 설계 단계부터 작성 예정', ref: '산업안전보건법 제67조' },
     };
     /* 금액 구간 — 목록 조건(2026-11-25, 11-20 회의자료 6번 «e호조 공사·용역 금액별 구분»).
        구간 경계는 위 법정 기준(2천만 · 1억 · 50억)을 그대로 쓴다 — 우리가 정한 경계를 두면 «이 구간이 왜 여기서
@@ -203,11 +203,11 @@
         const a = r.amount, items = [];
         LEGAL.forEach(L => {
             if (L.k === 'tech') {
-                if (a >= 1.2e10 && a < TECH_TOPO_MAX) { items.push({ k: 'tech', label: '기술지도 판정 보류', hold: true, basis: L.basis }); return; }
+                if (a >= 1.2e10 && a < TECH_TOPO_MAX) { items.push({ k: 'tech', label: '기술지도 판정 보류', hold: 'topo', basis: L.basis }); return; }
                 if (!((a >= L.min && a < L.max) || (a < L.min && r.permit))) return;
                 /* 공사기간 1개월 미만은 제외(시행령 §59①1). 기간이 뒤집힌 계약은 길이를 알 수 없어 빼지 않고 보류로 둔다 —
                    조용히 빼면 기술지도 대상이 사라진다. */
-                if (periodBad(r)) { items.push({ k: 'tech', label: '기술지도 (기간 확인 필요)', hold: true, basis: L.basis }); return; }
+                if (periodBad(r)) { items.push({ k: 'tech', label: '기술지도 (기간 확인 필요)', hold: 'period', basis: L.basis }); return; }
                 const s = startOf(r);
                 if (s && r.end && r.end < monthFull(s)) return;
                 items.push({ k: L.k, label: L.label, basis: L.basis });
@@ -228,7 +228,9 @@
         if (r.cancel === 'Y') return 'na';   /* 해지된 계약은 체크 대상이 아니다 — 이미 남긴 체크는 지우지 않는다 */
         const L = legal(r);
         if (L.state === 'na' || L.state === 'none') return 'na';
-        if (L.state === 'unknown' || L.items.some(i => i.hold)) return 'todo';
+        /* 금액 미상 · 기간 뒤집힘은 재난안전과가 e호조를 바로잡으면 풀리므로 «확인 남음»이다. 기술지도 120억~150억 판정 보류(topo)는
+           누구도 풀 수 없어 탭 판정을 막지 않는다 — 막으면 나머지 항목을 다 골라도 «확인 남음»에 영영 남아 «지금 할 일» 건수와 탭 건수가 갈린다(2026-11-26 최종 검토) */
+        if (L.state === 'unknown' || L.items.some(i => i.hold === 'period')) return 'todo';
         const c = r.chk || {}, items = checkItems(r);
         if (items.some(i => c[i.k] && c[i.k].v === 'N')) return 'no';
         return items.every(i => c[i.k] && c[i.k].v === 'Y') ? 'done' : 'todo';
@@ -288,7 +290,7 @@
         return !!(p && p.tier === 'staff' && id && p.deptId === id);
     }
     function checkDenyMsg(r) {
-        if (!deptIdOf(r)) return '감독부서가 조직도에 없어 체크할 부서가 없습니다 — 재난안전과가 [수정]으로 감독부서를 정하면 그 부서가 체크합니다';
+        if (!deptIdOf(r)) return '감독부서를 조직도 부서와 맞추지 못해 체크할 부서가 없습니다 — 재난안전과가 [수정]으로 감독부서를 정하면 그 부서가 체크합니다';
         const D = R(), p = D && D.current ? D.current() : null;
         /* 관리·감독 계층에게 «그 부서 담당자가 체크합니다»만 말하면 자기 부서 계약에서도 왜 안 되는지 모른다 */
         if (p && p.tier !== 'staff') return '관리·감독 계층은 조회만 합니다 — ' + deptOf(r) + ' 담당자가 체크합니다';

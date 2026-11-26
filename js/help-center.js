@@ -149,7 +149,18 @@
                 '<b>재난안전과 담당자</b> — «지금 할 일» 순서대로: ① e호조 계약대장 올리기(반기 시작 전 · 매월) ② 감독부서 정리(줄 끝 [수정]으로 조직도 부서 지정) ③ 부서 확인 현황 보기. 알림·내 할일은 자동으로 갑니다.',
                 '<b>과장·군수</b> — «지금 할 일» 칸의 현황과 탭(확인 남음 · 안 함 · 모두 했음)으로 보고 [엑셀 내려받기]로 받습니다.'
             ],
-            note: '«안 함»은 기록으로 끝납니다 — 따로 조치를 요구하지 않습니다. 반기 도급 점검은 이 화면이 아니라 이행점검표의 도급 항목에서 합니다.',
+            note: '세 항목이 걸리는지는 엑셀 값이 아니라 <b>시스템이 «구분(공사)»과 «계약금액»으로 계산</b>합니다. 첨부는 받지 않고, «안 함»은 기록으로 끝납니다(따로 조치를 요구하지 않습니다). 반기 도급 점검은 이 화면이 아니라 이행점검표의 도급 항목에서 합니다.',
+            /* 세 항목 설명 — 목록 위 안내 줄을 걷고 여기로 옮겼다(2026-11-26). 글은 원장의 ITEM_HELP 한 곳 */
+            extra: function () {
+                var C = global.DYCON; if (!C || !C.ITEM_HELP) return '';
+                var H = C.ITEM_HELP;
+                return '<h4 class="dy-help-h">세 항목</h4><div class="con-about-items">' + C.LEGAL.map(function (L) { var h = H[L.k] || {};
+                    return '<div class="con-about-item"><b>' + esc(L.act) + '</b>' +
+                        '<div><span class="con-about-k">걸리는 공사</span>' + esc(h.when || '') + '</div>' +
+                        '<div><span class="con-about-k">법이 요구</span>' + esc(h.law || '') + '</div>' +
+                        '<div><span class="con-about-k">«했음» 기준</span>' + esc(h.yes || '') + '</div>' +
+                        '<div class="con-pane-sub">' + esc(h.ref || '') + '</div></div>'; }).join('') + '</div>';
+            },
             tasks: [
                 { t: '확인할 계약 보기', go: "PG.conTab && PG.conTab('확인 남음')" },
                 { t: '«안 함»으로 남긴 계약 보기', go: "PG.conTab && PG.conTab('안 함')" },
@@ -231,6 +242,7 @@
                 /* 역할마다 순서가 다른 화면은 단계 목록을 둔다(steps · note — 둘 다 선택) */
                 ((e.steps || []).length ? '<h4 class="dy-help-h">이렇게 씁니다</h4><ol class="dy-help-steps">' + e.steps.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ol>' : '') +
                 (e.note ? '<p class="dy-help-lead">' + e.note + '</p>' : '') +
+                (typeof e.extra === 'function' ? e.extra() : '') +
                 tasks + laws + reset +
             '</div>', foot, { chrome: true });
         markSeen(id);
