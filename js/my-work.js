@@ -400,11 +400,11 @@
                         id: 'CON-CHK-' + state.deptId, cat: 'contract',
                         title: '도급 계약 법정 의무 확인 — ' + ct.n + '건',
                         sub: (itemTxt || '') + (ct.recheck ? (itemTxt ? ' · ' : '') + '값 바뀜 다시 확인 ' + ct.recheck + '건' : '') +
-                             ' · 감독부서가 항목마다 «했음 / 안 함»을 고릅니다',
+                             ' · 공사마다 «했음 / 안 함»과 근거 한 줄을 남깁니다',
                         due: '', status: 'IN_PROGRESS',
                         dept: state.deptId, dept_label: D().deptName(state.deptId),
-                        href: 'menu.html?m=contract&tab=' + encodeURIComponent('확인 남음') + '&dept=' + encodeURIComponent(state.deptId),
-                        atype: 'menu', action: '확인하러 가기', destLabel: '도급관리', remind: false
+                        href: 'menu.html?m=contract&tab=' + encodeURIComponent('확인 남음') + '&dept=' + encodeURIComponent(state.deptId) + '&start=1',
+                        atype: 'menu', action: '확인 시작', destLabel: '도급관리', remind: false
                     });
                 }
             }
@@ -416,7 +416,7 @@
                     out.push({
                         id: 'CON-FIX', cat: 'contract',
                         title: '도급 계약 정리 — ' + ot.n + '건',
-                        sub: [ot.nodept.length ? '감독부서 정하기 ' + ot.nodept.length + '건([고치기]로 조직도 부서 지정 — 정해야 그 부서가 체크합니다)' : '',
+                        sub: [ot.nodept.length ? '감독부서 정하기 ' + ot.nodept.length + '건([수정]으로 조직도 부서 지정 — 정해야 그 부서가 체크합니다)' : '',
                               ot.noamt.length ? '금액·기간 확인 ' + ot.noamt.length + '건(e호조에서 바로잡아 다시 반입)' : ''].filter(Boolean).join(' · '),
                         due: '', status: 'IN_PROGRESS',
                         dept: ownK, dept_label: D().deptName(ownK),

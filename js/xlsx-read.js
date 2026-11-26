@@ -30,7 +30,7 @@
         for (let i = buf.byteLength - 22; i >= Math.max(0, buf.byteLength - 65557); i--) {
             if (u32(d, i) === 0x06054b50) { eocd = i; break; }
         }
-        if (eocd < 0) throw new Error('엑셀(xlsx) 형식이 아닙니다 — 압축 구조를 찾지 못했습니다');
+        if (eocd < 0) throw new Error('엑셀(xlsx) 파일이 아니거나 손상된 파일입니다 — e호조에서 다시 내려받아 올려 주세요');
         const count = u16(d, eocd + 10);
         let p = u32(d, eocd + 16);
         const out = {};
@@ -59,11 +59,11 @@
     async function readEntry(buf, ent) {
         const d = new DataView(buf);
         const p = ent.local;
-        if (u32(d, p) !== 0x04034b50) throw new Error('엑셀 파일 일부가 손상됐습니다');
+        if (u32(d, p) !== 0x04034b50) throw new Error('엑셀 파일 일부가 손상됐습니다 — e호조에서 다시 내려받아 올려 주세요');
         const start = p + 30 + u16(d, p + 26) + u16(d, p + 28);
         const raw = new Uint8Array(buf, start, ent.size);
         const bytes = ent.method === 0 ? raw : ent.method === 8 ? await inflate(raw) : null;
-        if (!bytes) throw new Error('지원하지 않는 압축 방식입니다');
+        if (!bytes) throw new Error('이 엑셀 파일은 읽을 수 없는 방식으로 저장돼 있습니다 — 엑셀에서 «다른 이름으로 저장 › Excel 통합 문서(.xlsx)»로 저장한 뒤 올려 주세요');
         return new TextDecoder('utf-8').decode(bytes);
     }
 

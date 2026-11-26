@@ -145,6 +145,8 @@
 .preset-field-row .drag { color: var(--text-gray); cursor: grab; text-align: center; }
 .preset-form-grid { display: grid; grid-template-columns: 140px 1fr; row-gap: 14px; column-gap: 14px; align-items: center; font-size: var(--fs-13); }
 .preset-form-grid .k { color: var(--text-gray); font-weight: 600; }
+/* 조직도가 펼쳐져 칸이 길어지면 라벨이 세로 가운데로 내려가지 않고 입력 줄 옆에 남는다 */
+.preset-form-grid > .k:has(+ .orgpick-field), .preset-form-grid > .k:has(+ .form-field-top) { align-self: start; padding-top: var(--sp-2-5, 10px); }
 .preset-form-grid input[type="text"], .preset-form-grid input[type="date"], .preset-form-grid textarea, .preset-form-grid select {
   width: 100%; padding: 9px 12px;
   border: 1px solid var(--card-line); border-radius: var(--radius-button);
@@ -2804,7 +2806,7 @@ textarea.bgt-in { resize: vertical; min-height: 44px; line-height: 1.5; text-ali
 .dy-facet-sort { display: inline-flex; align-items: center; gap: var(--sp-1-5); margin-left: auto; font-size: var(--fs-13); color: var(--text-gray); }
 .dy-facet-sort .form-select { width: auto; }
 .dy-facet-flag { color: var(--status-danger-fg); }
-.dy-facet-more { min-height: 32px; padding: 0 var(--sp-2); border: 0; background: none; font: inherit; font-size: var(--fs-12); color: var(--main-dark); cursor: pointer; text-decoration: underline; }
+.dy-facet-more { min-height: 32px; padding: 0 var(--sp-2); border: 0; background: none; font: inherit; font-size: var(--fs-13); /* 글자 버튼 — 12px 는 기호·배지만(2026-11-26 최종 검수) */ color: var(--main-dark); cursor: pointer; text-decoration: underline; }
 .dy-facet-more:focus-visible { outline: 2px solid var(--main); outline-offset: 2px; border-radius: var(--radius-xs); }
 .dy-facet-picked { display: flex; flex-wrap: wrap; gap: var(--sp-1-5); align-items: center; padding: var(--sp-1-5) 0; margin-bottom: var(--sp-1-5);
   border-bottom: 1px solid var(--card-line); font-size: var(--fs-13); }
@@ -2823,6 +2825,7 @@ textarea.bgt-in { resize: vertical; min-height: 44px; line-height: 1.5; text-ali
 .table-compact.con-table th { font-size: var(--fs-13); }
 .table-compact.con-table td { font-size: var(--fs-14); }
 .con-sub { margin-top: var(--sp-0-5); font-size: var(--fs-13); color: var(--text-gray); }
+.con-recheck { color: var(--status-warning-fg); }
 .con-notice { font-size: var(--fs-13); }
 /* 탭 이름은 끊지 않는다 — 1024px 에서 «법정 의무 대│상»으로 갈라졌다. 모자라면 탭이 줄을 바꾼다 */
 .con-tabs { flex-wrap: wrap; }
@@ -2831,15 +2834,82 @@ textarea.bgt-in { resize: vertical; min-height: 44px; line-height: 1.5; text-ali
 .con-imp-table thead th { white-space: nowrap; font-size: var(--fs-13); }
 .con-imp-table td { word-break: keep-all; font-size: var(--fs-14); }
 /* 법정 3항목 칸 — 머리 두 줄, 칸 안은 가운데 */
-.con-table th:has(.con-th-legal), .con-table td:has(> .con-lchk-sel), .con-table td:has(> .con-lna), .con-table td:has(> .chip-status) { text-align: center; }
+.con-table th:has(.con-th-legal), .con-table td:has(> .con-lchk-sel), .con-table td:has(> .con-lna), .con-table td:has(> .chip-status), .con-table td:has(> .con-lres) { text-align: center; }
 .con-th-legal { display: inline-block; line-height: 1.35; white-space: normal; word-break: keep-all; }
 .con-lna { color: var(--text-gray); }
-.con-fix { margin-left: calc(var(--sp-2) * -1); }
-.con-fixed { margin-left: var(--sp-1); }
+.con-fixed { cursor: help; }
+/* 줄 오른쪽 끝 [수정] — 연필 + 글자, 줄바꿈 없이 */
+/* 건축허가 대상 칸 — 공사·1억원 미만일 때만. display 를 인라인 style 로 주면 hidden 이 먹지 않아 숨겨야 할 칸이 남고
+   2열 격자가 한 칸씩 밀렸다(«수정 사유» 라벨이 입력 자리로 — 2026-11-26 PC 점검) */
+.con-nw { white-space: nowrap; }
+.modal:has(.con-imp-res) .modal-content { max-width: 760px; }
+.con-imp-res > div { grid-template-columns: repeat(5, minmax(0, 1fr)) !important; }   /* 공용 statboxes 의 인라인 140px 최소폭을 이 창에서만 푼다 */
+.con-permit-l { display: inline-flex; gap: var(--sp-1-5); align-items: center; }
+.preset-form-grid [hidden] { display: none !important; }
+.btn.con-edit { display: inline-flex; align-items: center; gap: var(--sp-1); white-space: nowrap; }
+/* ── 도급관리 UX 재설계 (2026-11-26) — 지금 할 일 · 이 화면은 · 결과 칩 · 확인 패널 ── */
+.con-acts { display: flex; flex-direction: column; gap: var(--sp-1); align-items: stretch; }
+.con-acts .btn { justify-content: center; }
+.con-lres { display: inline-flex; flex-direction: column; align-items: center; gap: var(--sp-0-5); }
+.con-lnote { font-size: var(--fs-12); color: var(--text-gray); text-decoration: underline dotted; cursor: help; }
+.con-now { display: flex; align-items: center; gap: var(--sp-4); padding: var(--sp-2) var(--sp-4); margin-bottom: var(--sp-2);
+  border: 1px solid var(--status-info-border); border-left: 4px solid var(--main); border-radius: var(--radius-card); background: var(--surface); }
+.con-now.is-done { border-left-color: var(--card-line); border-color: var(--card-line); background: var(--surface-alt); }
+.con-now-main { flex: 1; min-width: 0; }
+.con-now-k { font-size: var(--fs-12); font-weight: var(--fw-bold); color: var(--main-dark); letter-spacing: 0.02em; line-height: 1.4; }
+.con-now.is-done .con-now-k { color: var(--text-gray); }
+.con-now-t { font-size: var(--fs-15); color: var(--text-black); line-height: 1.45; }
+.con-now-s { font-size: var(--fs-13); color: var(--text-gray); line-height: 1.45; }
+.con-now-act { flex: none; display: flex; gap: var(--sp-1-5); }
+.con-now-steps { list-style: none; margin: var(--sp-1) 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: var(--sp-2-5); }
+.con-now-step { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-13); color: var(--text-black); }
+/* 낱말 중간에서 끊지 않는다 — 좁게 눌리면 «공공시설사│업소»가 됐다(2026-11-26 PC 점검). 설명은 짧게 쓰고 버튼은 옆에 */
+.con-now-st { display: flex; flex-direction: column; flex: 1; min-width: 0; word-break: keep-all; overflow-wrap: break-word; }
+.con-now-d { color: var(--text-gray); font-size: var(--fs-12); line-height: 1.45; }
+.con-now-step .btn { flex: none; }
+.con-now-step.is-ok { color: var(--text-gray); }
+.con-now-no { flex: none; width: 1.4em; text-align: center; font-weight: var(--fw-bold); color: var(--main-dark); }
+.con-now-step.is-ok .con-now-no { color: var(--status-success-fg); }
+.con-about p { margin: 0 0 var(--sp-2); }
+.con-about-items { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-2-5); }
+.con-about-item { padding: var(--sp-2-5); border: 1px solid var(--card-line); border-radius: var(--radius-sm); background: var(--surface); display: flex; flex-direction: column; gap: var(--sp-1); font-size: var(--fs-13); }
+.con-about-k { display: inline-block; min-width: 5.5em; color: var(--text-gray); font-weight: var(--fw-semibold); }
+.con-pane-tr > td { background: var(--surface-alt); padding: 0 !important; }
+.con-pane { position: sticky; left: 0; box-sizing: border-box; padding: var(--sp-3) var(--sp-4); border-left: 4px solid var(--main); display: flex; flex-direction: column; gap: var(--sp-2-5); white-space: normal; text-align: left; }
+.con-pane-h { font-size: var(--fs-14); }
+.con-pane-sub { font-size: var(--fs-13); color: var(--text-gray); line-height: 1.5; }
+.con-pane-recheck { padding: var(--sp-2) var(--sp-3); border-radius: var(--radius-sm); background: var(--status-warning-bg); color: var(--status-warning-fg); font-size: var(--fs-13); display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
+.con-pane-item { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: var(--sp-3); padding: var(--sp-2-5) 0; border-top: 1px solid var(--card-line); }
+.con-pane-q { display: flex; gap: var(--sp-2); font-size: var(--fs-14); }
+.con-pane-no { flex: none; width: 1.5em; height: 1.5em; border-radius: var(--radius-full); background: var(--brand-100); color: var(--main-dark); display: inline-flex; align-items: center; justify-content: center; font-size: var(--fs-12); font-weight: var(--fw-bold); }
+.con-pane-ask { color: var(--text-black); margin: var(--sp-0-5) 0; }
+.con-pane-in { display: flex; flex-direction: column; gap: var(--sp-1-5); }
+.con-seg { display: inline-flex; border: 1px solid var(--card-line); border-radius: var(--radius-button); overflow: hidden; align-self: flex-start; }
+.con-seg-btn { min-height: var(--ctl-md); min-width: 72px; padding: 0 var(--sp-3); border: 0; background: var(--surface); color: var(--text-black); font-size: var(--fs-14); cursor: pointer; }
+.con-seg-btn + .con-seg-btn { border-left: 1px solid var(--card-line); }
+.con-seg-btn:hover { background: var(--surface-alt); }
+.con-seg-btn:focus-visible { outline: 2px solid var(--main); outline-offset: -2px; }
+.con-seg-btn.is-on { background: var(--gray-100); font-weight: var(--fw-semibold); }
+.con-seg-btn.is-on.is-y { background: var(--status-success-bg); color: var(--status-success-fg); }
+.con-seg-btn.is-on.is-n { background: var(--status-danger-bg); color: var(--status-danger-fg); }
+input.form-input.con-pane-note { height: var(--ctl-md); max-width: 420px; }
+.con-pane-ask-close { padding: var(--sp-2) var(--sp-3); border-radius: var(--radius-sm); background: var(--status-warning-bg); font-size: var(--fs-13); display: flex; gap: var(--sp-2); align-items: center; flex-wrap: wrap; }
+.con-pane-foot { display: flex; gap: var(--sp-1-5); justify-content: flex-end; }
+@media (max-width: 767px) {
+  .con-now { flex-direction: column; align-items: stretch; }
+  .con-now-steps { grid-template-columns: 1fr; }
+  .con-now-step { flex-wrap: wrap; }
+  .con-about-items { grid-template-columns: 1fr; }
+  .con-pane-item { grid-template-columns: 1fr; }
+}
+.con-table th:has(.con-th-act), .con-table td:has(> .con-edit) { text-align: center; width: 1%; }
 .con-fixlog { margin-top: var(--sp-3); padding-top: var(--sp-2); border-top: 1px solid var(--card-line); font-size: var(--fs-13); }
 .con-fixlog ol { margin: var(--sp-1) 0 0; padding-left: var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-0-5); }
 .btn.con-del { margin-right: auto; color: var(--status-danger-fg); border-color: var(--status-danger-fg); }
-.table-compact.con-table th, .table-compact.con-table td { padding-left: var(--sp-2-5); padding-right: var(--sp-2-5); }
+/* 삭제 확인(되돌릴 수 없는 동작)은 주 버튼 초록이 아니라 위험 색으로 채운다 */
+.btn.con-del-do { background: var(--status-danger-fg); border-color: var(--status-danger-fg); color: var(--surface); }
+.btn.con-del-do:hover { filter: brightness(0.92); }
+.table-compact.con-table th, .table-compact.con-table td { padding-left: var(--sp-2); padding-right: var(--sp-2); }
 /* 한글은 기본값이면 음절 사이 아무 데서나 줄이 바뀐다(«증설공사(1 / 단계)») — 띄어쓰기에서만 바꾸고, 띄어쓰기 없는 긴 낱말만 예외로 자른다 */
 .con-table td { word-break: keep-all; overflow-wrap: break-word; line-height: 1.5; }
 /* 선택 상자 — 고른 값은 글자와 테두리 색으로 함께 말한다(색만으로 말하지 않는다) */
@@ -2866,7 +2936,7 @@ select.form-select.con-lchk-sel.is-n { border-color: var(--status-danger-fg); co
 .con-name-meta { margin-top: var(--sp-1); font-size: var(--fs-13); color: var(--text-gray); }
 .con-name-meta .chip-mini { margin-right: var(--sp-1); }
 .con-period { white-space: nowrap; }
-.con-co { min-width: 96px; max-width: 140px; }
+.con-co { min-width: 96px; max-width: 120px; }
 @media (max-width: 767px) {
   /* 좁은 화면 — 검색이 한 줄을 다 쓰고, 조건 버튼은 그 아래 두 칸씩, 펼친 목록은 막대 폭 전체(GitLab · Red Hat) */
   .dy-fbar #cn-q { min-width: 0; flex-basis: 100%; }

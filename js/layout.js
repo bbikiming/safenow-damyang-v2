@@ -453,6 +453,14 @@
     }
     /* 고정 예시도 받는 부서를 본다 — 부서 업무 알림이 다른 부서 사람에게 보이면 조회 범위 위반이다(§12) */
     function ntfItems() { return ntfDynAll().filter(ntfForMe).concat(NTF_ITEMS.filter(ntfForMe)); }
+    /* 보낸 알림 거두기 — 반입을 되돌리면 그 반입이 보낸 «확인 요청»도 사라져야 한다(없는 할 일을 가리키는 알림이 남는다) */
+    function ntfRemove(ids) {
+        if (!ids || !ids.length) return 0;
+        const all = ntfDynAll(), keep = all.filter(n => ids.indexOf(n.id) < 0);
+        try { sessionStorage.setItem(NTF_DYN_KEY, JSON.stringify(keep)); } catch (e) {}
+        ntfSyncBadge(); ntfRenderList();
+        return all.length - keep.length;
+    }
     function ntfPush(o) {
         const all = ntfDynAll();
         const t = new Date();
@@ -1625,6 +1633,7 @@
         _ntfFilter: ntfSetFilter,
         _ntfReadAll: ntfMarkAllRead,
         ntfPush: ntfPush,
+        ntfRemove: ntfRemove,
         _ntfRead: ntfMarkRead,
     };
 
