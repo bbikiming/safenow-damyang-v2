@@ -88,6 +88,8 @@
         if (!eok) return man.toLocaleString('ko-KR') + '만원';
         return eok.toLocaleString('ko-KR') + '억' + (man ? ' ' + man.toLocaleString('ko-KR') + '만' : '') + '원';
     }
+    /* 바뀐 값 표기 — «3억원 → 3억 2,000만원»(요청서 v3 §4-6). 0·빈 값은 «0원» */
+    function wonText(v) { const n = Number(v) || 0; return wonShort(n) || '0원'; }
     /* 할 일 기준일 — 준공예정일자가 이 날보다 앞선 계약은 할 일·알림에서 뺀다(2026-11-26 사용자 확정 «가져온 뒤 시스템이 거른다»).
        계약대장은 «그 해 계약 전부»로 받고 거르는 일은 시스템이 한다 — 추출 조건(준공예정 기준·연도 무관)을 사람에게 맡기면
        조건을 한 번 놓칠 때마다 결과가 틀어진다(실제로 받은 2025 파일이 계약 연도로 뽑혀 왔다). 지난 계약은 목록에 기록으로 남고
@@ -265,8 +267,8 @@
         if (!checkItems(r).some(i => i.k === k)) return { ok: false, why: '이 계약의 법정 의무 항목이 아닙니다' };
         if (valuesOf(k).indexOf(v) < 0) return { ok: false, why: '값이 잘못됐습니다' };
         const nt = v ? String(note == null ? ((r.chk && r.chk[k] && r.chk[k].note) || '') : note).trim() : '';
-        if (v === 'X' && !nt) return { ok: false, why: '«해당 없음»은 제외 사유를 적어 주세요 — 시행령 §59① 3호(안전관리자 전담 선임) · 4호(유해위험방지계획서 제출)' };
-        if (nt.length > NOTE_MAX) return { ok: false, why: (v === 'Y' ? '근거' : '사유') + '는 ' + NOTE_MAX + '자 이내로 적어 주세요' };
+        if (v === 'X' && !nt) return { ok: false, why: actOf(k) + ' — «해당 없음»은 제외 사유를 적어 주세요(시행령 §59① 3호 · 4호)' };
+        if (nt.length > NOTE_MAX) return { ok: false, why: actOf(k) + ' — 근거(사유)는 ' + NOTE_MAX + '자 이내로 적어 주세요' };
         if (!r.chk) r.chk = {};
         if (!Array.isArray(r.chkLog)) r.chkLog = [];
         const from = r.chk[k] ? r.chk[k].v : '', fromNote = r.chk[k] ? (r.chk[k].note || '') : '';
@@ -451,7 +453,7 @@
                             (ex.chkLog = ex.chkLog || []).push({ k: k, from: ex.chk[k].v, to: '', by: '반입(값 변경)', at: imp.at });
                             delete ex.chk[k];
                         });
-                        const fmt = (k, v) => k === 'amount' ? (Number(v) || 0).toLocaleString('ko-KR') + '원' : (v || '-');
+                        const fmt = (k, v) => k === 'amount' ? wonText(v) : (v || '-');
                         ex.recheck = { at: imp.at, what: keyChanged.map(k => ({ amount: '계약금액', start: '시작일', signed: '계약일', end: '종료일', kind: '계약종류' })[k] + ' ' + fmt(k, prev[k]) + ' → ' + fmt(k, ex[k])).join(' · '),
                             before: beforeKeys };
                     }
@@ -568,7 +570,7 @@
                 delete r.chk[k];
             });
             const vals = log.filter(e => VALS.indexOf(e.field) >= 0);
-            const fmt = (e, v) => e.field === '계약금액' ? (Number(v) || 0).toLocaleString('ko-KR') + '원' : (v || '-');
+            const fmt = (e, v) => e.field === '계약금액' ? wonText(v) : (v || '-');
             if (vals.length && Object.keys(r.chk).length)
                 r.recheck = { at: at, by: '수정', what: vals.map(e => e.field + ' ' + fmt(e, e.from) + ' → ' + fmt(e, e.to)).join(' · '), before: beforeKeys };
         }

@@ -3467,7 +3467,7 @@
                 /* 먼저 전부 검사한다 — 둘째 항목에서 막히면 첫째만 저장되는 반쪽 저장이 생긴다 */
                 const MAXN = C.NOTE_MAX || 100;
                 const bad = Object.keys(d.items).find(k => d.items[k].v && String(d.items[k].note || '').trim().length > MAXN);
-                if (bad) { V.toast(C.actOf(bad) + ' — ' + (d.items[bad].v === 'Y' ? '근거' : '사유') + '는 ' + MAXN + '자 이내로 적어 주세요'); const n = document.getElementById('cn-note-' + bad); if (n) n.focus(); return; }
+                if (bad) { V.toast(C.actOf(bad) + ' — 근거(사유)는 ' + MAXN + '자 이내로 적어 주세요'); const n = document.getElementById('cn-note-' + bad); if (n) n.focus(); return; }
                 /* «해당 없음(법정 제외)»은 사유가 있어야 한다 — 어느 호(3호·4호)로 빠졌는지 남지 않으면 «안 함»을 숨긴 것과 구별되지 않는다 */
                 const noWhy = Object.keys(d.items).find(k => d.items[k].v === 'X' && !String(d.items[k].note || '').trim());
                 if (noWhy) { V.toast(C.actOf(noWhy) + ' — «해당 없음»은 제외 사유를 적어 주세요(시행령 §59① 3호 · 4호)'); const n = document.getElementById('cn-note-' + noWhy); if (n) { n.setAttribute('aria-invalid', 'true'); n.focus(); } return; }
@@ -3542,7 +3542,8 @@
             const nowBtn = (label, fn, on) => '<button type="button" class="btn btn-sm ' + (on ? 'btn-primary dy-now' : 'btn-outline') + '" onclick="' + fn + '">' + label + '</button>';
             const deptCounts = id => {
                 const rs = all.filter(r => C.deptIdOf(r) === id && r.cancel !== 'Y');
-                return { todo: C.deptTodo(id).n, no: rs.filter(r => C.checkState(r) === 'no').length, done: rs.filter(r => C.checkState(r) === 'done').length };
+                /* «확인 남음» 건수는 탭 건수와 같게 센다 — [확인 남음 보기]를 누른 뒤 보이는 수와 같아야 한다(2026-11-27 개발 확인 1 · 금액 미상 공사 포함) */
+                return { todo: rs.filter(r => inTab(r, '확인 남음')).length, no: rs.filter(r => C.checkState(r) === 'no').length, done: rs.filter(r => C.checkState(r) === 'done').length };
             };
             const nowHtml = () => {
                 if (opsSkin) return '';
