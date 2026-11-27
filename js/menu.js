@@ -3155,7 +3155,7 @@
                 if (C.periodBad(r)) tags.push(chip('danger', '기간 확인 필요', '준공예정일이 계약일보다 이릅니다 — e호조에서 정정'));
                 if (r.cancel === 'Y') tags.push(chip('neutral', '해지', '해지된 계약 — 법정 의무 체크 대상이 아닙니다'));
                 /* 다시 확인은 확인 패널의 [그대로 맞음] 한 곳 — 사업명 아래 [확인함]을 함께 두면 같은 일을 하는 버튼이 둘이 된다(2026-11-26 PC 점검) */
-                if (r.recheck) tags.push(chip('warning', '값 바뀜 — 다시 확인', '반입 ' + r.recheck.at + ' · ' + recheckText(r.recheck.what) + ' — [확인하기]에서 다시 고르거나 [그대로 맞음]을 누르면 풀립니다'));
+                if (r.recheck) tags.push(chip('warning', '값 바뀜 — 다시 확인', (r.recheck.by || '반입') + ' ' + r.recheck.at + ' · ' + recheckText(r.recheck.what) + ' — [확인하기]에서 다시 고르거나 [그대로 맞음]을 누르면 풀립니다'));
                 if (!C.deptOf(r)) tags.push(chip('warning', '감독부서 없음', '체크할 부서가 없습니다 — 재난안전과가 [수정]으로 부서를 정하면 그 부서가 체크합니다'));
                 /* «조직도에 없는 부서»라고 쓰지 않는다 — 운영 조직도는 군 전체를 연계해 받으므로 대개 «있는 부서인데 이름이 다른» 경우다
                    (읍사무소/읍 · 개편 전 옛 이름 · 팀 이름 붙음). 진짜 없는 부서(폐지·외부 기관)도 같은 자리에서 정리한다(2026-11-26). */
@@ -3208,7 +3208,7 @@
                 if (r.cancel === 'Y') return C.LEGAL.map(() => dash('해당 없음 — 해지된 계약'));
                 if (L.state === 'na') return C.LEGAL.map(() => dash('해당 없음 — 공사 아님'));
                 if (L.state === 'none') return C.LEGAL.map(() => dash('해당 없음 — 기준 금액 미만'));
-                if (L.state === 'unknown') return [chip('warning', '금액 확인 필요', '계약금액이 없어 법정 의무를 판정할 수 없습니다'), dash('금액을 알 수 없음'), dash('금액을 알 수 없음')];
+                if (L.state === 'unknown') return [chip('warning', '금액 확인 필요', '계약금액이 없어 법정 의무를 판정할 수 없습니다 — 재난안전과가 e호조에서 바로잡아 다시 올리면 판정합니다'), dash('금액을 알 수 없음'), dash('금액을 알 수 없음')];
                 const c = r.chk || {};
                 return C.LEGAL.map(Lg => {
                     const i = L.items.find(x => x.k === Lg.k);

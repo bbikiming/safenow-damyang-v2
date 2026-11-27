@@ -514,6 +514,7 @@
         if (isManual && !canActRow(r) && !canManage()) return { ok: false, why: (deptOf(r) || '감독부서') + ' 담당자가 수정합니다' };
         if (!isManual && !why) return { ok: false, why: '수정 사유를 적어 주세요 — e호조 원장과 다른 값을 쓰는 근거입니다' };
         const by = actor(), at = stamp(), log = [];
+        const beforeKeys = checkItems(r).map(i => i.k);
         const set = (field, label, to) => {
             const from = field === 'dept' && !isManual ? deptOf(r) : r[field];
             if (to == null || String(from == null ? '' : from) === String(to)) return;
@@ -534,6 +535,23 @@
             if (d.amount != null) set('amount', '계약금액', d.amount);
         }
         if (!log.length) return { ok: true, row: r, same: true };
+        /* 판정에 쓰는 값(구분·건축허가 대상 · 직접 등록의 금액·기간)이 바뀌면 반입과 같은 규칙을 탄다(§6-3, 2026-11-27 최종 검토) —
+           더는 걸리지 않는 항목의 체크는 이력에 남기고 비운다. 남겨 두면 값을 되돌릴 때 확인 없이 «했음»이 되살아난다
+           (예: 60억 → 40억 → 60억이면 안전보건대장 «했음»이 그대로 돌아왔다). 금액·기간이 바뀌었는데 남은 체크가 있으면 «다시 확인»을 단다. */
+        const JUDGE = ['구분', '건축허가 대상', '계약 시작', '계약 종료', '계약금액'], VALS = ['계약 시작', '계약 종료', '계약금액'];
+        if (r.chk && Object.keys(r.chk).length && log.some(e => JUDGE.indexOf(e.field) >= 0)) {
+            const afterKeys = checkItems(r).map(i => i.k);
+            if (!Array.isArray(r.chkLog)) r.chkLog = [];
+            Object.keys(r.chk).forEach(k => {
+                if (afterKeys.indexOf(k) >= 0) return;
+                r.chkLog.push({ k: k, from: r.chk[k].v, to: '', by: '수정(값 변경)', at: at });
+                delete r.chk[k];
+            });
+            const vals = log.filter(e => VALS.indexOf(e.field) >= 0);
+            const fmt = (e, v) => e.field === '계약금액' ? (Number(v) || 0).toLocaleString('ko-KR') + '원' : (v || '-');
+            if (vals.length && Object.keys(r.chk).length)
+                r.recheck = { at: at, by: '수정', what: vals.map(e => e.field + ' ' + fmt(e, e.from) + ' → ' + fmt(e, e.to)).join(' · '), before: beforeKeys };
+        }
         (r.fixLog = r.fixLog || []).push.apply(r.fixLog, log);
         save(); return { ok: true, row: r, n: log.length };
     }
