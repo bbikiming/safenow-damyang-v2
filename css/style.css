@@ -4782,6 +4782,8 @@ select.form-select { height: var(--ctl-lg); }
   -webkit-box-orient: vertical;
 }
 .dy-ntf-item-time { font-size: 12px; color: var(--text-gray); margin-top: 2px; }
+/* 알림 본문 한 줄 — 제목은 고정하고 건수·사업명은 여기에(같은 제목끼리 묶어도 내용이 남게, 2026-11-27) */
+.dy-ntf-item-desc { font-size: var(--fs-12); color: var(--text-gray); margin-top: 2px; line-height: 1.45; word-break: keep-all; }
 
 .dy-ntf-dropdown-foot {
   display: block;

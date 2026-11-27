@@ -55,9 +55,13 @@
         oshcost: { when: '공사 · 2천만원 이상', ask: '사업 계획을 세울 때 공사금액(도급금액·사업비)에 산업안전보건관리비를 넣었나요?',
             law: '발주자가 건설공사 사업 계획을 수립할 때 산업안전보건관리비를 도급금액 또는 사업비에 계상', yes: '설계내역서·도급내역서에 관리비가 반영돼 있다',
             eg: '예: 설계내역서 반영 · 도급내역서 1,200만원', egNo: '예: 설계 때 빠짐 — 변경계약 때 반영 예정', ref: '산업안전보건법 제72조' },
-        tech: { when: '공사 · 1억원 이상 120억원 미만(1개월 미만 공사 제외 · 1억원 미만이라도 건축허가 대상이면 포함)', ask: '착공 전에 건설재해예방전문지도기관과 기술지도 계약을 맺었나요?',
+        tech: { when: '공사 · 1억원 이상 120억원 미만 또는 건축허가 대상 공사(금액 무관) · 1개월 미만 공사 제외', ask: '착공 전에 건설재해예방전문지도기관과 기술지도 계약을 맺었나요?',
             law: '발주자(또는 시공을 총괄·관리하는 자)가 착공하려는 경우 건설재해예방전문지도기관과 지도계약 체결', yes: '지도기관과 계약했다',
-            eg: '예: ○○안전기술 · 계약일 2026-03-02', egNo: '예: 착공 전 계약을 놓침 — 지도기관 섭외 중', ref: '산업안전보건법 제73조 · 시행령 제59조' },
+            eg: '예: ○○안전기술 · 계약일 2026-03-02', egNo: '예: 착공 전 계약을 놓침 — 지도기관 섭외 중', ref: '산업안전보건법 제73조 · 시행령 제59조',
+            /* 시행령 §59① 단서의 제외 사유 중 계약대장으로 알 수 없는 둘 — 감독부서가 «해당 없음(법정 제외)»으로 고르고 사유를 적는다(2026-11-27 기획 확정).
+               1호(1개월 미만)는 시스템이 기간으로 빼고, 2호(섬 지역)는 담양군에 해당하지 않는다. */
+            exempt: '안전관리자 자격자를 그 공사에만 전담 선임한 공사(시행령 §59① 3호) · 유해위험방지계획서를 제출해야 하는 공사(4호)',
+            egX: '예: §59① 3호 — 시공사 안전관리자 전담 선임' },
         ledger: { when: '공사 · 50억원 이상', ask: '계획·설계·시공 단계의 안전보건대장을 작성하거나 작성하게 하고 확인했나요?',
             law: '발주자가 계획 단계 기본안전보건대장 작성 → 설계 단계 설계안전보건대장 작성하게 하고 확인 → 시공 단계 공사안전보건대장 작성하게 하고 이행 확인', yes: '단계별 대장을 작성·확인했다',
             eg: '예: 기본·설계 대장 확인, 공사대장 작성 중', egNo: '예: 기본안전보건대장 미작성 — 설계 단계부터 작성 예정', ref: '산업안전보건법 제67조' },
@@ -203,8 +207,13 @@
         const a = r.amount, items = [];
         LEGAL.forEach(L => {
             if (L.k === 'tech') {
-                if (a >= 1.2e10 && a < TECH_TOPO_MAX) { items.push({ k: 'tech', label: '기술지도 판정 보류', hold: 'topo', basis: L.basis }); return; }
-                if (!((a >= L.min && a < L.max) || (a < L.min && r.permit))) return;
+                /* 시행령 §59① — «1억 이상 120억 미만 공사 **와** 건축허가 대상 공사». 건축허가 대상이면 금액과 무관하게 걸린다(2026-11-27 조문 재확인).
+                   120억~150억(토목은 150억 미만까지)은 업종이 자료에 없어 판정 보류 — 건축허가 대상이면 보류가 아니라 대상이다. */
+                const inBand = a >= L.min && a < L.max;
+                if (!inBand && !r.permit) {
+                    if (a >= 1.2e10 && a < TECH_TOPO_MAX) items.push({ k: 'tech', label: '기술지도 판정 보류', hold: 'topo', basis: L.basis });
+                    return;
+                }
                 /* 공사기간 1개월 미만은 제외(시행령 §59①1). 기간이 뒤집힌 계약은 길이를 알 수 없어 빼지 않고 보류로 둔다 —
                    조용히 빼면 기술지도 대상이 사라진다. */
                 if (periodBad(r)) { items.push({ k: 'tech', label: '기술지도 (기간 확인 필요)', hold: 'period', basis: L.basis }); return; }
@@ -233,10 +242,13 @@
         if (L.state === 'unknown' || L.items.some(i => i.hold === 'period')) return 'todo';
         const c = r.chk || {}, items = checkItems(r);
         if (items.some(i => c[i.k] && c[i.k].v === 'N')) return 'no';
-        return items.every(i => c[i.k] && c[i.k].v === 'Y') ? 'done' : 'todo';
+        /* «해당 없음(법정 제외)»(X)은 그 항목이 끝난 것 — «안 함»에 섞지 않는다(군수 현황의 «안 함» 건수가 법정 제외로 부풀지 않게) */
+        return items.every(i => c[i.k] && (c[i.k].v === 'Y' || c[i.k].v === 'X')) ? 'done' : 'todo';
     }
     function checkLog(r, k) { return (r.chkLog || []).filter(e => !k || e.k === k); }
-    function checkText(v) { return v === 'Y' ? '했음' : v === 'N' ? '안 함' : v === 'OK' ? '확인함' : '확인 전'; }
+    function checkText(v) { return v === 'Y' ? '했음' : v === 'N' ? '안 함' : v === 'X' ? '해당 없음(법정 제외)' : v === 'OK' ? '확인함' : '확인 전'; }
+    /* 항목마다 고를 수 있는 값 — «해당 없음(법정 제외)»은 기술지도에만 있다(제외 사유가 조문에 있는 항목) */
+    function valuesOf(k) { return k === 'tech' ? ['', 'Y', 'N', 'X'] : ['', 'Y', 'N']; }
     /* «값 바뀜 — 다시 확인»을 값은 그대로 둔 채 확인했다고 남긴다 — 값이 맞으면 고를 것이 없어 표시를 풀 길이 없었다 */
     function clearRecheck(id) {
         const r = get(id); if (!r || !r.recheck) return { ok: false, why: '다시 확인할 것이 없습니다' };
@@ -251,9 +263,10 @@
         const r = get(id); if (!r) return { ok: false, why: '계약을 찾을 수 없습니다' };
         if (!canCheck(r)) return { ok: false, why: checkDenyMsg(r) };
         if (!checkItems(r).some(i => i.k === k)) return { ok: false, why: '이 계약의 법정 의무 항목이 아닙니다' };
-        if (['Y', 'N', ''].indexOf(v) < 0) return { ok: false, why: '값이 잘못됐습니다' };
+        if (valuesOf(k).indexOf(v) < 0) return { ok: false, why: '값이 잘못됐습니다' };
         const nt = v ? String(note == null ? ((r.chk && r.chk[k] && r.chk[k].note) || '') : note).trim() : '';
-        if (nt.length > NOTE_MAX) return { ok: false, why: (v === 'N' ? '사유' : '근거') + '는 ' + NOTE_MAX + '자 이내로 적어 주세요' };
+        if (v === 'X' && !nt) return { ok: false, why: '«해당 없음»은 제외 사유를 적어 주세요 — 시행령 §59① 3호(안전관리자 전담 선임) · 4호(유해위험방지계획서 제출)' };
+        if (nt.length > NOTE_MAX) return { ok: false, why: (v === 'Y' ? '근거' : '사유') + '는 ' + NOTE_MAX + '자 이내로 적어 주세요' };
         if (!r.chk) r.chk = {};
         if (!Array.isArray(r.chkLog)) r.chkLog = [];
         const from = r.chk[k] ? r.chk[k].v : '', fromNote = r.chk[k] ? (r.chk[k].note || '') : '';
@@ -304,7 +317,7 @@
     function pendingOf(r) {
         if (!r || r.cancel === 'Y' || beforeBase(r)) return null;
         const c = r.chk || {};
-        const items = checkItems(r).filter(i => !(c[i.k] && (c[i.k].v === 'Y' || c[i.k].v === 'N')));
+        const items = checkItems(r).filter(i => !(c[i.k] && ['Y', 'N', 'X'].indexOf(c[i.k].v) >= 0));
         const recheck = !!r.recheck && checkItems(r).length > 0;
         return (items.length || recheck) ? { items: items, recheck: recheck } : null;
     }
@@ -358,8 +371,10 @@
             const detail = typeof what === 'function' ? what(fresh) : what;
             let nid = '';
             if (uids.length && L && L.ntfPush) {
+                /* 제목은 고정하고 건수·사업명은 본문 한 줄로 — 같은 사람에게 같은 제목이 짧은 사이에 다시 가면 운영 알림이 한 건으로 합치므로
+                   제목에 건수를 넣으면 같은 일이 다른 알림으로 쌓인다(2026-11-27 개발 문의 4 회신) */
                 nid = L.ntfPush({ cat: 'compliance', catLabel: '도급', toUids: uids,   /* 분류는 «다음 행동» 기준(SCR-COM-004 §6) — 법정 의무 이행 체크라 «이행» 칩으로 찾는다. 배지 이름만 «도급» */
-                    title: '도급 계약 법정 의무 확인 요청 — ' + detail,
+                    title: '도급 계약 법정 의무 확인 요청', desc: detail,
                     href: 'menu.html?m=contract&tab=' + encodeURIComponent('확인 남음') + '&dept=' + encodeURIComponent(deptId) + '&start=1',
                     work: 'my-work.html?cat=contract', basis: 'osh-72' });
             }
@@ -423,7 +438,7 @@
                 LEDGER.forEach(k => { if (String(ex[k]) !== String(L[k])) prev[k] = ex[k]; });
                 const wasMissing = ex.missing;
                 if (Object.keys(prev).length || wasMissing) {
-                    imp.changed.push({ id: ex.id, prev: prev, missing: wasMissing, recheck: ex.recheck, chk: JSON.parse(JSON.stringify(ex.chk || {})), chkLogN: (ex.chkLog || []).length });
+                    imp.changed.push({ id: ex.id, prev: prev, missing: wasMissing, recheck: ex.recheck, chk: JSON.parse(JSON.stringify(ex.chk || {})), chkLogN: (ex.chkLog || []).length, fixLogN: (ex.fixLog || []).length });
                     const beforeKeys = checkItems(ex).map(i => i.k);
                     LEDGER.forEach(k => { ex[k] = L[k]; });
                     /* 금액·기간이 바뀌면 법정 항목이 달라질 수 있다 — 더는 걸리지 않는 항목의 체크는 이력에 남기고 비운다
@@ -464,7 +479,12 @@
     /* 가장 최근 반입만 되돌린다 — 그 뒤에 착공일·법정 의무 체크·수정 기록이 붙은 계약이 있으면 막는다. */
     function undoBlockers(imp) {
         /* 법정 3항목 체크 기록이 붙은 계약도 막는다 — 지우면 그 기록과 변경 이력까지 사라진다(2026-11-25 점검에서 실제로 지워졌다) */
-        return imp.added.map(get).filter(r => r && (r.startFix || r.permit || Object.keys(r.chk || {}).length || (r.chkLog || []).length || (r.fixLog || []).length));
+        const added = imp.added.map(get).filter(r => r && (r.startFix || r.permit || Object.keys(r.chk || {}).length || (r.chkLog || []).length || (r.fixLog || []).length));
+        /* 값이 바뀐 계약도 — 반입 뒤 감독부서가 새로 고르거나 고친 기록이 있으면 되돌리기가 그 기록을 반입 전 값으로 덮어 조용히 지운다(2026-11-27 검토).
+           반입이 스스로 남긴 기록(«반입(값 변경)»)은 세지 않는다 */
+        const changed = imp.changed.map(c => ({ c: c, r: get(c.id) })).filter(x => x.r && (
+            (x.r.chkLog || []).slice(x.c.chkLogN).some(e => e.by !== '반입(값 변경)') || (x.r.fixLog || []).length > (x.c.fixLogN || 0))).map(x => x.r);
+        return added.concat(changed);
     }
     /* 반입이 보낸 알림 id 를 반입 기록에 남긴다 — 되돌리기가 거둔다 */
     function markImportNtf(id, ids) {
@@ -476,7 +496,7 @@
         const st = state(), imp = st.imports.find(x => x.id === id);
         if (!imp || imp.undone || imp !== lastImport()) return { ok: false, why: '가장 최근 반입만 되돌릴 수 있습니다' };
         const blk = undoBlockers(imp);
-        if (blk.length) return { ok: false, why: '이 반입으로 들어온 계약 중 ' + blk.length + '건은 이미 착공일·법정 의무 체크·수정 기록이 있어 되돌릴 수 없습니다' };
+        if (blk.length) return { ok: false, why: '이 반입으로 들어오거나 값이 바뀐 계약 중 ' + blk.length + '건에 반입 뒤 남긴 착공일·법정 의무 체크·수정 기록이 있어 되돌릴 수 없습니다' };
         st.rows = st.rows.filter(r => imp.added.indexOf(r.id) < 0);
         imp.changed.forEach(c => { const r = get(c.id); if (!r) return; Object.assign(r, c.prev); r.missing = c.missing;
             if (c.chk) { r.chk = c.chk; r.recheck = c.recheck || null; if (r.chkLog && c.chkLogN != null) r.chkLog = r.chkLog.slice(0, c.chkLogN); } });
@@ -572,7 +592,7 @@
         COLS, KEEP, CATS, LEGAL, MGR_MIN, BANDS, bandOf, wonShort, TODO_FROM, beforeBase,
         state, rows, get, roundOf, startOf, startBasis, periodBad, amountOk, flagged, inRound, ended,
         legal, mgrDuty, canManage, canActRow, canCheck, checkDenyMsg, deptIdOf, checkItems, checkState, setCheck,
-        pendingOf, deptTodo, ownerTodo, needsFix, snapTodo, notifyNew, actOf, checkLog, checkText, deptOf, fixRow, removeManual, clearRecheck,
+        pendingOf, deptTodo, ownerTodo, needsFix, snapTodo, notifyNew, actOf, checkLog, checkText, valuesOf, deptOf, fixRow, removeManual, clearRecheck,
         ITEM_HELP, NOTE_MAX, parse, applyImport, lastImport, markImportNtf, undoImport, setStartFix, setMgr,
         addManual, updateManual, maskBrn,
         reset() { ST = seed(); save(); },

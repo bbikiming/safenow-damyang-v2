@@ -539,6 +539,7 @@
             '<div class="dy-ntf-item-body">' +
                 '<div class="dy-ntf-item-head"><span class="dy-ntf-item-cat ' + n.cat + '">' + n.catLabel + '</span></div>' +
                 '<div class="dy-ntf-item-title">' + ntfTitle(n) + '</div>' +
+                (n.dyn && n.desc ? '<div class="dy-ntf-item-desc">' + String(n.desc).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]) + '</div>' : '') +
                 basisLine +
                 workLink +
                 '<div class="dy-ntf-item-time">' + n.time + '</div>' +
