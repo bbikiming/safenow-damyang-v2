@@ -2751,7 +2751,7 @@
                     V.uploadDrop('계약대장 엑셀을 끌어다 놓거나 클릭해 고르세요', null, { pick: 'PG.conImportPick', profile: 'bulk', hint: true, style: 'padding:18px;' }) +
                     '<div id="cn-imp-file" style="margin:8px 0; font-size:var(--fs-12); color:var(--text-gray);">고른 파일 없음</div>' +
                     '<div class="preset-form-grid">' +
-                        '<span class="k">추출 기준일 <span class="req">*</span></span><input type="date" id="cn-imp-date" max="' + V.today() + '">' +
+                        '<label class="k" for="cn-imp-date">추출 기준일 <span class="req">*</span></label><input type="date" id="cn-imp-date" max="' + V.today() + '">' +
                     '</div>' +
                     '<ul style="font-size:var(--fs-12); color:var(--text-gray); margin:10px 0 0; padding-left:18px; line-height:1.7;">' +
                         '<li>받는 칸 — ' + Object.values(C.COLS).join(' · ') + ' (하나라도 없으면 파일 전체를 받지 않습니다)</li>' +
@@ -2894,21 +2894,21 @@
                     '<div class="edoc-linkcard"><b>e호조에 없는 계약</b>(민간위탁 협약 등)을 등록합니다. ' +
                         '사업명·기간·금액·업체만 넣으면 공사의 법정 의무를 자동으로 알려 줍니다.</div>' +
                     '<div class="preset-form-grid" onkeydown="PG.conEnter(event, \'add\')">' +
-                    '<span class="k">사업명 <span class="req">*</span></span><input type="text" id="cn-name" placeholder="계약 건명 그대로 입력">' +
+                    '<label class="k" for="cn-name">사업명 <span class="req">*</span></label><input type="text" id="cn-name" placeholder="계약 건명 그대로 입력">' +
                     /* 구분 기본값을 «공사»로 열어 두면 아무것도 고르지 않은 사람의 사업이 조용히 공사가 된다 — 고르게 하고 비면 막는다. */
-                    '<span class="k">구분 <span class="req">*</span></span><select class="form-select" id="cn-cat" onchange="PG.conAddHint()"><option value="">선택하세요</option>' + C.CATS.map(c => '<option>' + c + '</option>').join('') + '</select>' +
+                    '<label class="k" for="cn-cat">구분 <span class="req">*</span></label><select class="form-select" id="cn-cat" onchange="PG.conAddHint()"><option value="">선택하세요</option>' + C.CATS.map(c => '<option>' + c + '</option>').join('') + '</select>' +
                     '<span class="k">계약기간 <span class="req">*</span></span><div style="display:flex; gap:6px;"><input type="date" id="cn-from" aria-label="계약 시작일" onchange="PG.conAddHint()"><input type="date" id="cn-to" aria-label="계약 종료일" onchange="PG.conAddHint()"></div>' +
-                    '<span class="k">계약금액 <span class="req">*</span></span><div class="form-field-top"><input type="text" id="cn-amt" inputmode="numeric" placeholder="예: 520000000 (원 단위 숫자)" oninput="PG.conAddHint()" aria-describedby="cn-amt-read">' +
+                    '<label class="k" for="cn-amt">계약금액 <span class="req">*</span></label><div class="form-field-top"><input type="text" id="cn-amt" inputmode="numeric" placeholder="예: 520000000 (원 단위 숫자)" oninput="PG.conAddHint()" aria-describedby="cn-amt-read">' +
                         /* 원 단위 숫자는 0 하나를 더 치거나 빼도 눈에 안 띈다 — 읽는 단위로 바로 보여 준다(2026-11-26 QA) */
                         '<span id="cn-amt-read" class="file-hint" aria-live="polite" style="display:block; margin-top:4px;"></span></div>' +
-                    '<span class="k">수급업체 <span class="req">*</span></span><input type="text" id="cn-co" placeholder="계약 상대자">' +
+                    '<label class="k" for="cn-co">수급업체 <span class="req">*</span></label><input type="text" id="cn-co" placeholder="계약 상대자">' +
                     /* 감독부서 — 이 계약의 법정 의무를 체크할 부서. 비우면 아무도 체크하지 못한다(2026-11-25 점검 · 11-26 체크는 감독부서만).
                        부서 담당자는 소속 부서로 고정, 재난안전과 담당자는 공용 조직도(ORGPICK)에서 고른다(CLAUDE.md §3). */
-                    '<span class="k">감독부서 <span class="req">*</span></span>' + (C.canManage()
+                    '<label class="k" for="cn-dept">감독부서 <span class="req">*</span></label>' + (C.canManage()
                         ? '<div class="orgpick-field" id="cn-dept-field"><div style="display:flex; gap:6px;"><input type="text" id="cn-dept" readonly placeholder="조직도에서 부서 선택" style="flex:1;">' +
                             '<button type="button" class="btn btn-outline" onclick="ORGPICK.toggle(\'cn-dept-field\', \'dept\', \'PG.conPickDept\')">조직도</button></div></div>'
                         : '<div><input type="text" id="cn-dept" readonly value="' + esc(myDeptName()) + '" style="width:100%;"><p class="file-hint" style="margin:4px 0 0;">소속 부서로 등록합니다.</p></div>') +
-                    '<span class="k">사업자등록번호 <span class="opt">선택</span></span><input type="text" id="cn-brn" inputmode="numeric" placeholder="숫자 10자리 — 있으면 같은 업체를 번호로 묶습니다">' +
+                    '<label class="k" for="cn-brn">사업자등록번호 <span class="opt">선택</span></label><input type="text" id="cn-brn" inputmode="numeric" placeholder="숫자 10자리 — 있으면 같은 업체를 번호로 묶습니다">' +
                     /* 건축허가 대상 — 공사·1억원 미만일 때만 보인다(수정 창과 같은 칸). 등록하고 수정으로 다시 들어가지 않게 (2026-11-26 QA) */
                     '<span class="k" id="cn-permit-k" hidden>건축허가 대상</span><label id="cn-permit-l" class="con-permit-l" hidden><input type="checkbox" id="cn-permit" onchange="PG.conAddHint()">건축허가 대상 공사 — 1억원 미만이라도 기술지도 계약 대상</label></div>' +
                     '<p id="cn-legal-hint" class="file-hint" aria-live="polite" style="margin-top:10px;">구분과 계약금액을 넣으면 이 계약의 법정 의무를 알려 드립니다.</p>',
@@ -3038,18 +3038,18 @@
                     (manual ? '' : '<div class="edoc-linkcard">e호조 원장 값은 바꾸지 않습니다 — 계약종류 «' + esc(r.kind || '-') + '» · 감독부서 «' + esc(r.dept || '-') + '». 여기서 고친 구분·감독부서로 법정 의무와 체크할 부서를 정합니다.</div>') +
                     '<div class="preset-form-grid" onkeydown="PG.conEnter(event, \'' + id + '\')">' +
                     (manual
-                        ? '<span class="k">사업명 <span class="req">*</span></span><input type="text" id="cf-name" value="' + esc(r.name) + '">' +
-                          '<span class="k">구분 <span class="req">*</span></span>' + catSel +
+                        ? '<label class="k" for="cf-name">사업명 <span class="req">*</span></label><input type="text" id="cf-name" value="' + esc(r.name) + '">' +
+                          '<label class="k" for="cf-cat">구분 <span class="req">*</span></label>' + catSel +
                           '<span class="k">계약기간 <span class="req">*</span></span><div style="display:flex; gap:6px;"><input type="date" id="cf-from" value="' + esc(r.start || r.signed || '') + '" aria-label="계약 시작일"><input type="date" id="cf-to" value="' + esc(r.end || '') + '" aria-label="계약 종료일"></div>' +
-                          '<span class="k">계약금액 <span class="req">*</span></span><div class="form-field-top"><input type="text" id="cf-amt" inputmode="numeric" value="' + (C.amountOk(r) ? r.amount : '') + '" oninput="PG.conFixPermit()" aria-describedby="cf-amt-read">' +
+                          '<label class="k" for="cf-amt">계약금액 <span class="req">*</span></label><div class="form-field-top"><input type="text" id="cf-amt" inputmode="numeric" value="' + (C.amountOk(r) ? r.amount : '') + '" oninput="PG.conFixPermit()" aria-describedby="cf-amt-read">' +
                             '<span id="cf-amt-read" class="file-hint" aria-live="polite" style="display:block; margin-top:4px;">' + amtRead(C.amountOk(r) ? String(r.amount) : '') + '</span></div>' +
-                          '<span class="k">수급업체 <span class="req">*</span></span><input type="text" id="cf-co" value="' + esc(r.co || '') + '">' +
-                          '<span class="k">감독부서 <span class="req">*</span></span>' + deptCtl +
-                          '<span class="k">사업자등록번호 <span class="opt">선택</span></span><input type="text" id="cf-brn" inputmode="numeric" value="' + esc(r.brn || '') + '">' + permitRow +
-                          '<span class="k">수정 사유 <span class="opt">선택</span></span><input type="text" id="cf-why" placeholder="예: 금액 오기 정정">'
-                        : '<span class="k">구분 <span class="req">*</span></span>' + catSel +
-                          '<span class="k">감독부서 <span class="req">*</span></span>' + deptCtl + permitRow +
-                          '<span class="k">수정 사유 <span class="req">*</span></span><input type="text" id="cf-why" placeholder="예: 실제로는 정수장 안 설치 공사 / 조직도상 물순환사업소">') +
+                          '<label class="k" for="cf-co">수급업체 <span class="req">*</span></label><input type="text" id="cf-co" value="' + esc(r.co || '') + '">' +
+                          '<label class="k" for="cn-dept">감독부서 <span class="req">*</span></label>' + deptCtl +
+                          '<label class="k" for="cf-brn">사업자등록번호 <span class="opt">선택</span></label><input type="text" id="cf-brn" inputmode="numeric" value="' + esc(r.brn || '') + '">' + permitRow +
+                          '<label class="k" for="cf-why">수정 사유 <span class="opt">선택</span></label><input type="text" id="cf-why" placeholder="예: 금액 오기 정정">'
+                        : '<label class="k" for="cf-cat">구분 <span class="req">*</span></label>' + catSel +
+                          '<label class="k" for="cn-dept">감독부서 <span class="req">*</span></label>' + deptCtl + permitRow +
+                          '<label class="k" for="cf-why">수정 사유 <span class="req">*</span></label><input type="text" id="cf-why" placeholder="예: 실제로는 정수장 안 설치 공사 / 조직도상 물순환사업소">') +
                     '</div>' +
                     (log.length ? '<div class="con-fixlog"><b>수정 이력 ' + log.length + '건</b><ol>' + log.map(e =>
                         '<li>' + esc(e.field) + ' ' + esc(e.from || '-') + ' → ' + esc(e.to) + ' <span class="file-hint">' + esc(e.by) + ' · ' + esc(e.at) + (e.reason ? ' · ' + esc(e.reason) : '') + '</span></li>').join('') + '</ol></div>' : '');
@@ -3593,7 +3593,8 @@
                         /* 사용법 — 역할별 순서(DYHELP). «이 메뉴를 어떻게 써야 하는지»를 화면에서 바로 찾게 (2026-11-26) */
                         (window.DYHELP && DYHELP.has && DYHELP.has('sbm-contract') ? '<button class="btn btn-sm btn-outline" onclick="DYHELP.open(\'sbm-contract\')">사용법</button>' : '') +
                         '<button class="btn btn-sm btn-outline" onclick="PG.conExport()" title="지금 조건의 계약 전부 · CSV(엑셀에서 열림)">엑셀 내려받기</button>' +
-                        (C.canManage() ? '<button class="btn btn-sm btn-primary" onclick="PG.conImport()">e호조 파일 올리기</button>' : '') +
+                        /* 채운 버튼은 «지금 할 일» 칸의 강조 버튼 하나만 — 머리 버튼까지 채우면 같은 일을 하는 주 버튼이 둘이 된다(2026-11-27 UI 점검) */
+                        (C.canManage() ? '<button class="btn btn-sm btn-outline" onclick="PG.conImport()">e호조 파일 올리기</button>' : '') +
                         (canAct() ? '<button class="btn btn-sm btn-outline" onclick="PG.conAdd()">＋ 사업 직접 등록</button>' : '') +
                       '</div>')) +
             /* 반입 이력은 재난안전과 담당자만 — 감독부서·과장·군수에게는 할 일이 없는 표다(2026-11-26 화면 덜어내기) */
