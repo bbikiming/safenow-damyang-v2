@@ -125,7 +125,7 @@
         if (!Q.form) return listView();
         var f = D.form(Q.form);
         if (!f || !D.canSeeForm(f)) return bounce('열 수 없는 점검표입니다.');
-        if (Q.owner) return isSafety() || me().tier === 'head' ? (f.dist ? ownerView(f) : bounce('배포되지 않은 점검표입니다.')) : bounce('총괄 점검표는 재난안전과가 작성합니다.');
+        if (Q.owner) return isSafety() || me().tier === 'head' ? (!f.dist ? bounce('배포되지 않은 점검표입니다.') : D.liveParts(f, 'owner').length ? ownerView(f) : bounce('이 점검표에는 총괄 점검표가 없습니다.')) : bounce('총괄 점검표는 재난안전과가 작성합니다.');
         if (Q.dept) {
             if (!R().inScope(Q.dept)) return bounce('조회 범위 밖 부서입니다.');
             if (!f.dist) return bounce('배포되지 않은 점검표입니다.');
@@ -742,7 +742,7 @@
      * 부서 점검표 원본은 붙이지 않는다(907쪽). 붙임 셋: 결과 보고서 · 총괄 점검표 · 부서별 취합표 */
     function canSeeReport() { return isSafety() || me().tier === 'head'; }
     function docRow(f, kind, ns, c, label) {
-        return '<div class="svy-docline">' + chip(c.status) + ' <b>' + label + '</b> ' + md(c.at) + ' ' + esc(c.by) + ' · ' + (c.status === '결재완료' && c.prodNo ? '생산등록번호 ' + esc(c.prodNo) + ' · 결재일 ' + esc(c.apprDate) : '연계 번호 ' + esc(c.docNo)) + (c.covers ? ' · ' + c.covers.map(function (d) { return esc(D.deptName(d)); }).join(', ') : '') + (c.reason ? ' · 사유: ' + esc(c.reason) : '') + ' ' + btn('공문 · 붙임 보기', ns + ".openDoc('" + f.id + "','" + q(c.sid) + "')", 'btn-sm btn-outline') +
+        return '<div class="svy-docline">' + chip(c.status) + ' <b>' + label + '</b> ' + md(c.at) + ' ' + esc(c.by) + ' · ' + (c.status === '결재완료' && c.prodNo ? '생산등록번호 ' + esc(c.prodNo) + ' · 결재일 ' + esc(c.apprDate) : '연계 번호 ' + esc(c.docNo)) + (c.covers ? ' · ' + c.covers.map(function (d) { return esc(D.deptName(d)); }).join(', ') : '') + (c.reason ? ' · 사유: ' + esc(c.reason) : '') + (c.revived ? ' <span class="svy-as-w">지운 것으로 적은 뒤 결재되었습니다 — 그 사이 고친 내용은 보낸 공문과 다를 수 있습니다</span>' : '') + ' ' + btn('공문 · 붙임 보기', ns + ".openDoc('" + f.id + "','" + q(c.sid) + "')", 'btn-sm btn-outline') +
             (c.status === '기안함 전송' && D.isOwner() ? btn('기안함에서 지웠습니다', "SVY.goneOpen('" + kind + "','" + q(c.sid) + "')", 'btn-sm btn-outline') : '') + '</div>';
     }
     function closeCard(f) {
@@ -751,7 +751,7 @@
         return '<section class="card svy-panel svy-rep"><div class="svy-panel-h"><h3>군수 보고</h3><span class="svy-sub">점검표 원본과 증빙은 이 시스템에 보관합니다</span>' + (o ? '<span class="svy-push svy-acts">' + btn('조치계획 엑셀', 'SVY.planExcel()', 'btn-sm btn-outline') + btn('부서 점검표 저장', 'SVY.bundleOpen()', 'btn-sm btn-outline') + '</span>' : '') + '</div>' +
             l.slice().reverse().map(function (c) { return docRow(f, 'close', 'SVYEND', c, c.ver + '판'); }).join('') + (f.closed && f.closed.status === '기안함 전송' ? '<p class="file-hint">온나라 기안함에서 검토·결재를 지정해 상신하세요.</p>' : '') +
             (done ? '<div class="svy-rep2"><div class="svy-rep2-h"><h4>조치 이행 요청</h4><span class="svy-sub">' + (ad.length ? '요청할 부서 ' + ad.length + '곳 — ' + ad.map(function (d) { return esc(D.deptName(d)); }).join(', ') : acts.length ? '요청을 모두 보냈습니다' : '미이행·미흡이 있는 부서가 없습니다') + '</span>' + (o && ad.length ? '<span class="svy-push">' + btn('조치 요청 공문 기안', "SVYACT.open('" + f.id + "')", 'btn-sm btn-primary') + '</span>' : '') + '</div>' + acts.slice().reverse().map(function (c) { return docRow(f, 'act', 'SVYACT', c, '조치 요청'); }).join('') + '</div>' : '') +
-            (done && late.length ? '<div class="svy-rep2"><div class="svy-rep2-h"><h4>추가 제출 · 추가 보고</h4><span class="svy-sub">보고할 때 미제출 ' + late.length + '곳</span>' + (o && exr.length ? '<span class="svy-push">' + btn('추가 보고 기안 — ' + exr.length + '곳', "SVYEXT.open('" + f.id + "')", 'btn-sm btn-primary') + '</span>' : '') + '</div><div class="svy-late">' + late.map(function (d) { var x = D.extOf(f, d); return link({ form: f.id, dept: d }, esc(D.deptName(d)), 'svy-link') + ' ' + chip(x ? '추가 보고' : D.progressOf(f, d)); }).join('<span class="svy-sub"> · </span>') + '</div>' + exts.slice().reverse().map(function (c) { return docRow(f, 'ext', 'SVYEXT', c, '추가 보고'); }).join('') + '</div>' : '') + '</section>';
+            (done && late.length ? '<div class="svy-rep2"><div class="svy-rep2-h"><h4>추가 제출 · 추가 보고</h4><span class="svy-sub">보고할 때 미제출 ' + late.length + '곳</span>' + (o && exr.length ? '<span class="svy-push">' + btn('추가 보고 기안 — ' + exr.length + '곳', "SVYEXT.open('" + f.id + "')", 'btn-sm btn-primary') + '</span>' : '') + '</div><div class="svy-late">' + late.map(function (d) { var x = D.extOf(f, d); return '<span class="svy-late-i">' + link({ form: f.id, dept: d }, esc(D.deptName(d)), 'svy-link') + ' ' + chip(x ? '추가 보고' : D.progressOf(f, d)) + '</span>'; }).join('<span class="svy-sub"> · </span>') + '</div>' + exts.slice().reverse().map(function (c) { return docRow(f, 'ext', 'SVYEXT', c, '추가 보고'); }).join('') + '</div>' : '') + '</section>';
     }
     var GONE = null;
     function goneOpen(kind, sid) {
@@ -1014,7 +1014,7 @@
     function carryWhat(x) { return esc((x.label ? x.label + ' · ' : '') + (x.unit ? x.unit + ' · ' : '') + x.text); }
     function carryPane() {
         var l = carryX();
-        return '<div class="card svy-fh"><h3 data-h>지난 회차 미이행 조치 결과</h3><p>' + esc(l[0].from) + '에서 이행하지 못한 ' + l.length + '건입니다. 어떻게 되었는지 적어 주세요.</p></div>' + l.map(function (x) {
+        return '<div class="card svy-fh"><h3 data-h>지난 회차 미이행 조치 결과</h3><p>' + esc(l[0].from) + '에서 이행하지 못한 ' + l.length + '건입니다.' + (X.ro ? '' : ' 어떻게 되었는지 적어 주세요.') + '</p></div>' + l.map(function (x) {
             var v = carryV(x.key), i = cid(x.key), k = q(x.key);
             return '<section class="card svy-q" id="svy-cr-' + i + '"><div class="svy-q-t"><span id="svy-cl-' + i + '">' + carryWhat(x) + ' <span class="roc-req" aria-label="필수">*</span></span><span class="svy-ok" id="svy-ck-' + i + '"' + (D.carryOk(v) ? '' : ' hidden') + '>' + ic('check') + '답함</span></div>' +
                 '<p class="svy-sub">' + esc([x.reason && '사유: ' + x.reason, x.plan && '조치계획: ' + x.plan, x.owner && '담당 ' + x.owner, x.due && '기한 ' + x.due, x.act && '조치 이행 요청 ' + x.act].filter(Boolean).join(' · ')) + '</p>' +

@@ -550,7 +550,7 @@
         var f = form(fid); if (!f || !isOwner()) return no(OWNER_DENY);
         if (f.dist) {
             if (!canResend(f)) return no('이미 시달 공문을 보낸 점검표입니다.');
-            doc.targets = f.dist.targets.slice(); f.dist.docs.push(doc); flush(); return OK;
+            doc.targets = f.dist.targets.slice(); if (f.dist.assign) doc.assign = clone(f.dist.assign); f.dist.docs.push(doc); flush(); return OK;
         }
         var p = f.pending; if (!p) return no('기안 중인 배포가 없습니다.');
         var why = distIssue(f, p); if (why) return no(why);
@@ -915,8 +915,9 @@
     }
     function ownerDone(fid) {
         var f = form(fid), g = ownerWritable(f); if (!g.ok) return g;
-        var c = ownerCounts(f); if (c.un) return no('답하지 않은 문항이 ' + c.un + '개 있습니다.');
-        var o = load().owner[fid]; o.doneAt = nowTs(); o.doneBy = me().name || ''; o.doneByUid = me().uid || ''; flush(); return OK;
+        var c = ownerCounts(f); if (!liveParts(f, 'owner').length) return no('이 점검표에는 총괄 점검표가 없습니다.');
+        if (c.un) return no('답하지 않은 문항이 ' + c.un + '개 있습니다.');
+        var all = load().owner, o = all[fid] = all[fid] || { answers: {}, doneAt: '', doneBy: '' }; o.doneAt = nowTs(); o.doneBy = me().name || ''; o.doneByUid = me().uid || ''; flush(); return OK;
     }
     function ownerReopen(fid) {
         var f = form(fid), g = ownerGate(f); if (!g.ok) return g;
@@ -1123,12 +1124,15 @@
     function receive(fid, what, o) {
         var f = form(fid); if (!f) return no('점검표를 찾지 못했습니다.');
         if (['결재중', '결재완료', '반려', '반송'].indexOf(o.status) === -1) return no('모르는 회신입니다.');
-        var l = what === 'ext' || what === 'act' ? docsOf(f, what) : [], t = what === 'dist' ? lastDoc(f) : what === 'close' ? f.closed : o.sid ? docOf(f, what, o.sid) : l[l.length - 1];
+        var l = what === 'dist' ? ((f.dist && f.dist.docs) || []) : docsOf(f, what), t = o.sid ? l.filter(function (x) { return x.sid === o.sid; })[0] : l[l.length - 1];
         if (!t) return no('보낸 공문이 없습니다.');
-        if (t.status === '결재완료' && what !== 'dist') return o.status === '결재완료' ? OK : no('결재완료된 공문입니다.');
-        if (!live(t.status) && o.status !== '결재완료' && what !== 'dist') return no('이미 끝난 공문입니다.');
-        /* 기안이 없어진 줄 알고 다시 보낸 뒤에 앞 공문의 회신이 오면 같은 부서가 두 공문에 들어간다 — 받지 않는다 */
+        /* 회신은 그 공문에만 붙는다 — 앞 공문의 늦은 회신이 다시 보낸 공문의 상태를 바꾸지 않게 */
+        if ((what === 'dist' || what === 'close') && t !== l[l.length - 1]) return no('다시 보낸 뒤라 앞 공문의 회신은 받지 않습니다.');
+        if (t.status === '결재완료') return o.status === '결재완료' ? OK : no('결재완료된 공문입니다.');
+        /* 반려·반송은 끝난 것이다. «기안 삭제»는 사람이 적은 것이라 온나라의 결재완료만 이긴다 */
+        if (!live(t.status) && !(t.status === '기안 삭제' && o.status === '결재완료')) return no('이미 끝난 공문입니다.');
         if (!live(t.status) && (what === 'ext' || what === 'act') && t.covers.some(function (d) { return what === 'ext' ? extOf(f, d) : actOf(f, d); })) return no('같은 부서를 담은 다른 공문을 이미 보냈습니다.');
+        if (t.status === '기안 삭제') t.revived = true;   /* 다시 열려 있던 동안 고친 내용은 보낸 공문과 다를 수 있다 — 화면이 밝힌다 */
         t.status = o.status;
         if (o.status === '결재완료') { t.apprDate = o.date || today(); t.prodNo = o.no || ''; }
         if (o.reason) t.reason = o.reason;
