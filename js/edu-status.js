@@ -62,7 +62,7 @@
         if (p && p.tier === 'staff' && p.deptId === deptId) return false;
         return R.canRemind(deptId);
     }
-    /* 관리감독자 이수증은 본인이 받는다 — 본인에게는 보내지 않는다. 그 밖은 부서 단위 판정 */
+    /* 관리감독자 이수증은 본인과 부서 담당자가 받는다 — 본인에게는 보내지 않는다. 그 밖은 부서 단위 판정 */
     function canRemindWorker(w) {
         if (w.category !== 'SUPERVISOR') return canRemindDept(w.deptId);
         if (E().isSelf(w)) return false;
@@ -77,7 +77,7 @@
     }
     function toText(dId, ids) {
         var g = splitSup(ids);
-        return (g.sup.length ? ['본인 ' + g.sup.map(function (id) { return E().workerOf(id).name; }).join('·')] : []).concat(g.rest.length ? [contactOf(dId)] : []).join(' · ');
+        return (g.sup.length ? ['본인 ' + g.sup.map(function (id) { return E().workerOf(id).name; }).join('·')] : []).concat(g.rest.length || g.sup.length ? [contactOf(dId)] : []).join(' · ');
     }
     function remindDeny() {
         var R = global.DYROLE;
@@ -395,7 +395,7 @@
             /* 헤더 알림 — 그 부서 담당자(없으면 부서장)에게(확정본 §2-1 ⑦ · ES-14) */
             var grp = splitSup(byDept[dId]), to = grp.rest.length ? recipientsOf(dId).map(function (x) { return x.uid; }) : [];
             grp.sup.forEach(function (id) {
-                try { global.DYLayout.ntfPush({ cat: 'compliance', catLabel: '이행', toUids: [id.replace(/^w_/, '')], title: '관리감독자 이수증 등록 독촉 — ' + E().workerOf(id).name + (memo ? ' · ' + memo : ''), href: supHref([id]), work: 'my-work.html', basis: 'osh-29' }); } catch (e) {}
+                try { global.DYLayout.ntfPush({ cat: 'compliance', catLabel: '이행', toUids: [id.replace(/^w_/, '')].concat(recipientsOf(dId).map(function (x) { return x.uid; })).filter(function (u, i, a) { return u && a.indexOf(u) === i; }), title: '관리감독자 이수증 등록 독촉 — ' + E().workerOf(id).name + (memo ? ' · ' + memo : ''), href: supHref([id]), work: 'my-work.html', basis: 'osh-29' }); } catch (e) {}
             });
             if (to.length && global.DYLayout && global.DYLayout.ntfPush) {
                 try {

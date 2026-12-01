@@ -91,7 +91,7 @@
         'edu-hire': { lead: '채용 시 교육 대상자와 이수 상태를 봅니다. 기준일은 채용일과 지정일 중 늦은 쪽입니다. 부서가 등록하면 끝나고, 재난안전과는 결과를 봅니다.', tasks: [], tour: 'EDUTOUR', reset: 'EDUTOUR' },
         'edu-etc':  { lead: '작업내용 변경 시·특별교육 등 그 밖의 법정 교육을 기록합니다. 부서가 등록하면 끝나고, 재난안전과는 결과를 봅니다.', tasks: [], tour: 'EDUTOUR', reset: 'EDUTOUR' },
         /* 관리감독자 3화면 · 교육 상세 — 종전에는 항목이 없어 헤더 [?] 가 뜨지 않았다(2026-11-16) */
-        'edu-sup': { lead: '관리감독자 정기교육입니다. 재난안전과가 사람을 골라 집합교육을 열고 참석을 확인합니다. 우편교육까지 마치면 본인이 이수증을 올립니다. 재난안전과 담당자가 대신 올릴 수 있습니다.', tasks: [{ t: '우편교육 이수증 등록', go: 'edu-sup.html?tab=mail' }, { t: '이수 현황 보기', go: 'edu-status.html?cat=SUPERVISOR' }], reset: 'EDUTOUR' },
+        'edu-sup': { lead: '관리감독자 정기교육입니다. 재난안전과가 사람을 골라 집합교육을 열고 참석을 확인합니다. 우편교육까지 마치면 본인이나 부서 담당자가 이수증을 올립니다. 재난안전과 담당자가 대신 올릴 수 있습니다.', tasks: [{ t: '우편교육 이수증 등록', go: 'edu-sup.html?tab=mail' }, { t: '이수 현황 보기', go: 'edu-status.html?cat=SUPERVISOR' }], reset: 'EDUTOUR' },
         'edu-sup-hire': { lead: '관리감독자 채용 시 교육입니다. 기준일은 채용일과 지정일 중 늦은 쪽이고, 지정일이 없으면 판정하지 않습니다. 부서가 등록하면 끝나고, 재난안전과는 결과를 봅니다.', tasks: [], tour: 'EDUTOUR', reset: 'EDUTOUR' },
         'edu-sup-etc': { lead: '관리감독자의 작업내용 변경 시·특별교육을 기록합니다. 부서가 등록하면 끝나고, 재난안전과는 결과를 봅니다.', tasks: [], tour: 'EDUTOUR', reset: 'EDUTOUR' },
         /* 업무 관리(현행) — 2026-09-03 추가. 종전에는 도움말이 **은퇴 화면에만** 있어,

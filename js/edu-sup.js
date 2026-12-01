@@ -29,7 +29,8 @@
     function roNote() {
         var p = me(); if (!p || E().isOwnerStaff()) return '';
         var self = E().supervisorWorkers().some(function (w) { return E().isSelf(w); });
-        return '<div class="dy-readonly" role="note">집합교육 등록과 참석 확인은 재난안전과 담당자가 합니다. ' + (self ? '<b>내 이수증은 내가 올립니다.</b>' : '이수증은 본인이 올립니다.') + '</div>';
+        /* 누가 하는지는 화면 부제가 말한다 — 올릴 것이 있는 본인에게만 한 줄(2026-12-01 덜어내기) */
+        return self ? '<div class="dy-readonly" role="note"><b>내 이수증은 내가 올립니다.</b></div>' : '';
     }
     function yearLine() {
         var y = curYear(), v = E().supYear(y), set = v && typeof v.accident === 'boolean';
@@ -89,7 +90,7 @@
             var st = E().supStatus(w, y);
             return '<label class="edu-tg-member" data-sup-q="' + esc(w.name + ' ' + w.role + ' ' + E().deptName(w.deptId)) + '"><input type="checkbox" data-sup-id="' + esc(w.id) + '"' + (F.targets[w.id] ? ' checked' : '') +
                 ' onchange="EDUSUP.pick(\'' + esc(w.id) + '\',this.checked)"><span>' + esc(w.name) + ' <span class="file-hint">' + esc(w.role) + '</span></span>' +
-                '<span class="file-hint">' + (other[w.id] ? esc(other[w.id]) + ' 교육에 선택됨' : st.group ? st.credit + '/' + st.need + 'h' : '') + '</span></label>';
+                '<span class="file-hint">' + (other[w.id] ? esc(other[w.id]) + ' 교육에 선택됨' : st.group ? (st.credit >= st.need ? '올해 이수' : st.group >= 8 ? '집합교육 들음' : '집합교육 ' + st.group + 'h') : '') + '</span></label>';
         };
         return '<div class="edu-modal-row" id="es-pick"><span class="form-label">교육받을 관리감독자 <span style="color:var(--status-danger-fg)">*</span> <span class="file-hint" id="es-pick-n">' + pickCount(all.length) + '</span></span>' +
             '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:6px;"><input type="search" class="form-input" style="flex:1 1 180px;" placeholder="부서·이름 검색" aria-label="부서·이름 검색" oninput="EDUSUP.pickFilter(this.value)">' +
@@ -136,7 +137,7 @@
         return '';
     }
     function me() { return global.DYROLE && global.DYROLE.current ? global.DYROLE.current() : null; }
-    /* 내가 올릴 우편교육 이수증 — 본인 것. 재난안전과 담당자는 전체(탭의 수와 처음 연도가 이것을 본다) */
+    /* 내가 올릴 우편교육 이수증 — 본인 것 · 부서 담당자는 자기 부서 · 재난안전과 담당자는 전체(탭의 수와 처음 연도가 이것을 본다) */
     function pendingYears() {
         var y = curYear(), out = [];
         E().supervisorWorkers().filter(E().canCert).forEach(function (w) { [y, y - 1].forEach(function (v) { if (E().supStatus(w, v).action === 'MAIL') out.push(v); }); });
@@ -159,9 +160,9 @@
         return n ? '<span>우편교육 대상 <b>' + n + '명</b> · 이수증 <b>' + d + '/' + n + '</b> <a class="edu-cancel-link" href="' + mailHref(y, c.id) + '">우편교육 보기</a></span>' : '';
     }
     function certBtn(w, y, st, cls) {
-        /* 본인 것은 주 버튼 · 재난안전과가 대신 올리는 줄은 보조 버튼 */
+        /* 본인 · 부서 담당자는 주 버튼 · 재난안전과가 대신 올리는 줄은 보조 버튼 */
         return st.action && E().canCert(w)
-            ? '<button type="button" class="btn ' + (cls || (E().isSelf(w) ? 'btn-primary' : 'btn-outline')) + ' btn-sm" onclick="EDUSUP.openCert(\'' + esc(w.id) + '\',' + y + ')" aria-label="' + esc(w.name) + ' ' + certName(st) + '">' + certName(st) + '</button>' : '';
+            ? '<button type="button" class="btn ' + (cls || (!E().certProxy(w) ? 'btn-primary' : 'btn-outline')) + ' btn-sm" onclick="EDUSUP.openCert(\'' + esc(w.id) + '\',' + y + ')" aria-label="' + esc(w.name) + ' ' + certName(st) + '">' + certName(st) + '</button>' : '';
     }
     var C = null;
     function openCert(id, y) {
@@ -185,7 +186,7 @@
         V().openModal((C.replace ? '이수증 다시 올리기' : (C.kind === 'MAIL' ? '우편교육' : '집합교육') + ' 이수증 등록') + ' · ' + esc(w.name),
             '<p style="font-size:var(--fs-13);margin:0 0 8px;"><b>' + esc(pc ? pc.desc : '') + '</b><br>' + esc(E().deptName(w.deptId)) + ' ' + esc(w.role) + ' ' + esc(w.name) +
                 (C.replace ? '' : C.kind === 'MAIL' ? ' · 등록하면 우편교육 <b>8시간</b>이 인정됩니다' : ' · 집합교육 ' + st.group + '시간') + '</p>' +
-            (E().isSelf(w) ? '' : '<p class="file-hint">본인 대신 등록합니다. 본인에게 알림이 갑니다.</p>') +
+            (!E().certProxy(w) ? '' : '<p class="file-hint">부서 대신 등록합니다. 본인과 부서 담당자에게 알림이 갑니다.</p>') +
             '<div class="edu-modal-row"><span class="form-label">이수증 <span style="color:var(--status-danger-fg)">*</span> <span class="file-hint">교육기관이 준 이수증(교육 실시확인서)</span></span>' +
                 (C.file ? FORM().fileLink({ name: C.file, fid: C.fid }) + ' <button type="button" class="btn btn-sm btn-outline" onclick="EDUSUP.certClear()" aria-label="파일 지우기">×</button>'
                     : FORM().oneFile(V().uploadDrop('<b>이수증을 끌어다 놓거나 눌러서 선택</b>', null, { hint: true, pick: 'EDUSUP.certPick' }))) + '</div>' +
@@ -201,7 +202,7 @@
         if (!C.file) { C.why = '이수증 파일을 올려 주세요.'; renderCert(); return; }
         if (C.replace) {
             if (!E().replaceCert(C.replace, { file: C.file, fid: C.fid, size: C.size, by: actor() })) { toast('이수증을 바꾸지 못했습니다.'); return; }
-            tellPerson(E().workerOf(C.workerId), '재난안전과가 이수증 파일을 바꿨습니다', mailHref(C.year));
+            tellPerson(E().workerOf(C.workerId), who(E().workerOf(C.workerId)) + ' 이수증 파일을 바꿨습니다', mailHref(C.year));
             V().closeModal(); toast('이수증을 바꿨습니다.'); refresh(); return;
         }
         var o = { workerId: C.workerId, year: C.year, kind: C.kind, file: C.file, fid: C.fid, size: C.size, doneAt: C.doneAt, by: actor() };
@@ -209,7 +210,7 @@
         if (why) { C.why = why; renderCert(); return; }
         if (!E().addCert(o)) { toast('이수증을 저장하지 못했습니다.'); return; }
         var w = E().workerOf(C.workerId), st = E().supStatus(w, C.year); C = null;
-        tellPerson(w, '재난안전과가 이수증을 대신 등록했습니다', mailHref(st.year));
+        tellPerson(w, who(w) + ' 이수증을 등록했습니다', mailHref(st.year));
         V().closeModal(); toast(w.name + ' — 이수증을 등록했습니다 · ' + st.credit + '/' + st.need + '시간 ' + st.state); refresh();
     }
     function confirmCancel(id) {
@@ -221,7 +222,7 @@
     }
     function doCancel(id) {
         var x = E().certById(id), r = E().cancelCert(id, actor()); V().closeModal();
-        if (r && x) tellPerson(E().workerOf(x.workerId), '재난안전과가 이수증 등록을 취소했습니다 · 다시 올려 주세요', mailHref(x.year));
+        if (r && x) tellPerson(E().workerOf(x.workerId), who(E().workerOf(x.workerId)) + ' 이수증 등록을 취소했습니다 · 다시 올려 주세요', mailHref(x.year));
         toast(r ? '이수증 등록을 취소했습니다' + (r.hours ? ' · 우편교육 ' + r.hours + '시간 제외' : '') : '취소할 수 없습니다.'); refresh();
     }
 
@@ -255,16 +256,16 @@
         if (Object.keys(depts).length > 1) fields.push({ type: 'select', id: 'esm-d', value: M.dept, label: '부서', options: [['', '부서 전체']].concat(Object.keys(depts).map(function (d) { return [d, depts[d]]; })), on: "EDUSUP.setM('dept', this.value)" });
         var bar = global.EDUFILTER.bar(fields, { count: list.length, unit: '명', reset: 'EDUSUP.resetM()' });
         var note = E().supNeed(y) === 8 ? '<p class="file-hint" style="margin:0 0 10px;">' + y + '년은 8시간이라 우편교육이 없습니다.</p>'
-            : '<p class="file-hint" style="margin:0 0 10px;">집합교육 8시간을 마친 사람이 나옵니다. 우편교육을 마치면 본인이 이수증을 올립니다.' + (E().isOwnerStaff() ? ' 재난안전과가 대신 올릴 수 있습니다.' : '') + '</p>';
+            : '<p class="file-hint" style="margin:0 0 10px;">집합교육 8시간을 마친 사람이 나옵니다.' + (E().isOwnerStaff() ? ' 이수증은 재난안전과가 대신 올릴 수 있습니다.' : '') + '</p>';
         var by = {};
         list.forEach(function (r) { var k = r.cert ? r.cert.courseId : r.st.parentId; (by[k] = by[k] || []).push(r); });
         var html = Object.keys(by).map(function (k) {
             var c = E().courseOf(k);
             return '<div class="edu-card"><div class="edu-card-title">' + esc(c ? c.desc : '집합교육') + ' <span class="file-hint">집합 ' + esc(c ? c.date : '') + '</span></div><div class="edu-scroll"><table class="table-figma table-compact table-nowrap"><thead><tr>' +
-                '<th>이름</th><th>부서</th><th>집합</th><th>우편</th><th>이수증</th><th>상태</th><th></th></tr></thead><tbody>' +
+                '<th>이름</th><th>부서</th><th>이수증</th><th>상태</th><th></th></tr></thead><tbody>' +
                 by[k].map(function (r) {
                     return '<tr' + (r.st.complete ? '' : ' class="row-short"') + '><td class="edu-name">' + esc(r.w.name) + ' <span class="file-hint">' + esc(r.w.role) + '</span></td><td>' + esc(E().deptName(r.w.deptId)) + '</td>' +
-                        '<td>' + r.st.group + 'h</td><td>' + r.st.mailRaw + 'h</td><td>' + (r.cert ? certCell(r.w, r.cert.courseId, 'MAIL') : '-') + '</td><td>' + chip(r.st.state) + '</td><td class="col-action">' + (certBtn(r.w, y, r.st) || (r.st.action ? '<span class="file-hint">' + '본인이 등록' + '</span>' : '')) + '</td></tr>';
+                        '<td>' + (r.cert ? certCell(r.w, r.cert.courseId, 'MAIL') : '-') + '</td><td>' + chip(r.st.state) + '</td><td class="col-action">' + (certBtn(r.w, y, r.st) || (r.st.action ? '<span class="file-hint">' + '부서에서 등록' + '</span>' : '')) + '</td></tr>';
                 }).join('') + '</tbody></table></div></div>';
         }).join('');
         /* 등록 현황 · 미등록자 독촉 — 이수현황과 같은 독촉 창을 쓴다. 독촉은 올해 것만(독촉 기록이 올해 주기를 본다) */
@@ -345,10 +346,14 @@
             tellPerson(w, mail ? '우편교육을 마치면 이수증을 올려 주세요' : '집합교육 이수증을 올려 주세요', mail ? mailHref(y) : 'edu-reg-detail.html?id=' + encodeURIComponent(c.id));
         });
     }
-    /* 알림은 본인에게 — 이수증을 올릴 사람이 본인이다. 자기가 한 일은 자기에게 알리지 않는다 */
+    function who(w) { return E().isSelf(w) ? '본인이' : E().certProxy(w) ? '재난안전과가' : '부서 담당자가'; }
+    /* 알림은 올릴 수 있는 사람에게 — 본인과 그 부서 담당자. 자기가 한 일은 자기에게 알리지 않는다 */
     function tellPerson(w, title, href) {
-        if (!w || E().isSelf(w)) return;
-        try { global.DYLayout.ntfPush({ cat: 'edu', catLabel: '교육', toUids: [w.id.replace(/^w_/, '')], title: title + ' — ' + w.name, href: href, work: 'my-work.html', basis: 'osh-29' }); } catch (e) {}
+        if (!w) return;
+        var p = me(), D = global.DYADM, to = [w.id.replace(/^w_/, '')].concat(D && D.deptContacts ? D.deptContacts(w.deptId).people.map(function (x) { return x.uid; }) : [])
+            .filter(function (u, i, a) { return u && a.indexOf(u) === i && !(p && u === p.uid); });
+        if (!to.length) return;
+        try { global.DYLayout.ntfPush({ cat: 'edu', catLabel: '교육', toUids: to, title: title + ' — ' + w.name, href: href, work: 'my-work.html', basis: 'osh-29' }); } catch (e) {}
     }
 
     /* ===== 상세 — 사람 표 · 버튼 ===== */
@@ -376,7 +381,7 @@
             (need16 ? '<th>우편 이수증</th>' : '') + '<th>' + y + '년 상태</th><th></th></tr></thead><tbody>' +
             (rows || '<tr><td colspan="' + (5 + (showG ? 1 : 0) + (need16 ? 1 : 0)) + '"><div class="v2-empty">우리 부서 참석자가 없습니다.</div></td></tr>') + '</tbody></table></div></div>';
     }
-    /* 목록 카드 — 본인(재난안전과는 전원): 올릴 집합교육 이수증이 있는 사람(8시간인 해) */
+    /* 목록 카드 — 본인 · 부서 담당자는 자기 부서(재난안전과는 전원): 올릴 집합교육 이수증이 있는 사람(8시간인 해) */
     function cardCertBtn(c) {
         var p = global.DYROLE && global.DYROLE.current ? global.DYROLE.current() : null;
         if (!p) return '';

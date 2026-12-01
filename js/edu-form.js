@@ -95,8 +95,9 @@
                         : '') +
                 '</div>' +
             '</div>' +
-            '<div class="edu-sess-total">' + totalCaption + ' 합계 <b>' + total + 'h</b> ' +
-                '<span>(' + n + '일 · 회차 시간 자동 합산)</span></div>' +
+            /* simple — 회차가 하나면 위의 «이 회차 nh»와 같은 말이라 합계를 두 번 보이지 않는다 */
+            (opts.simple && n === 1 ? '' : '<div class="edu-sess-total">' + totalCaption + ' 합계 <b>' + total + 'h</b> ' +
+                '<span>(' + n + '일 · 회차 시간 자동 합산)</span></div>') +
         '</div>';
     }
     /* 재렌더 전 활성 회차 입력 보존 */

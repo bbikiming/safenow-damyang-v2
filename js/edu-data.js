@@ -1831,7 +1831,7 @@
     /* =====================================================================
      * 관리감독자 정기교육 (2026-12-01 임영준 주무관 통화)
      *   정본: docs/planning/기획-관리감독자정기교육-우편교육·이수증·이수현황연계-20261201-v1.md
-     *   집합(재난안전과가 사람을 골라 열고 종료 때 참석 확인) → 16시간인 해는 우편교육 → 본인이 이수증 파일만(재난안전과 대신 가능).
+     *   집합(재난안전과가 사람을 골라 열고 종료 때 참석 확인) → 16시간인 해는 우편교육 → 본인이나 그 부서 담당자가 이수증 파일만(재난안전과 대신 가능).
      *   · 참석 확인은 등록부 줄(enrolls)을 그대로 쓴다 — 시간 동기화·정정·합계 축소 검사가 그대로 돈다.
      *   · 우편은 집합에 딸린 교육(SUP_MAIL · parentId)의 이수기록이다 — 집합에 붙이면 시간을 고칠 때 덮인다.
      *   · 판정은 supStatus 한 곳이다.
@@ -1908,7 +1908,7 @@
                 var st = supStatus(w, y); if (!st.action) return;
                 var c = courseOf(st.parentId);
                 var rm = reminders().filter(function (r) { return String(r.at || '').slice(0, 4) >= String(y) && r.deptId === deptId && (r.workerIds || []).indexOf(w.id) !== -1; });
-                out.push({ kind: 'cert', worker: w, st: st, course: null, due: st.action === 'MAIL' ? y + '-12-31' : (c ? enrollDue(c) : y + '-12-31'), reminded: rm.length > 0 });
+                out.push({ kind: 'cert', worker: w, st: st, course: null, due: y + '-12-31', reminded: rm.length > 0 });
             });
         });
         return out;
@@ -1944,9 +1944,9 @@
                 var id = roster[k], before = supAttendHours(c, id), now = list.filter(function (x) { return x.id === id; })[0];
                 var after = now ? +now.hours : 0, ww = workerOf(id);
                 if (!ww || after >= before) continue;
-                if (after === 0 && supCerts({ courseId: c.id, workerId: id }).length) return ww.name + '의 이수증이 있습니다 — 본인이나 재난안전과 담당자가 이수증을 먼저 취소해야 합니다.';
+                if (after === 0 && supCerts({ courseId: c.id, workerId: id }).length) return ww.name + '의 이수증이 있습니다 — 본인이나 부서 담당자가 이수증을 먼저 취소해야 합니다.';
                 if (supCerts({ workerId: id }).some(function (z) { return +z.year === y; }) && supStatus(ww, y).group - before + after < SUP_HALF)
-                    return ww.name + '의 이수증이 있습니다 — 집합 시간이 8시간보다 적어집니다. 본인이나 재난안전과 담당자가 이수증을 먼저 취소해야 합니다.';
+                    return ww.name + '의 이수증이 있습니다 — 집합 시간이 8시간보다 적어집니다. 본인이나 부서 담당자가 이수증을 먼저 취소해야 합니다.';
             }
         }
         return '';
@@ -1978,12 +1978,15 @@
         c.status = 'DONE'; save();
         return { changed: changed, present: list.length, absent: supRoster(c).length - list.length };
     }
-    /* 이수증을 올리고 고치는 사람 — 본인(과장·소장·팀장이어도 자기 것) · 재난안전과 담당자(대신 등록). 부서 담당자는 올리지 않는다(2026-12-01) */
-    var CERT_DENY = '이수증은 본인이 올립니다 — 재난안전과 담당자가 대신 올릴 수 있습니다.';
+    /* 이수증을 올리고 고치는 사람 — 본인(과장·소장·팀장이어도 자기 것) · 그 부서 담당자 · 재난안전과 담당자(대신 등록).
+       본인만 올리게 했다가 되돌렸다(2026-12-01 — 주무관 통화 «타 부서에서 봤을 때 … 이수증 등록», 11-30 «실무자들이 등록») */
+    var CERT_DENY = '이수증은 본인이나 그 부서 담당자가 올립니다 — 재난안전과 담당자가 대신 올릴 수 있습니다.';
     function isSelf(w) { var p = me(); return !!w && !!p && !!p.uid && w.id === 'w_' + p.uid; }
-    function canCert(w) { return !!w && w.active && w.category === 'SUPERVISOR' && (isSelf(w) || isOwnerStaff()); }
-    /* 이수증 파일은 개인 서류다 — 본인과 재난안전과 · 군수만 연다 */
-    function canSeeCert(w) { var r = role(); return isSelf(w) || !r || !r.scope || r.scope() === 'all'; }
+    function canCert(w) { return !!w && w.active && w.category === 'SUPERVISOR' && (isSelf(w) || canActOwnDept(w.deptId) || isOwnerStaff()); }
+    /* 다른 부서(재난안전과)가 대신 올린 것인가 */
+    function certProxy(w) { return !isSelf(w) && !canActOwnDept(w.deptId); }
+    /* 이수증 파일은 개인 서류다 — 본인 · 올리는 부서 담당자 · 재난안전과 · 군수만 연다 */
+    function canSeeCert(w) { var r = role(); return canCert(w) || !r || !r.scope || r.scope() === 'all'; }
     /* 이수증 — 파일만 받는다. 해를 넘겨 올릴 때만 마친 날(doneAt)을 받는다 */
     function certIssue(o) {
         var w = workerOf(o.workerId);
@@ -2007,7 +2010,7 @@
         var doneAt = +todayIso().slice(0, 4) > +o.year ? o.doneAt : todayIso();
         d.certs = d.certs || []; d.seqCert = (d.seqCert || 0) + 1;
         var x = { id: 'CT-' + d.seqCert, courseId: st.parentId, workerId: w.id, deptId: w.deptId, year: +o.year, kind: kind,
-                  file: o.file, fid: o.fid || '', size: o.size || null, by: o.by || '', at: nowTs(), doneAt: doneAt, proxy: !isSelf(w), status: 'ACTIVE' };
+                  file: o.file, fid: o.fid || '', size: o.size || null, by: o.by || '', at: nowTs(), doneAt: doneAt, proxy: certProxy(w), status: 'ACTIVE' };
         if (kind === 'MAIL') {
             var par = courseOf(st.parentId);
             var mc = d.courses.filter(function (c) { return c.kind === 'SUP_MAIL' && c.parentId === par.id; })[0] ||
@@ -2024,7 +2027,7 @@
     function replaceCert(id, o) {
         var x = certById(id); if (!x || !canActCert(x) || !o.file) return null;
         x.past = x.past || []; x.past.push({ file: x.file, fid: x.fid, by: x.by, at: x.at });
-        x.file = o.file; x.fid = o.fid || ''; x.size = o.size || null; x.by = o.by || ''; x.at = nowTs(); x.proxy = !isSelf(workerOf(x.workerId)); save();
+        x.file = o.file; x.fid = o.fid || ''; x.size = o.size || null; x.by = o.by || ''; x.at = nowTs(); x.proxy = certProxy(workerOf(x.workerId)); save();
         pushCourseHistory(x.courseId, { type: 'STATUS', by: x.by, memo: '이수증 다시 올림 — ' + workerOf(x.workerId).name });
         return x;
     }
@@ -2046,7 +2049,7 @@
         isSupGroup: isSupGroup, supYear: supYear, supNeed: supNeed, setSupYear: setSupYear, isDeptLead: isDeptLead, supTarget: supTarget,
         supStatus: supStatus, supDeptCount: supDeptCount, supTargetsIssue: supTargetsIssue, supRoster: supRoster, supAttendHours: supAttendHours,
         supAttendIssue: supAttendIssue, supAttend: supAttend, supCerts: supCerts, certOf: certOf, certIssue: certIssue, addCert: addCert,
-        certById: certById, canActCert: canActCert, canCert: canCert, isSelf: isSelf, canSeeCert: canSeeCert, CERT_DENY: CERT_DENY, replaceCert: replaceCert, cancelCert: cancelCert,
+        certById: certById, canActCert: canActCert, canCert: canCert, certProxy: certProxy, isSelf: isSelf, canSeeCert: canSeeCert, CERT_DENY: CERT_DENY, replaceCert: replaceCert, cancelCert: cancelCert,
         /* 스토어 */
         reset: reset, load: load, save: save, today: today, nowTs: nowTs, TODAY: today(),
         /* 근로자 */

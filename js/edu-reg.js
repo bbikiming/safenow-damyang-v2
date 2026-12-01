@@ -92,7 +92,8 @@
               options: [['', '상태 전체'], ['UPCOMING', '교육 전'], ['ENROLL', SUP_MODE ? '참석 확인 전' : '등록부 받는 중'], ['DONE', '완료']], on: "EDUR.setF('st', this.value)" });
         fields = fields.concat([
             { type: 'select', id: 'er-year', value: state.year, label: '연도',
-              options: EDUFILTER.yearOptions(all.map(function (c) { return c.date; })), on: "EDUR.setF('year', this.value)" },
+              options: EDUFILTER.yearOptions(all.map(function (c) { return c.date; })), on: "EDUR.setF('year', this.value)" }
+        ]).concat(SUP_MODE ? [] : [   /* 관리감독자 집합교육은 한 해 몇 건이라 월 조건을 두지 않는다 */
             { type: 'select', id: 'er-month', value: state.month, label: '월',
               options: EDUFILTER.monthOptions(), on: "EDUR.setF('month', this.value)" }
         ]);
@@ -118,8 +119,8 @@
                 count: list.length, unit: '건', reset: 'EDUR.resetF()',
                 actions: canCreateGroup()
                     ? '<button type="button" class="btn btn-primary" data-tour="reg-create" onclick="EDUR.openCreate(\'group\')">＋ ' +
-                        (SUP_MODE ? '관리감독자 정기(집합) 등록' : '집합교육 등록') + '</button>'
-                    : '<span class="file-hint">집합교육은 재난안전과 담당자가 등록합니다</span>'
+                        '집합교육 등록</button>'
+                    : SUP_MODE ? '' : '<span class="file-hint">집합교육은 재난안전과 담당자가 등록합니다</span>'
             });
         var cards = list.length ? list.map(function (c) { return courseCard(c, 'group'); }).join('')
             : '<div class="edu-card"><div class="v2-empty">' +
@@ -289,7 +290,7 @@
                 ? '<div class="edu-modal-row"><label class="form-label">부서 <span style="color:var(--status-danger-fg)">*</span></label>' +
                     deptField('er-deptfield', F.deptId, 'EDUR.pickDept') + '</div>'
                 : '') +
-            EDUFORM.renderSessions(F, 'EDUR', { done: F.mode === 'self' }) +
+            EDUFORM.renderSessions(F, 'EDUR', { done: F.mode === 'self', simple: SUP_MODE }) +
             '<div class="edu-modal-row"><label class="form-label" for="er-inst">강사</label>' +
                 '<input type="text" class="form-input" id="er-inst" value="' + esc(F.instructor) + '"' + (F.mode === 'self' ? EDUFORM.instructorAria(SUP_MODE, 'er-inst') : '') + '>' +
                 (F.mode === 'self' ? EDUFORM.instructorNote(SUP_MODE, 'er-inst') : '') + '</div>' +
@@ -299,11 +300,9 @@
             '<div class="edu-modal-row"><label class="form-label" for="er-desc">제목 <span style="color:var(--status-danger-fg)">*</span></label>' +
                 '<input type="text" class="form-input" id="er-desc" value="' + esc(F.desc) + '"></div>' +
             /* 집합교육 — 부서는 교육이 끝난 뒤 참석자 등록부를 올린다. 언제까지인지를 등록할 때 정한다(2026-11-12) */
+            /* 관리감독자 — 이수증 등록 기한 칸은 두지 않는다(2026-12-01 사용자 지시). 기한은 그해 12월 31일 하나다 */
             (SUP_MODE && F.mode === 'group'
-                ? (F.canPick ? EDUSUP.pickHtml(F) : '<div class="check-notice">참석자는 교육 상세의 <b>[참석 확인 정정]</b>에서 고칩니다.</div>') +
-                    '<div class="edu-modal-row"><label class="form-label" for="er-enrolldays">이수증 등록 기한 <span style="color:var(--status-danger-fg)">*</span></label>' +
-                    '<div style="display:flex;align-items:center;gap:8px;">교육이 끝난 뒤 <input type="number" class="form-input" id="er-enrolldays" min="1" max="30" value="' + esc(F.enrollDays) + '" style="width:90px;"> 일 안에</div>' +
-                    '<p class="file-hint">8시간인 해의 집합교육 이수증 기한입니다. 우편교육 이수증은 그해 12월 31일까지 올립니다.</p></div>'
+                ? (F.canPick ? EDUSUP.pickHtml(F) : '<div class="check-notice">참석자는 교육 상세의 <b>[참석 확인 정정]</b>에서 고칩니다.</div>')
                 : F.mode === 'group'
                 ? '<div class="edu-modal-row"><label class="form-label" for="er-enrolldays">참석자 등록부 기한 <span style="color:var(--status-danger-fg)">*</span></label>' +
                     '<div style="display:flex;align-items:center;gap:8px;">마지막 회차가 끝난 뒤 ' +
@@ -391,7 +390,7 @@
         if (SUP_MODE && F.mode !== 'group') { toast('관리감독자 정기교육에는 자체교육이 없습니다.'); return; }
         var supIds = SUP_MODE ? Object.keys(F.targets || {}).filter(function (k) { return F.targets[k]; }) : null;
         if (SUP_MODE && F.canPick) { var tw = E().supTargetsIssue(supIds); if (tw) { toast(tw); return; } }
-        if (F.mode === 'group' && !(+F.enrollDays >= 1 && +F.enrollDays <= 30)) { toast((SUP_MODE ? '이수증 등록 기한' : '참석자 등록부 기한') + '을 1~30일로 정하세요.'); return; }
+        if (F.mode === 'group' && !SUP_MODE && !(+F.enrollDays >= 1 && +F.enrollDays <= 30)) { toast('참석자 등록부 기한을 1~30일로 정하세요.'); return; }
         var pr = EDUFORM.sessionPayload(F, F.mode === 'self');
         if (!pr.ok) { F.sIdx = pr.badIdx; renderCreate(); toast(pr.msg); return; }
         var S = pr.payload;

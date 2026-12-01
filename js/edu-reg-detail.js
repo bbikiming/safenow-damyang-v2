@@ -103,7 +103,7 @@
                 else if (open && E().canActCourse(c)) actions += ' <button type="button" class="btn btn-outline" data-tour="close" onclick="EDURD.closeCourse()">교육 종료 처리</button>';
             }
         } else if (sup) {
-            /* 관리감독자 — 부서는 등록부를 올리지 않는다(이수증은 본인이 아래 표의 줄에서) · 이 흐름 전 교육도 참석 확인은 정정한다 */
+            /* 관리감독자 — 부서는 등록부를 올리지 않는다(이수증은 부서가 아래 표의 줄에서) · 이 흐름 전 교육도 참석 확인은 정정한다 */
             actions = EDUSUP.detailActions(c, open);
         } else if (c.status === 'OPEN' && open && E().canActOwnDept(myDept) && !owner) {
             /* 부서 담당자 — 우리 부서 등록부 하나 */
@@ -248,7 +248,7 @@
     function openApply() {
         var c = E().courseOf(state.courseId);
         if (!E().canRegister()) { deny(E().defaultDeptId()); return; }
-        if (E().isSupGroup(c)) { toast('관리감독자 교육은 재난안전과가 참석을 확인하고 이수증은 본인이 등록합니다.'); return; }
+        if (E().isSupGroup(c)) { toast('관리감독자 교육은 재난안전과가 참석을 확인하고 이수증은 부서가 등록합니다.'); return; }
         /* 완료 교육의 정정 등록부는 언제든, 접수 중 교육은 끝난 뒤에만 받는다 */
         if (c && c.status === 'OPEN' && !E().enrollOpen(c)) { toast('교육이 끝난 뒤(' + E().lastSessionDate(c) + '부터) 참석자 등록부를 올립니다.'); return; }
         /* 부서는 누구든 소속 부서로 고정 — 대리 등록 없음(2026-11-16) */
