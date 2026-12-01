@@ -97,7 +97,7 @@
     function reset() {
         db = null; FMEM = {}; UNDO = {};
         try {
-            [SKEY, FKEY, 'dy-svydoc-seq', 'dy-svyclose-seq'].forEach(function (k) { global.sessionStorage.removeItem(k); });
+            [SKEY, FKEY, 'dy-svydoc-seq', 'dy-svyclose-seq', 'dy-svyext-seq', 'dy-svyact-seq'].forEach(function (k) { global.sessionStorage.removeItem(k); });
             var NK = 'dy-ntf-dyn-v1', dyn = JSON.parse(global.sessionStorage.getItem(NK) || '[]');
             global.sessionStorage.setItem(NK, JSON.stringify(dyn.filter(function (n) { return !/^sbm-survey\.html/.test(n.href || ''); })));
         } catch (e) {}
@@ -108,6 +108,15 @@
     function forms() { return load().forms.slice().sort(function (a, b) { return a.period < b.period ? 1 : a.period > b.period ? -1 : 0; }); }
     function form(id) { return load().forms.filter(function (f) { return f.id === id; })[0] || null; }
     function lockOf(f) { var c = f && f.closed; return c && (c.status === '기안함 전송' || c.status === '결재중' || c.status === '결재완료') ? c.status : ''; }
+    /* ── 마감 뒤 추가 제출 (2단계, 2026-12-01) ──
+     * 본 보고가 결재완료된 뒤, 보고할 때 «미제출»이던 부서만 다시 연다. 그 부서를 담은 추가 보고를 보내면 다시 잠근다.
+     * 본 보고의 붙임과 수는 얼려 두었으므로 바뀌지 않는다. */
+    function live(st) { return st === '기안함 전송' || st === '결재중' || st === '결재완료'; }
+    function extOf(f, d) { return (f.exts || []).filter(function (x) { return live(x.status) && x.covers.indexOf(d) !== -1; })[0] || null; }
+    function lateDepts(f) { return f && lockOf(f) === '결재완료' ? (f.closed.none || []).slice() : []; }
+    function isLateDept(f, d) { return lateDepts(f).indexOf(d) !== -1; }
+    /* 그 부서에 걸린 잠금 — 부서 축의 쓰기는 모두 이것을 본다 */
+    function lockFor(f, d) { var l = lockOf(f); if (!l || !isLateDept(f, d)) return l; var x = extOf(f, d); return x ? x.status : ''; }
     function stateOf(f) {
         if (!f.dist) return '배포 전';
         if (lockOf(f)) return '마감 보고됨';
@@ -485,7 +494,7 @@
     function updateDist(fid, o) {
         var f = form(fid); if (!f || !isOwner()) return no(OWNER_DENY);
         if (!f.dist) return no('아직 배포하지 않은 점검표입니다.');
-        if (lockOf(f)) return no(LOCK_MSG);
+        if (lockOf(f)) return no(lockMsg(f));
         var strict = !!o.assign; o = normDist(f, o);
         var why = distIssue(f, o) || (strict ? assignIssue(f, o, true) : ''); if (why) return no(why);
         var d = f.dist;
@@ -515,6 +524,7 @@
 
     /* ================= 부서 응답 ================= */
     var LOCK_MSG = '군수께 보고되었습니다 — 반려·반송되면 다시 열립니다.';
+    function lockMsg(f) { return lockOf(f) === '결재완료' ? '군수께 보고되었습니다.' : LOCK_MSG; }
     function rkey(fid, deptId) { return fid + '|' + deptId; }
     function resp(fid, deptId) { return load().resp[rkey(fid, deptId)] || null; }
     function blank() { return { ver: 1, parts: {}, draft: null, editedBy: '', editedAt: '', checkDate: '', submittedAt: '', submittedBy: '', submittedByUid: '', submitUids: [], round: 0, confirm: null, log: [] }; }
@@ -534,7 +544,7 @@
         if (!f || !f.dist) return no('배포되지 않은 점검표입니다.');
         if (!isTarget(f, deptId)) return no('이 점검표의 대상 부서가 아닙니다');
         if (!C().canSubmit(deptId)) return no('점검표 작성·제출은 그 부서 담당자가 합니다.', { deny: true });
-        if (lockOf(f)) return no(LOCK_MSG);
+        if (lockFor(f, deptId)) return no(lockMsg(f));
         var p = progressOf(f, deptId), r = resp(f.id, deptId);
         if (p === '확인 완료') return no('확인 완료된 점검표입니다 — 재난안전과에 확인 취소를 요청하세요.');
         if (p === '확인 대기' && !(r && r.draft)) return no('제출한 점검표입니다 — [제출 고치기]를 누르면 고칠 수 있습니다.');
@@ -731,7 +741,7 @@
         if (was === '미제출') r.submitUids = [];
         if (r.submitUids.indexOf(me().uid) === -1) r.submitUids.push(me().uid);
         r.confirm = { state: 'WAIT', by: '', at: '', reason: '' };
-        touch(r); log(r, was === '확인 대기' ? '제출 고침' : was === '반려' ? '다시 제출(' + r.round + '차)' : '제출');
+        touch(r); log(r, isLateDept(f, deptId) ? '추가 제출' : was === '확인 대기' ? '제출 고침' : was === '반려' ? '다시 제출(' + r.round + '차)' : '제출');
         flush(); ntfSubmit(f, deptId);
         return OK;
     }
@@ -739,7 +749,7 @@
     function beginEdit(fid, deptId) {
         var f = form(fid);
         if (!f || !C().canSubmit(deptId)) return no('점검표 작성·제출은 그 부서 담당자가 합니다.');
-        if (lockOf(f)) return no(LOCK_MSG);
+        if (lockFor(f, deptId)) return no(lockMsg(f));
         if (progressOf(f, deptId) !== '확인 대기') return no('검토를 기다리는 제출만 고칠 수 있습니다.');
         var r = resp(fid, deptId); if (!r.draft) r.draft = clone(r.parts);
         touch(r); log(r, '제출 고치기 시작'); flush(); return OK;
@@ -752,7 +762,7 @@
     function unsubmit(fid, deptId) {
         var f = form(fid);
         if (!f || !C().canSubmit(deptId)) return no('점검표 작성·제출은 그 부서 담당자가 합니다.');
-        if (lockOf(f)) return no(LOCK_MSG);
+        if (lockFor(f, deptId)) return no(lockMsg(f));
         if (progressOf(f, deptId) !== '확인 대기') return no('검토를 기다리는 제출만 취소할 수 있습니다.');
         var r = resp(fid, deptId);
         delete r.codes; r.draft = null; r.submittedAt = ''; r.submittedBy = ''; r.submittedByUid = ''; r.confirm = null; r.submitUids = [];
@@ -762,7 +772,7 @@
     /* ================= 검토 ================= */
     function reviewGate(f, deptId) {
         if (!f || !C().canReviewer()) return no('검토는 재난안전과 담당자·팀장이 합니다.');
-        if (lockOf(f)) return no(LOCK_MSG);
+        if (lockFor(f, deptId)) return no(lockMsg(f));
         var r = resp(f.id, deptId);
         if (r && (r.submittedByUid === me().uid || (r.submitUids || []).indexOf(me().uid) !== -1)) return no('본인이 낸 응답은 다른 담당자나 팀장이 검토합니다.', { self: true });
         return OK;
@@ -791,7 +801,7 @@
         log(r, '확인 취소', reason); flush(); return OK;
     }
     function canRemind(f, deptId) {
-        if (!f || !f.dist || lockOf(f)) return false;
+        if (!f || !f.dist || lockFor(f, deptId)) return false;
         var p = progressOf(f, deptId);
         return (p === '미제출' || p === '반려') && C().canRemindRow(deptId) && (!R() || !R().inScope || R().inScope(deptId));
     }
@@ -813,7 +823,7 @@
     function ownerGate(f) {
         if (!f || !f.dist) return no('배포되지 않은 점검표입니다.');
         if (!isOwner()) return no('총괄 점검표는 재난안전과 담당자가 작성합니다.');
-        if (lockOf(f)) return no(LOCK_MSG);
+        if (lockOf(f)) return no(lockMsg(f));
         return OK;
     }
     function ownerWritable(f) { var g = ownerGate(f); return !g.ok ? g : ownerOf(f).doneAt ? no('작성을 마친 총괄 점검표입니다 — [다시 열기]로 고칩니다.') : OK; }
@@ -957,7 +967,7 @@
     function setAsk(fid, text) {
         var f = form(fid); if (!f || !isOwner()) return no('반기 마감 보고는 재난안전과 담당자가 합니다.');
         if (!f.dist) return no('배포되지 않은 점검표입니다.');
-        if (lockOf(f)) return no(LOCK_MSG);
+        if (lockOf(f)) return no(lockMsg(f));
         f.ask = String(text || '').slice(0, 2000); soft(); return OK;
     }
     /* 보고 전 점검 — 막는 것(block)과 알리는 것(warn). 미제출은 기한이 지나면 막지 않는다 — 한 부서 때문에 «지체 없이»가 깨진다 */
@@ -986,29 +996,75 @@
     function closeForm(fid, doc) {
         var f = form(fid), g = closeGate(f); if (!g.ok) return g;
         if (f.closed) (f.closedLog = f.closedLog || []).push(f.closed);   /* 반려·반송된 앞 기록은 지우지 않는다 */
-        f.closed = Object.assign({}, doc, { at: today(), status: '기안함 전송', by: me().name || '', byUid: me().uid || '', docNo: doc.no, title: doc.title || closeTitle(f), apprDate: '', sentAt: nowTs(), ver: (f.closedLog || []).length + 1 });
+        f.closed = Object.assign({}, doc, { at: today(), status: '기안함 전송', by: me().name || '', byUid: me().uid || '', none: f.dist.targets.filter(function (d) { return progressOf(f, d) === '미제출'; }), bad: badDepts(f, f.dist.targets), docNo: doc.no, title: doc.title || closeTitle(f), apprDate: '', sentAt: nowTs(), ver: (f.closedLog || []).length + 1 });
         flush(); return OK;
     }
     function closeDocs(f) { return (f.closedLog || []).concat(f.closed ? [f.closed] : []); }
-    /* 온나라 기안함에서 기안을 지워 회신이 오지 않을 때 — 승인·반려를 옮겨 적는 자리가 아니라 «기안이 없어졌다»만 기록한다 */
-    function closeGone(fid, reason) {
-        var f = form(fid); if (!f || !isOwner()) return no('반기 마감 보고는 재난안전과 담당자가 합니다.');
-        if (!f.closed || f.closed.status !== '기안함 전송') return no('기안함에 있는 공문만 정리할 수 있습니다.');
-        reason = String(reason || '').trim(); if (!reason) return no('사유를 적어 주세요.');
-        f.closed.status = '기안 삭제'; f.closed.reason = reason; f.closed.goneBy = R().actorLabel(); f.closed.goneAt = nowTs(); flush(); return OK;
+    function badDepts(f, ds) { return ds.filter(function (d) { if (progressOf(f, d) === '미제출') return false; var c = counts(f, d); return c.N + c.B > 0; }); }
+    /* ── 추가 보고 — 늦게 낸 부서 가운데 확인을 마친 곳만 ── */
+    function extReady(f) { return lateDepts(f).filter(function (d) { return !extOf(f, d) && progressOf(f, d) === '확인 완료'; }); }
+    function extGate(f) {
+        if (!f || !isOwner()) return no('추가 보고는 재난안전과 담당자가 합니다.');
+        if (lockOf(f) !== '결재완료') return no('본 보고가 결재완료된 뒤에 보냅니다.');
+        return extReady(f).length ? OK : no('추가로 보고할 부서가 없습니다 — 추가 제출을 승인하면 보낼 수 있습니다.');
     }
+    function sendExt(fid, doc) {
+        var f = form(fid), g = extGate(f); if (!g.ok) return g;
+        var ds = extReady(f);
+        (f.exts = f.exts || []).push(Object.assign({}, doc, { at: today(), status: '기안함 전송', by: me().name || '', byUid: me().uid || '', docNo: doc.no, covers: ds, bad: badDepts(f, ds), apprDate: '' }));
+        flush(); return OK;
+    }
+    /* ── 조치 이행 요청 — 군수가 결재한 보고에서 미이행·미흡이 나온 부서 ──
+     * 결재 전에는 요청하지 않는다(군수가 정하기 전에 조치를 지시하지 않는다). 이미 요청한 부서는 다시 세지 않는다. */
+    function actDepts(f) {
+        if (!f || lockOf(f) !== '결재완료') return [];
+        var l = (f.closed.bad || []).slice();
+        (f.exts || []).forEach(function (x) { if (x.status === '결재완료') x.bad.forEach(function (d) { if (l.indexOf(d) === -1) l.push(d); }); });
+        return l.filter(function (d) { return !actOf(f, d); });
+    }
+    function actOf(f, d) { return (f.acts || []).filter(function (x) { return live(x.status) && x.covers.indexOf(d) !== -1; })[0] || null; }
+    function actGate(f) {
+        if (!f || !isOwner()) return no('조치 이행 요청은 재난안전과 담당자가 합니다.');
+        if (lockOf(f) !== '결재완료') return no('군수 보고가 결재완료된 뒤에 보냅니다.');
+        return actDepts(f).length ? OK : no('조치를 요청할 부서가 없습니다.');
+    }
+    function sendAct(fid, doc) {
+        var f = form(fid), g = actGate(f); if (!g.ok) return g;
+        var c = actDepts(f).filter(function (d) { return (doc.recipients || []).indexOf(d) !== -1; });
+        if (!c.length) return no('미이행이 있는 부서를 1곳 이상 수신처에 넣으세요.');
+        (f.acts = f.acts || []).push(Object.assign({}, doc, { at: today(), status: '기안함 전송', by: me().name || '', byUid: me().uid || '', docNo: doc.no, covers: c, apprDate: '' }));
+        flush(); c.forEach(function (d) { push(C().workUids(d), short(f) + ' 미이행 조치 이행 요청 — 점검표에 적은 조치계획을 기한까지 이행해 주세요', deptHref(f, d)); });
+        return OK;
+    }
+    function docsOf(f, kind) { return kind === 'close' ? closeDocs(f) : (kind === 'ext' ? f.exts : f.acts) || []; }
+    function docOf(f, kind, sid) { return docsOf(f, kind).filter(function (x) { return x.sid === sid; })[0] || null; }
+    /* 온나라 기안함에서 기안을 지워 회신이 오지 않을 때 — 승인·반려를 옮겨 적는 자리가 아니라 «기안이 없어졌다»만 기록한다 */
+    function docGone(fid, kind, sid, reason) {
+        var f = form(fid); if (!f || !isOwner()) return no('재난안전과 담당자가 합니다.');
+        var t = docOf(f, kind, sid); if (!t || t.status !== '기안함 전송') return no('기안함에 있는 공문만 정리할 수 있습니다.');
+        reason = String(reason || '').trim(); if (!reason) return no('사유를 적어 주세요.');
+        t.status = '기안 삭제'; t.reason = reason; t.goneBy = R().actorLabel(); t.goneAt = nowTs(); flush(); return OK;
+    }
+    function closeGone(fid, reason) { var f = form(fid); return docGone(fid, 'close', f && f.closed ? f.closed.sid : '', reason); }
     /* 온나라 연계 회신이 부르는 자리 — 사람이 옮겨 적는 수단은 화면에 두지 않는다.
-       what: 'dist'(시달 공문) | 'close'(마감 보고) */
+       what: 'dist'(시달 공문) | 'close'(마감 보고) | 'ext'(추가 보고) | 'act'(조치 이행 요청). 여럿이면 o.sid 로 가린다 */
+    var DOC_NAME = { dist: ' 시달 공문 ', close: ' 마감 보고 ', ext: ' 추가 보고 ', act: ' 조치 이행 요청 ' };
     function receive(fid, what, o) {
         var f = form(fid); if (!f) return no('점검표를 찾지 못했습니다.');
         if (['결재중', '결재완료', '반려', '반송'].indexOf(o.status) === -1) return no('모르는 회신입니다.');
-        var t = what === 'dist' ? lastDoc(f) : f.closed; if (!t) return no('보낸 공문이 없습니다.');
+        var l = what === 'ext' || what === 'act' ? docsOf(f, what) : [], t = what === 'dist' ? lastDoc(f) : what === 'close' ? f.closed : o.sid ? docOf(f, what, o.sid) : l[l.length - 1];
+        if (!t) return no('보낸 공문이 없습니다.');
+        if (t.status === '결재완료' && what !== 'dist') return o.status === '결재완료' ? OK : no('결재완료된 공문입니다.');
+        if (!live(t.status) && o.status !== '결재완료' && what !== 'dist') return no('이미 끝난 공문입니다.');
+        /* 기안이 없어진 줄 알고 다시 보낸 뒤에 앞 공문의 회신이 오면 같은 부서가 두 공문에 들어간다 — 받지 않는다 */
+        if (!live(t.status) && (what === 'ext' || what === 'act') && t.covers.some(function (d) { return what === 'ext' ? extOf(f, d) : actOf(f, d); })) return no('같은 부서를 담은 다른 공문을 이미 보냈습니다.');
         t.status = o.status;
         if (o.status === '결재완료') { t.apprDate = o.date || today(); t.prodNo = o.no || ''; }
         if (o.reason) t.reason = o.reason;
         flush();
         if ((o.status === '반려' || o.status === '반송') && t.byUid)
-            push([t.byUid], short(f) + (what === 'dist' ? ' 시달 공문 ' : ' 마감 보고 ') + o.status + (o.reason ? ' — ' + o.reason : ''), 'sbm-survey.html?form=' + f.id + '&tab=' + (what === 'dist' ? 'dist' : 'answers'));
+            push([t.byUid], short(f) + DOC_NAME[what] + o.status + (o.reason ? ' — ' + o.reason : ''), 'sbm-survey.html?form=' + f.id + '&tab=' + (what === 'dist' ? 'dist' : 'answers'));
+        if (what === 'close' && o.status === '결재완료') lateDepts(f).forEach(function (d) { push(C().workUids(d), short(f) + ' — 추가 제출을 받습니다(보고할 때 미제출)', deptHref(f, d)); });
         return OK;
     }
 
@@ -1136,7 +1192,7 @@
     function docBody(f, src) { return docChips(f, src).map(function (x) { return x.text; }).join('\n'); }
 
     global.DYSV = {
-        AXIS: AXIS, ANS: ANS, LOCK_MSG: LOCK_MSG, DEFAULT_NOTE: DEFAULT_NOTE, scaleOf: scaleOf, scaleKind: function (s, it) { return s.scale && s.scale[0] === '양호' && !it ? 'G' : scaleOf(s, it)[0] || ''; },
+        AXIS: AXIS, ANS: ANS, LOCK_MSG: LOCK_MSG, lockMsg: lockMsg, DEFAULT_NOTE: DEFAULT_NOTE, scaleOf: scaleOf, scaleKind: function (s, it) { return s.scale && s.scale[0] === '양호' && !it ? 'G' : scaleOf(s, it)[0] || ''; },
         TYPES: TYPES, typeInfo: typeInfo, typeOf: typeOf, isJudge: isJudge, isReq: isReq, attachOf: attachOf, fileKind: fileKind, hasVal: hasVal, valText: valText, draftIssues: draftIssues, canUndo: canUndo, undo: undo, fileUrl: fileUrl,
         periodLabel: periodLabel, periodStart: periodStart, periodEnd: periodEnd, defaultTitle: defaultTitle, defaultDue: defaultDue, addDays: addDays, deptName: deptName,
         forms: forms, form: form, stateOf: stateOf, lockOf: lockOf, partsOf: partsOf, liveParts: liveParts, partCount: partCount, itemCounts: itemCounts, countText: countText,
@@ -1147,7 +1203,7 @@
         resp: resp, progressOf: progressOf, submitted: submitted, isLate: isLate, resultOf: resultOf, counts: counts, tally: tally, missing: missing, writable: writable,
         shown: shown, box: box, unitsOf: unitsOf, unitName: unitName, setAnswer: setAnswer, addUnit: addUnit, setUnit: setUnit, delUnit: delUnit, setNone: setNone, copyUnit: copyUnit,
         deptCodes: deptCodes, fixedPart: fixedPart, codesIn: codesIn, assigned: assigned, partsFor: partsFor, evidence: evidence, prevForm: prevForm, defaultAssign: defaultAssign, normDist: normDist, assignIssue: assignIssue, partStarted: partStarted, partSummary: partSummary, addOwnPart: addOwnPart, prepare: prepare, conInfo: conInfo, answeredUnit: answeredUnit,
-        rollup: rollup, SELF: SELF, SELF_NOTE: SELF_NOTE, setAsk: setAsk, closeCheck: closeCheck, closeGate: closeGate, closeDocs: closeDocs, closeGone: closeGone,
+        rollup: rollup, SELF: SELF, SELF_NOTE: SELF_NOTE, setAsk: setAsk, closeCheck: closeCheck, closeGate: closeGate, closeDocs: closeDocs, closeGone: closeGone, docGone: docGone, docsOf: docsOf, lateDepts: lateDepts, isLateDept: isLateDept, lockFor: lockFor, extOf: extOf, extReady: extReady, extGate: extGate, sendExt: sendExt, actDepts: actDepts, actOf: actOf, actGate: actGate, sendAct: sendAct, live: live,
         contractRows: contractRows, submitIssues: submitIssues, submit: submit, beginEdit: beginEdit, dropEdit: dropEdit, unsubmit: unsubmit,
         reviewGate: reviewGate, canReview: canReview, approve: approve, giveBack: giveBack, unconfirm: unconfirm, canRemind: canRemind, reminds: reminds, contactText: contactText, remind: remind,
         ownerOf: ownerOf, ownerGate: ownerGate, ownerWritable: ownerWritable, setOwner: setOwner, ownerCounts: ownerCounts, ownerDone: ownerDone, ownerReopen: ownerReopen,

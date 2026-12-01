@@ -395,20 +395,25 @@
                 var add = function (o) { out.push(Object.assign({ cat: 'comply', due: '', status: 'IN_PROGRESS', dept: dep, dept_label: D().deptName(dep), atype: 'menu', destLabel: '온라인 이행점검', remind: false }, o)); };
                 if (SV.isTarget(f, dep) && (state.deptView || meV.tier !== 'staff' || meV.deptId !== dep || DCV.workUids(dep).indexOf(meV.uid) !== -1)) {
                     var dn = SV.submitted(f, dep), rp = SV.resp(f.id, dep), rt = SV.progressOf(f, dep) === '반려', cn = SV.counts(f, dep, true);
-                    if (dn || !lockV) add({
+                    if (dn || !SV.lockFor(f, dep)) add({
                         id: 'SVY-SUB-' + f.id, title: lbl + ' — 작성 · 제출',
-                        sub: rt ? '반려: ' + rp.confirm.reason + ' — 고쳐서 다시 제출합니다' : '재난안전과 ' + f.dist.at + ' 배포 · 문항에 답해 제출합니다' + (cn.started ? ' · 답한 문항 ' + cn.answered + ' / ' + (cn.total == null ? '—' : cn.total) : ''),
+                        sub: SV.isLateDept(f, dep) && !rt && !dn ? '군수 보고에 미제출로 실렸습니다 — 추가 제출하면 재난안전과가 추가로 보고합니다' : rt ? '반려: ' + rp.confirm.reason + ' — 고쳐서 다시 제출합니다' : '재난안전과 ' + f.dist.at + ' 배포 · 문항에 답해 제출합니다' + (cn.started ? ' · 답한 문항 ' + cn.answered + ' / ' + (cn.total == null ? '—' : cn.total) : ''),
                         due: f.dist.due, status: dn ? 'DONE' : 'IN_PROGRESS', href: 'sbm-survey.html?form=' + f.id + '&dept=' + dep,
                         action: dn ? '점검표 보기' : rt ? '다시 제출하러 가기' : cn.started ? '이어서 작성하기' : '작성하러 가기',
                         doneDate: dn ? rp.submittedAt.slice(0, 10) : '', doneBy: dn ? rp.submittedBy : '',
                         doneText: dn ? '제출 · ' + (rp.confirm.state === 'OK' ? '재난안전과 확인 완료' : '확인 대기') : ''
                     });
                 }
-                if (dep !== ownV || meV.deptId !== ownV || lockV) return;
+                if (dep !== ownV || meV.deptId !== ownV) return;
                 var sv = SV.summary(f);
                 /* 내가 검토할 수 있는 것만 센다 — 본인이 낸 응답은 본인이 검토하지 않는다 */
                 var wn = f.dist.targets.filter(function (x) { return SV.progressOf(f, x) === '확인 대기' && SV.canReview(f, x); }).length;
                 if (wn) add({ id: 'SVY-CFM-' + f.id, title: '온라인 이행점검 확인 대기 ' + wn + '건', sub: lbl + ' · 부서 응답을 보고 승인하거나 반려합니다' + (sv.none ? ' · 미제출 ' + sv.none + '개 부서' : ''), href: 'sbm-survey.html?form=' + f.id + '&tab=answers&st=wait', action: '확인하러 가기' });
+                if (lockV === '결재완료' && DCV.isOwnerStaff()) {
+                    var acV = SV.actDepts(f).length, exV = SV.extReady(f).length, hrV = 'sbm-survey.html?form=' + f.id + '&tab=answers';
+                    if (acV) add({ id: 'SVY-ACT-' + f.id, title: lbl + ' — 조치 이행 요청 ' + acV + '개 부서', sub: '군수 보고가 결재되었습니다 · 미이행이 있는 부서에 조치 이행을 요청합니다', href: hrV, action: '요청하러 가기' });
+                    if (exV) add({ id: 'SVY-EXT-' + f.id, title: lbl + ' — 추가 보고 ' + exV + '개 부서', sub: '보고 뒤에 낸 점검표를 확인했습니다 · 추가로 보고합니다', href: hrV, action: '보고하러 가기' });
+                }
                 var rd = SV.closeReady(f);
                 if (rd && DCV.isOwnerStaff()) add({ id: 'SVY-CLOSE-' + f.id, title: lbl + ' — 반기 마감 · 군수 보고', sub: rd + ' · 보고서를 미리 보고 온나라로 보냅니다(보내면 이 점검표가 잠깁니다)', href: 'sbm-survey.html?form=' + f.id + '&tab=answers', action: '마감 보고하러 가기' });
             });
