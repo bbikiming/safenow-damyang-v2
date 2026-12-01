@@ -62,6 +62,23 @@
         if (p && p.tier === 'staff' && p.deptId === deptId) return false;
         return R.canRemind(deptId);
     }
+    /* 관리감독자 이수증은 본인이 받는다 — 본인에게는 보내지 않는다. 그 밖은 부서 단위 판정 */
+    function canRemindWorker(w) {
+        if (w.category !== 'SUPERVISOR') return canRemindDept(w.deptId);
+        if (E().isSelf(w)) return false;
+        /* 팀장은 부서장에게 독촉하지 않는다 */
+        var p = global.DYROLE && global.DYROLE.current ? global.DYROLE.current() : null;
+        if (p && p.teamLead && p.deptId === w.deptId && E().isDeptLead(w)) return false;
+        return E().isOwnerStaff() || canRemindDept(w.deptId);
+    }
+    function splitSup(ids) {
+        var s = ids.filter(function (id) { return E().workerOf(id).category === 'SUPERVISOR'; });
+        return { sup: s, rest: ids.filter(function (id) { return s.indexOf(id) === -1; }) };
+    }
+    function toText(dId, ids) {
+        var g = splitSup(ids);
+        return (g.sup.length ? ['본인 ' + g.sup.map(function (id) { return E().workerOf(id).name; }).join('·')] : []).concat(g.rest.length ? [contactOf(dId)] : []).join(' · ');
+    }
     function remindDeny() {
         var R = global.DYROLE;
         return (R && R.remindDenyNote) ? R.remindDenyNote('독촉') : '독촉 권한이 없습니다.';
@@ -240,7 +257,7 @@
             var dTxt = !r.assessable ? cyc.reason : (r.complete ? '완료' : (cyc.daysToEnd < 0 ? '기한초과 D+' + Math.abs(cyc.daysToEnd) : 'D-' + cyc.daysToEnd));
             var ck = state.checked[w.id] ? ' checked' : '';
             /* 관리감독자는 부서가 할 일(이수증)이 있을 때만 — 집합교육은 재난안전과가 연다 */
-            var canRemind = r.assessable && !r.complete && (!r.sup || !!r.sup.action) && canRemindDept(w.deptId);
+            var canRemind = r.assessable && !r.complete && (!r.sup || !!r.sup.action) && canRemindWorker(w);
             var ckEl = canRemind
                 ? '<input type="checkbox"' + ck + ' onchange="EDUS.toggleCheck(\'' + w.id + '\', this.checked)" aria-label="' + esc(w.name) + ' 선택">'
                 : '';
@@ -320,7 +337,7 @@
     /* =============== 독촉 =============== */
     /* 이 목록에 내가 독촉할 수 있는 부서 사람이 하나라도 있는가 — 없으면 버튼을 내지 않는다 */
     function anyRemind(list) {
-        return (list || []).some(function (r) { return (!r.sup || r.sup.action) && canRemindDept(r.worker.deptId); });
+        return (list || []).some(function (r) { return (!r.sup || r.sup.action) && canRemindWorker(r.worker); });
     }
     /* 선택 중 독촉 권한이 없는 부서 사람은 빼고 센다 — 화면 밖(전역 호출)에서 넣은 선택까지 막는다 */
     function remindIds() {
@@ -328,7 +345,7 @@
             if (!state.checked[k]) return false;
             var w = E().workerOf(k);
             var sr = w ? E().statusRow(w, E().TODAY) : null;
-            return !!w && !(sr.sup && !sr.sup.action) && canRemindDept(w.deptId);
+            return !!w && !(sr.sup && !sr.sup.action) && canRemindWorker(w);
         });
     }
     /* 다른 화면(관리감독자 우편교육)에서 같은 독촉 창을 연다 — 판정·저장·알림은 여기 한 곳 */
@@ -346,14 +363,14 @@
             (byDept[w.deptId] = byDept[w.deptId] || []).push(wid);
         });
         var body = '<div class="check-notice" style="margin-bottom:10px;">받는 사람의 <b>내 할일</b>에 독촉 알림이 들어갑니다. 새올 포틀릿에는 내 할일 대기 건수가 보입니다.</div>' +
-            '<p style="font-size:var(--fs-13);">선택한 <b>' + ids.length + '명</b>의 미이수를 부서 담당자 내 할일로 알립니다.</p>' +
+            '<p style="font-size:var(--fs-13);">선택한 <b>' + ids.length + '명</b>의 미이수를 받는 사람의 내 할일로 알립니다.</p>' +
             '<div style="max-height:200px;overflow-y:auto;margin-top:8px;">' +
             Object.keys(byDept).map(function (dId) {
                 var names = byDept[dId].map(function (wid) { return E().workerOf(wid).name; }).join(', ');
                 return '<div style="padding:6px 10px;background:var(--gray-50);border-radius:var(--radius-md);margin-bottom:4px;font-size:var(--fs-12);">' +
                     '<b>' + esc(E().deptName(dId)) + '</b> · ' + byDept[dId].length + '명 <span style="color:var(--text-gray);">(' + esc(names) + ')</span>' +
                     /* 보내기 전에 누가 받는지 밝힌다(기획확인 4차 C-32) — 담당자가 없으면 부서장이 대신 받는다 */
-                    '<br><span style="color:var(--text-gray);">받는 사람 ' + esc(contactOf(dId)) + '</span>' +
+                    '<br><span style="color:var(--text-gray);">받는 사람 ' + esc(toText(dId, byDept[dId])) + '</span>' +
                     '</div>';
             }).join('') + '</div>' +
             '<div class="edu-modal-row" style="margin-top:8px;"><label class="form-label" for="edus-memo">추가 메모 (선택)</label>' +
@@ -376,12 +393,15 @@
         Object.keys(byDept).forEach(function (dId) {
             E().addReminder({ by: actorLabel(), deptId: dId, workerIds: byDept[dId], memo: memo || '미이수 안전보건교육 이수 요청' });
             /* 헤더 알림 — 그 부서 담당자(없으면 부서장)에게(확정본 §2-1 ⑦ · ES-14) */
-            var to = recipientsOf(dId).map(function (x) { return x.uid; });
+            var grp = splitSup(byDept[dId]), to = grp.rest.length ? recipientsOf(dId).map(function (x) { return x.uid; }) : [];
+            grp.sup.forEach(function (id) {
+                try { global.DYLayout.ntfPush({ cat: 'compliance', catLabel: '이행', toUids: [id.replace(/^w_/, '')], title: '관리감독자 이수증 등록 독촉 — ' + E().workerOf(id).name + (memo ? ' · ' + memo : ''), href: supHref([id]), work: 'my-work.html', basis: 'osh-29' }); } catch (e) {}
+            });
             if (to.length && global.DYLayout && global.DYLayout.ntfPush) {
                 try {
                     global.DYLayout.ntfPush({ cat: 'compliance', catLabel: '이행', toUids: to,
-                        title: '안전보건교육 미이수 독촉 — ' + E().deptName(dId) + ' ' + byDept[dId].length + '명 · ' + (memo || '미이수 안전보건교육 이수 요청'),
-                        href: byDept[dId].every(function (id) { return E().workerOf(id).category === 'SUPERVISOR'; }) ? supHref(byDept[dId]) : 'edu-status.html?dept=' + encodeURIComponent(dId), work: 'my-work.html', basis: 'osh-29' });
+                        title: '안전보건교육 미이수 독촉 — ' + E().deptName(dId) + ' ' + grp.rest.length + '명 · ' + (memo || '미이수 안전보건교육 이수 요청'),
+                        href: 'edu-status.html?dept=' + encodeURIComponent(dId), work: 'my-work.html', basis: 'osh-29' });
                 } catch (e) {}
             }
         });
@@ -443,8 +463,7 @@
     }
     global.EDUS = {
         init: init, setView: setView, setF: setF, resetF: resetF, viewDept: viewDept,
-        toggleCheck: toggleCheck, remindFor: remindFor, /* 받는 사람이 보내는 본인뿐이면 독촉할 수 없다 */
-        canRemindDept: function (d) { return canRemindDept(d) && recipientsOf(d).length > 0; }, remindBulk: remindBulk, doRemind: doRemind,
+        toggleCheck: toggleCheck, remindFor: remindFor, canRemindWorker: canRemindWorker, remindBulk: remindBulk, doRemind: doRemind,
         openReminders: openReminders
     };
 })(window);

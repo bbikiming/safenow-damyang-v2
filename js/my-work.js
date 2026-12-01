@@ -539,11 +539,13 @@
                     var base = { cat: 'edu', status: 'IN_PROGRESS', dept: state.deptId, dept_label: Edu.deptName(state.deptId), atype: 'menu', remind: false };
                     var push = function (o) { var x = {}; Object.keys(base).forEach(function (k) { x[k] = base[k]; }); Object.keys(o).forEach(function (k) { x[k] = o[k]; }); out.push(x); };
                     if (t.kind === 'cert') {
-                        var cw = t.worker, cs = t.st;
+                        var cw = t.worker, cs = t.st, mine = Edu.isSelf(cw), meX = global.DYROLE && global.DYROLE.current ? global.DYROLE.current() : null;
+                        /* 이수증은 본인의 할 일이다 — 담당자 화면에는 자기 것만, 과장·군수에게는 부서 현황으로 보인다(2026-12-01) */
+                        if (!mine && !state.deptView && (!meX || meX.tier === 'staff')) return;
                         push({ id: 'EDU-CERT-' + cw.id + '-' + cs.year, title: (cs.action === 'MAIL' ? '우편교육' : '집합교육') + ' 이수증 등록 — ' + cw.name + ' ' + cw.role,
                             sub: (cs.action === 'MAIL' ? '우편교육을 마치면 이수증 파일을 올립니다' : '집합교육 이수증 파일을 올립니다') + ' · ' + cs.year + '년 ' + cs.credit + '/' + cs.need + '시간' + (t.reminded ? ' · 독촉받음' : ''),
                             due: t.due, href: 'edu-sup.html?tab=' + (cs.action === 'MAIL' ? 'mail' : 'group') + '&cert=' + encodeURIComponent(cw.id) + '&year=' + cs.year,
-                            action: (cs.action === 'MAIL' ? '우편교육' : '집합교육') + ' 이수증 등록', primary: true, destLabel: '관리감독자 정기교육', remind: t.reminded });
+                            action: (cs.action === 'MAIL' ? '우편교육' : '집합교육') + ' 이수증 등록', primary: true, selfAct: mine, destLabel: '관리감독자 정기교육', remind: t.reminded });
                         return;
                     }
                     if (t.kind === 'supyear') {
@@ -700,7 +702,7 @@
                 due: s.due,
                 status: doneRec ? 'DONE' : 'IN_PROGRESS',
                 dept: s.dept, dept_label: s.dept_label,
-                href: s.href, atype: s.atype, action: s.action, destLabel: s.destLabel, primary: !!s.primary,
+                href: s.href, atype: s.atype, action: s.action, destLabel: s.destLabel, primary: !!s.primary, selfAct: !!s.selfAct,
                 remind: false
             });
         });
@@ -826,7 +828,7 @@
         var why = p.tier === 'head'
             ? '총괄 책임자는 전 부서 진행 상황을 <b>조회</b>합니다. 처리는 각 부서 담당자가 수행합니다.'
             : (p.tier === 'super'
-                ? '관리감독자는 소속 부서 진행 상황을 <b>조회</b>합니다. 완료 처리·전자서명은 <b>담당자 본인</b>이 수행합니다.'
+                ? '관리감독자는 소속 부서 진행 상황을 <b>조회</b>합니다. 완료 처리·전자서명은 <b>담당자 본인</b>이 수행합니다. 내 교육 이수증은 내가 올립니다.'
                 : '지금 보고 있는 부서는 <b>' + esc(D().deptName(state.deptId) || '') + '</b>입니다 — ' +
                   '내 소속(<b>' + esc(p.deptName || '') + '</b>)이 아니라 조회만 됩니다.');
         return '<div class="mw-readonly" role="note">' + ICO.eye + ' <span><b>조회 전용</b> — ' + why + '</span></div>';
@@ -1133,6 +1135,9 @@
         }
         /* 처리 권한이 없으면 액션 대신 '보기' 만 — 눌러도 막힐 버튼을 띄우지 않는다
            (없는 권한을 시각적으로 약속하지 않는다) */
+        if (it.selfAct && it.href && it.status !== 'DONE') {
+            return '<a class="btn btn-primary btn-sm" href="' + esc(it.href) + '">' + esc(it.action) + ' ' + ICO.arrow + '</a>';
+        }
         if (!canAct()) {
             if (it.impId) {
                 return '<button type="button" class="btn btn-outline btn-sm" onclick="MYWORK.openDone(\'' + it.impId + '\')">상세 보기</button>';

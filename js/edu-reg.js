@@ -50,7 +50,7 @@
                 '<button type="button" class="sub-tab' + (state.tab === 'self'  ? ' active' : '') + '" onclick="EDUR.setTab(\'self\')">' + (SUP_MODE ? '우편교육' + (EDUSUP.mailPending() ? ' <span class="chip-status chip-sm ' + DYV2.toneOf('우편교육 중') + '">이수증 ' + EDUSUP.mailPending() + '명</span>' : '') : '자체교육 (부서)') + '</button>' +
             '</div>';
         /* 관리·감독 계층에는 등록·수정 수단 대신 누가 하는지를 밝힌다(담당자에게는 '') */
-        var ro = global.DYROLE && global.DYROLE.readOnlyNote ? global.DYROLE.readOnlyNote('교육 등록·수정') : '';
+        var ro = SUP_MODE ? EDUSUP.roNote() : global.DYROLE && global.DYROLE.readOnlyNote ? global.DYROLE.readOnlyNote('교육 등록·수정') : '';
         state.mount.innerHTML = (SUP_MODE ? EDUSUP.yearLine() : '') + head + ro + (state.tab === 'group' ? renderGroup() : SUP_MODE ? EDUSUP.mailTab() : renderSelf());
     }
     function setTab(t) { state.tab = t; render(); }

@@ -886,6 +886,7 @@
     function addCourse(o) {
         /* 관리감독자 정기교육에는 자체교육이 없다 — 버튼만 걷으면 다른 길로 만들어진다(2026-12-01) */
         if (o.kind === 'SUP_REG' && o.deptId) return null;
+        if (!canGroup({ kind: o.kind, deptId: o.deptId || '' })) return null;
         if (o.kind === 'SUP_REG' && supTargetsIssue(o.targets)) return null;
         if (o.status === 'DONE' && doneDateIssue([o.date].concat((o.sessions || []).map(function (s) { return s.date; })))) return null;
         var d = load(); d.seqC++;
@@ -1011,8 +1012,10 @@
         var txt = s0.date + (s0.start ? ' ' + s0.start : '') + (s0.start && s0.end ? '~' + s0.end : '');
         return txt + (ss.length > 1 ? ' 외 ' + (ss.length - 1) + '일' : '');
     }
+    /* 집합교육(현업 · 관리감독자)의 등록 · 수정 · 삭제 · 서명부 · 출장 보고는 재난안전과 담당자만 — 화면 가드만 두면 전역 호출로 뚫린다(2026-12-01) */
+    function canGroup(c) { return !isGroupCourse(c) || isOwnerStaff(); }
     function updateCourse(id, patch) {
-        var c = courseOf(id); if (!c) return null;
+        var c = courseOf(id); if (!c || !canGroup(c)) return null;
         Object.keys(patch || {}).forEach(function (k) { c[k] = patch[k]; });
         save(); return c;
     }
@@ -1032,6 +1035,7 @@
         if (ci < 0) return null;
         /* 인사기록에서 옮겨 온 이수 기록은 다시 만들 수 없어 지우지 않는다(cancelRun · removeWorkerFromCourse 와 같은 판정) */
         if (d.courses[ci].imported) return null;
+        if (!canGroup(d.courses[ci])) return null;
         /* 이수증이 붙은 관리감독자 교육은 지우지 않는다 */
         if ((d.certs || []).some(function (x) { return x.courseId === id && x.status === 'ACTIVE'; })) return null;
         var enrollCnt = d.enrolls.filter(function (e) { return e.courseId === id; }).length;
@@ -1725,7 +1729,7 @@
        교육 자료 · 교육 사진 · 참석 인원(대략, 이수 판정에 쓰지 않는다). 부서에는 보이지 않는다 */
     function tripOf(c) { return (c && c.trip) || null; }
     function setTrip(cid, o) {
-        var c = courseOf(cid); if (!c) return null;
+        var c = courseOf(cid); if (!c || !canGroup(c)) return null;
         var edit = !!c.trip;
         c.trip = { headcount: +o.headcount, files: (o.files || []).slice(), by: o.by || '', at: nowTs() };
         c.history = c.history || [];
@@ -1733,7 +1737,7 @@
         save(); return c.trip;
     }
     function setSignSheet(cid, o) {
-        var c = courseOf(cid); if (!c) return null;
+        var c = courseOf(cid); if (!c || !canGroup(c)) return null;
         c.signSheet = o ? { file: o.file, fid: o.fid || '', by: o.by || '', at: nowTs(), size: o.size || null } : null;
         if (o && o.skip) c.signSheet = { skip: true, by: o.by || '', at: nowTs() };
         save(); return c.signSheet;
@@ -1827,7 +1831,7 @@
     /* =====================================================================
      * 관리감독자 정기교육 (2026-12-01 임영준 주무관 통화)
      *   정본: docs/planning/기획-관리감독자정기교육-우편교육·이수증·이수현황연계-20261201-v1.md
-     *   집합(재난안전과가 사람을 골라 열고 종료 때 참석 확인) → 16시간인 해는 우편교육 → 부서는 이수증 파일만.
+     *   집합(재난안전과가 사람을 골라 열고 종료 때 참석 확인) → 16시간인 해는 우편교육 → 본인이 이수증 파일만(재난안전과 대신 가능).
      *   · 참석 확인은 등록부 줄(enrolls)을 그대로 쓴다 — 시간 동기화·정정·합계 축소 검사가 그대로 돈다.
      *   · 우편은 집합에 딸린 교육(SUP_MAIL · parentId)의 이수기록이다 — 집합에 붙이면 시간을 고칠 때 덮인다.
      *   · 판정은 supStatus 한 곳이다.
@@ -1940,9 +1944,9 @@
                 var id = roster[k], before = supAttendHours(c, id), now = list.filter(function (x) { return x.id === id; })[0];
                 var after = now ? +now.hours : 0, ww = workerOf(id);
                 if (!ww || after >= before) continue;
-                if (after === 0 && supCerts({ courseId: c.id, workerId: id }).length) return ww.name + '의 이수증이 있습니다 — 그 부서가 이수증을 먼저 취소해야 합니다.';
+                if (after === 0 && supCerts({ courseId: c.id, workerId: id }).length) return ww.name + '의 이수증이 있습니다 — 본인이나 재난안전과 담당자가 이수증을 먼저 취소해야 합니다.';
                 if (supCerts({ workerId: id }).some(function (z) { return +z.year === y; }) && supStatus(ww, y).group - before + after < SUP_HALF)
-                    return ww.name + '의 이수증이 있습니다 — 집합 시간이 8시간보다 적어집니다. 그 부서가 이수증을 먼저 취소해야 합니다.';
+                    return ww.name + '의 이수증이 있습니다 — 집합 시간이 8시간보다 적어집니다. 본인이나 재난안전과 담당자가 이수증을 먼저 취소해야 합니다.';
             }
         }
         return '';
@@ -1974,11 +1978,17 @@
         c.status = 'DONE'; save();
         return { changed: changed, present: list.length, absent: supRoster(c).length - list.length };
     }
+    /* 이수증을 올리고 고치는 사람 — 본인(과장·소장·팀장이어도 자기 것) · 재난안전과 담당자(대신 등록). 부서 담당자는 올리지 않는다(2026-12-01) */
+    var CERT_DENY = '이수증은 본인이 올립니다 — 재난안전과 담당자가 대신 올릴 수 있습니다.';
+    function isSelf(w) { var p = me(); return !!w && !!p && !!p.uid && w.id === 'w_' + p.uid; }
+    function canCert(w) { return !!w && w.active && w.category === 'SUPERVISOR' && (isSelf(w) || isOwnerStaff()); }
+    /* 이수증 파일은 개인 서류다 — 본인과 재난안전과 · 군수만 연다 */
+    function canSeeCert(w) { var r = role(); return isSelf(w) || !r || !r.scope || r.scope() === 'all'; }
     /* 이수증 — 파일만 받는다. 해를 넘겨 올릴 때만 마친 날(doneAt)을 받는다 */
     function certIssue(o) {
         var w = workerOf(o.workerId);
         if (!w || w.category !== 'SUPERVISOR' || !w.active) return '관리감독자를 찾을 수 없습니다.';
-        if (!canActOwnDept(w.deptId)) return ownDenyMsg(w.deptId);
+        if (!canCert(w)) return CERT_DENY;
         var st = supStatus(w, o.year);
         if (!st.action || !courseOf(st.parentId)) return st.complete ? '이미 완료했습니다.' : '집합교육 8시간을 마친 뒤 이수증을 등록합니다.';
         if (o.kind && o.kind !== st.action) return '지금 올릴 이수증이 아닙니다.';
@@ -1997,7 +2007,7 @@
         var doneAt = +todayIso().slice(0, 4) > +o.year ? o.doneAt : todayIso();
         d.certs = d.certs || []; d.seqCert = (d.seqCert || 0) + 1;
         var x = { id: 'CT-' + d.seqCert, courseId: st.parentId, workerId: w.id, deptId: w.deptId, year: +o.year, kind: kind,
-                  file: o.file, fid: o.fid || '', size: o.size || null, by: o.by || '', at: nowTs(), doneAt: doneAt, status: 'ACTIVE' };
+                  file: o.file, fid: o.fid || '', size: o.size || null, by: o.by || '', at: nowTs(), doneAt: doneAt, proxy: !isSelf(w), status: 'ACTIVE' };
         if (kind === 'MAIL') {
             var par = courseOf(st.parentId);
             var mc = d.courses.filter(function (c) { return c.kind === 'SUP_MAIL' && c.parentId === par.id; })[0] ||
@@ -2010,12 +2020,11 @@
         return x;
     }
     function certById(id) { return (load().certs || []).filter(function (x) { return x.id === id && x.status === 'ACTIVE'; })[0] || null; }
-    /* 올린 사람의 부서가 바뀌었으면 지금 부서가 이어받는다 */
-    function canActCert(x) { var w = x && workerOf(x.workerId); return !!w && canActOwnDept(w.deptId); }
+    function canActCert(x) { return !!x && canCert(workerOf(x.workerId)); }
     function replaceCert(id, o) {
         var x = certById(id); if (!x || !canActCert(x) || !o.file) return null;
         x.past = x.past || []; x.past.push({ file: x.file, fid: x.fid, by: x.by, at: x.at });
-        x.file = o.file; x.fid = o.fid || ''; x.size = o.size || null; x.by = o.by || ''; x.at = nowTs(); save();
+        x.file = o.file; x.fid = o.fid || ''; x.size = o.size || null; x.by = o.by || ''; x.at = nowTs(); x.proxy = !isSelf(workerOf(x.workerId)); save();
         pushCourseHistory(x.courseId, { type: 'STATUS', by: x.by, memo: '이수증 다시 올림 — ' + workerOf(x.workerId).name });
         return x;
     }
@@ -2037,7 +2046,7 @@
         isSupGroup: isSupGroup, supYear: supYear, supNeed: supNeed, setSupYear: setSupYear, isDeptLead: isDeptLead, supTarget: supTarget,
         supStatus: supStatus, supDeptCount: supDeptCount, supTargetsIssue: supTargetsIssue, supRoster: supRoster, supAttendHours: supAttendHours,
         supAttendIssue: supAttendIssue, supAttend: supAttend, supCerts: supCerts, certOf: certOf, certIssue: certIssue, addCert: addCert,
-        certById: certById, canActCert: canActCert, replaceCert: replaceCert, cancelCert: cancelCert,
+        certById: certById, canActCert: canActCert, canCert: canCert, isSelf: isSelf, canSeeCert: canSeeCert, CERT_DENY: CERT_DENY, replaceCert: replaceCert, cancelCert: cancelCert,
         /* 스토어 */
         reset: reset, load: load, save: save, today: today, nowTs: nowTs, TODAY: today(),
         /* 근로자 */
