@@ -268,27 +268,26 @@
             return '<tr' + (r.complete ? '' : ' class="row-short"') + '>' +
                 '<td style="text-align:center;">' + ckEl + '</td>' +
                 '<td class="edu-name">' + esc(w.name) + '</td>' +
-                '<td>' + esc(E().deptName(w.deptId)) + '</td>' +
-                '<td>' + esc(E().workLabel(w)) + '</td>' +
-                '<td>' + esc(empLabel) + '</td>' +
+                '<td style="white-space:normal;word-break:keep-all;">' + esc(E().deptName(w.deptId)) + '</td>' +
+                '<td style="white-space:normal;word-break:keep-all;">' + esc(E().workLabel(w)) + '</td>' +
+                '<td>' + esc(empLabel).replace('[', '<br>[') + '</td>' +
                 '<td>' + esc(w.hireDate) + '</td>' +
                 /* 개인별 주기(2026년까지)는 이름이 없어 시작일을 앞에 둔다 · 달력 주기(2027~)는 «2027 상반기» 이름을 앞에 */
                 '<td>' + (r.assessable ? (cyc.label
-                    ? esc(cyc.label) + '<br><span style="font-size:var(--fs-12);color:var(--text-gray);">' + esc(cyc.start) + ' ~ ' + esc(cyc.end) + '</span>'
-                    : esc(cyc.start) + '<br><span style="font-size:var(--fs-12);color:var(--text-gray);">~ ' + esc(cyc.end) + '</span>') : '<span class="edu-short">' + esc(cyc.reason) + '</span>') + '</td>' +
-                '<td><span class="chip-status chip-sm ' + dTone + '">' + dTxt + '</span></td>' +
+                    ? esc(cyc.label) + '<br><span style="font-size:var(--fs-12);color:var(--text-gray);">' + esc(cyc.start.slice(5)) + ' ~ ' + esc(cyc.end.slice(5)) + '</span>'
+                    : esc(cyc.start) + '<br><span style="font-size:var(--fs-12);color:var(--text-gray);">~ ' + esc(cyc.end) + '</span>') : '') + '<div><span class="chip-status chip-sm ' + dTone + '">' + dTxt + '</span></div></td>' +   /* D-day 는 주기 칸 안에 — 1280px 에서 확인서 열이 잘렸다 */
                 '<td>' + (r.assessable ? r.need + 'h' : '-') + '</td>' +
-                '<td>' + (r.assessable ? r.done + 'h' + (r.sup ? '<br><span class="file-hint">집합 ' + r.sup.group + ' · 우편 ' + r.sup.mail + '</span>' : '') : '-') + '</td>' +
+                '<td>' + (r.assessable ? r.done + 'h' + (r.sup ? '<br><span class="file-hint">집합 ' + r.sup.group + '<br>우편 ' + r.sup.mail + '</span>' : '') : '-') + '</td>' +
                 '<td>' + (r.assessable ? (r.short ? '<span class="edu-short">' + r.short + 'h</span>' : '0h') : '-') + '</td>' +
                 '<td>' + (!r.assessable ? '<span class="chip-status chip-sm warning">판정 불가</span>' : r.sup ? '<a href="edu-sup.html?tab=' + (r.sup.need === 16 && r.sup.group >= 8 ? 'mail&year=' + r.sup.year : 'group') + '"><span class="chip-status chip-sm ' + V().toneOf(r.sup.state) + '">' + esc(r.sup.state) + '</span></a>' : (r.complete
                     ? '<span class="chip-status chip-sm ' + V().toneOf('완료') + '">완료</span>'
                     : '<span class="chip-status chip-sm ' + V().toneOf('미이수') + '">미이수</span>')) + '</td>' +
                 '<td>' + certEl + '</td>' +
             '</tr>';
-        }).join('') : '<tr><td colspan="13"><div class="v2-empty">조건에 맞는 대상자가 없습니다.</div></td></tr>';
+        }).join('') : '<tr><td colspan="12"><div class="v2-empty">조건에 맞는 대상자가 없습니다.</div></td></tr>';
 
         var bar = EDUFILTER.bar([
-            { type: 'search', id: 'es-q', value: state.fQ, placeholder: '이름·부서·구분 검색', on: "EDUS.setF('Q', this.value)" },
+            { type: 'search', id: 'es-q', value: state.fQ, placeholder: '이름·부서·현업업무 검색', on: "EDUS.setF('Q', this.value)" },
             { type: 'select', id: 'es-dept', value: state.fDept, label: '부서',
               /* 필터도 조회 범위를 따른다 — 목록에서 지워 놓고 드롭다운에 남기면
                  "있는데 안 보여준다"로 읽힌다(CLAUDE.md §12). */
@@ -319,8 +318,8 @@
             '</div>' +
             '<div class="edu-scroll">' +
             '<table class="table-figma table-compact table-nowrap"><thead><tr>' +
-                '<th style="width:44px;"></th><th>이름</th><th>부서</th><th>현업업무</th><th>고용형태</th>' +
-                '<th>채용일</th><th>현재 주기</th><th>종료 D-day</th>' +
+                '<th style="width:30px;"></th><th>이름</th><th>부서</th><th>현업업무</th><th>고용형태</th>' +
+                '<th>채용일</th><th>현재 주기</th>' +
                 '<th>필요</th><th>인정</th><th>미달</th><th>정기</th><th>확인서</th>' +
             '</tr></thead><tbody>' + rows + '</tbody></table>' +
             '</div>' +
