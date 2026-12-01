@@ -17,7 +17,7 @@
 
     var state = { mount: null, view: 'summary', fDept: '', fCat: '', fEmp: '', fQ: '', fStatus: '', fPct: '', fHire: '', fSrc: '', checked: {} };
     /* view: 'summary' | 'detail'
-     * 모집단 필터(요약·상세 공통) — fCat 구분(현업·관리감독자·사무·판매) · fEmp 고용형태(공무원·공무직·기간제·일용)
+     * 모집단 필터(요약·상세 공통) — fCat 교육 대상(현업근로자·관리감독자) · fEmp 고용형태(공무원·공무직·기간제·일용)
      *                              · fHire 채용연도 · fSrc 명단 출처
      * fStatus(상세 전용): '' 전체 | 'done' 완료 | 'short' 미달(미이수) | 'over' 기한초과 | 'soon' 마감임박(D-30)
      * fPct(요약 전용): '' 전체 | '100' 완료 | 'mid' 70% 이상 | 'low' 70% 미만
@@ -43,11 +43,11 @@
         var R = global.DYROLE;
         return !R || !R.inScope || R.inScope(deptId);
     }
-    /* 현업업무 미지정 갭(2차 통화 · 1단계) — 새 안내 줄을 만들지 않고 집계 대상 배지 끝에 붙인다. 누르면 현업근로자 명단 «업무 미지정» */
+    /* 현업업무 없음 갭(2차 통화 · 1단계) — 새 안내 줄을 만들지 않고 집계 대상 배지 끝에 붙인다. 누르면 현업근로자 명단 «현업업무 없음» */
     function dutyGap() {
         if (!E().dutyStats) return '';
-        var n = E().dutyStats(E().workers().filter(function (w) { return canSeePerson(w.deptId); })).missing;
-        return n ? ' · <a href="edu-workers.html?duty=none">현업업무 미지정 ' + n + '명</a>' : '';
+        var n = E().dutyStats(E().rosterWorkers().filter(function (w) { return canSeePerson(w.deptId); })).none;
+        return n ? ' · <a href="edu-workers.html?duty=none">현업업무 없는 사람 ' + n + '명</a>' : '';
     }
     /* 독촉 권한 — 독촉 경로(이행점검·경영방침·교육·위험성평가)가 같은 판정을 쓴다(DYROLE.canRemind,
        기획확인 4차 C-32 · 2026-10-06). 종전에는 이 화면만 검사가 없어 총괄 책임자(군수)에게도
@@ -84,7 +84,7 @@
     }
     /* 모집단 판정 — 요약·상세가 반드시 같은 사람 집합을 본다 (단일 출처) */
     function inPopulation(w) {
-        if (state.fCat && w.category !== state.fCat) return false;
+        if (state.fCat && !E().inCat(w, state.fCat)) return false;
         if (state.fEmp && w.empType !== state.fEmp) return false;
         if (state.fHire && String(w.hireDate || '').slice(0, 4) !== state.fHire) return false;
         if (state.fSrc && (w.source || '') !== state.fSrc) return false;
@@ -103,8 +103,8 @@
     function populationFields() {
         var hireYears = EDUFILTER.yearOptions(E().workers().map(function (w) { return w.hireDate; }), '채용연도 전체');
         return [
-            { type: 'select', id: 'es-cat', value: state.fCat, label: '구분',
-              options: [['', '구분 전체']].concat(Object.keys(E().CAT_LABEL).map(function (k) { return [k, E().CAT_LABEL[k]]; })),
+            { type: 'select', id: 'es-cat', value: state.fCat, label: '교육 대상',
+              options: [['', '교육 대상 전체']].concat(Object.keys(E().CAT_LABEL).map(function (k) { return [k, E().CAT_LABEL[k]]; })),
               on: "EDUS.setF('Cat', this.value)" },
             { type: 'select', id: 'es-emp', value: state.fEmp, label: '고용형태',
               options: [['', '고용형태 전체']].concat(Object.keys(E().EMP_LABEL).map(function (k) { return [k, E().EMP_LABEL[k]]; })),
@@ -138,7 +138,9 @@
     function renderSummary() {
         /* 완료율은 선택된 모집단(구분·고용형태·채용연도) 기준으로 다시 계산한다 */
         /* 조회 범위 밖 부서는 줄 자체를 내지 않는다(운영 P01) — 근로자 명단과 같은 범위 */
-        var all = E().deptSummary(E().TODAY, inPopulation, { keepEmpty: true })
+        /* 교육 대상을 고르지 않으면 현업근로자만 센다 — 관리감독자는 줄에 따로 적는다(2026-12-01) */
+        var onlySup = state.fCat === 'SUPERVISOR', Yr = +E().TODAY.slice(0, 4);
+        var all = E().deptSummary(E().TODAY, function (w) { return inPopulation(w) && (onlySup ? E().supTarget(w, Yr) : w.category !== 'SUPERVISOR'); }, { keepEmpty: true })
             .filter(function (d) { return canSeePerson(d.deptId); });
         var arr = all.filter(function (d) {
             if (state.fPct === '100' && d.pct !== 100) return false;
@@ -164,7 +166,7 @@
             var pctText = d.total === 0 ? '대상 없음' : (d.pct === null ? '판정 불가' : d.pct + '%');
             return '<tr>' +
                 '<td class="edu-name">' + esc(d.name) + '</td>' +
-                '<td>' + d.total + '명' + (d.unassessable ? '<br><span class="edu-short">기준일 미등록 ' + d.unassessable + '명</span>' : '') + '</td>' +
+                '<td>' + d.total + '명' + supLine(d.deptId) + (d.unassessable ? '<br><span class="edu-short">기준일 미등록 ' + d.unassessable + '명</span>' : '') + '</td>' +
                 '<td>' + d.done + '명</td>' +
                 '<td><div class="progress edu-gauge"><div class="progress-bar ' + barCls + '" style="width:' + (d.pct || 0) + '%"></div></div>' +
                     '<span class="edu-bar-txt">' + pctText + '</span></td>' +
@@ -177,13 +179,18 @@
         /* 배지는 '집계 모집단'(populationLabel = 구분·고용형태·채용연도·출처)의 전체 수치를 보여준다.
          * 완료율 밴드·부서명 검색은 표시할 부서 행만 좁히는 뷰 필터이므로 모집단 합계(all)로 집계해야
          * 라벨(모집단)과 수치의 범위가 일치한다. 좁혀진 부서 수는 필터 바의 결과 건수가 담당한다. */
+        function supLine(id) {
+            if (onlySup || state.fCat === 'FIELD') return '';
+            var s = E().supDeptCount(id, Yr, inPopulation);
+            return s.total ? '<br><a class="file-hint" href="edu-status.html?dept=' + encodeURIComponent(id) + '&cat=SUPERVISOR">관리감독자 ' + s.done + '/' + s.total + '명 완료</a>' : '';
+        }
         var popTotal = all.reduce(function (n, d) { return n + d.total; }, 0);
         var popDone = all.reduce(function (n, d) { return n + d.done; }, 0);
         var popUnknown = all.reduce(function (n, d) { return n + d.unassessable; }, 0);
         return bar +
             '<div class="edu-card" data-tour="status-summary"><div class="edu-card-title">부서별 이수 현황 ' +
                 '<span style="font-size:var(--fs-12);color:var(--text-gray);font-weight:var(--fw-regular);">(기준일 ' + E().TODAY + ')</span>' +
-                '<span class="edu-pop-note">집계 대상 <b>' + esc(populationLabel()) + '</b> · ' + popTotal + '명 중 완료 ' + popDone + '명' + (popUnknown ? ' · 기준일 미등록 ' + popUnknown + '명' : '') + dutyGap() + '</span>' +
+                '<span class="edu-pop-note">집계 대상 <b>' + esc(populationLabel()) + (state.fCat ? '' : ' (관리감독자는 줄에 따로)') + '</b> · ' + popTotal + '명 중 완료 ' + popDone + '명' + (popUnknown ? ' · 기준일 미등록 ' + popUnknown + '명' : '') + dutyGap() + '</span>' +
             '</div>' +
             '<div class="edu-scroll"><table class="table-figma table-compact"><thead><tr>' +
                 '<th>부서</th><th>대상 인원</th><th>완료 인원</th><th>완료율</th><th></th>' +
@@ -206,8 +213,10 @@
             if (!canSeePerson(w.deptId)) return false;     /* 개인 열람 범위 (§5) */
             if (state.fDept && w.deptId !== state.fDept) return false;
             if (!inPopulation(w)) return false;
-            return EDUFILTER.match(state.fQ, [w.name, E().deptName(w.deptId), E().catLabel(w.category), E().empLabel(w.empType)]);
-        }).map(function (w) { return E().statusRow(w, E().TODAY); });
+            return EDUFILTER.match(state.fQ, [w.name, E().deptName(w.deptId), E().workLabel(w), E().empLabel(w.empType)]);
+        }).map(function (w) { return E().statusRow(w, E().TODAY); })
+          /* 올해 대상이 아닌 관리감독자는 줄을 내지 않는다 — 판정할 것이 없다 */
+          .filter(function (r) { return r.worker.category !== 'SUPERVISOR' || r.assessable; });
         var list = all.filter(function (r) {
             if (state.fStatus === 'done') return r.complete;
             if (state.fStatus === 'short') return r.assessable && !r.complete;
@@ -230,7 +239,8 @@
             var dTone = !r.assessable ? 'warning' : (r.complete ? V().toneOf('완료') : (cyc.daysToEnd < 0 ? V().toneOf('기한초과') : (cyc.daysToEnd <= 30 ? V().toneOf('지연') : 'neutral')));
             var dTxt = !r.assessable ? cyc.reason : (r.complete ? '완료' : (cyc.daysToEnd < 0 ? '기한초과 D+' + Math.abs(cyc.daysToEnd) : 'D-' + cyc.daysToEnd));
             var ck = state.checked[w.id] ? ' checked' : '';
-            var canRemind = r.assessable && !r.complete && canRemindDept(w.deptId);
+            /* 관리감독자는 부서가 할 일(이수증)이 있을 때만 — 집합교육은 재난안전과가 연다 */
+            var canRemind = r.assessable && !r.complete && (!r.sup || !!r.sup.action) && canRemindDept(w.deptId);
             var ckEl = canRemind
                 ? '<input type="checkbox"' + ck + ' onchange="EDUS.toggleCheck(\'' + w.id + '\', this.checked)" aria-label="' + esc(w.name) + ' 선택">'
                 : '';
@@ -242,7 +252,7 @@
                 '<td style="text-align:center;">' + ckEl + '</td>' +
                 '<td class="edu-name">' + esc(w.name) + '</td>' +
                 '<td>' + esc(E().deptName(w.deptId)) + '</td>' +
-                '<td>' + esc(E().catLabel(w.category)) + '</td>' +
+                '<td>' + esc(E().workLabel(w)) + '</td>' +
                 '<td>' + esc(empLabel) + '</td>' +
                 '<td>' + esc(w.hireDate) + '</td>' +
                 /* 개인별 주기(2026년까지)는 이름이 없어 시작일을 앞에 둔다 · 달력 주기(2027~)는 «2027 상반기» 이름을 앞에 */
@@ -251,9 +261,9 @@
                     : esc(cyc.start) + '<br><span style="font-size:var(--fs-12);color:var(--text-gray);">~ ' + esc(cyc.end) + '</span>') : '<span class="edu-short">' + esc(cyc.reason) + '</span>') + '</td>' +
                 '<td><span class="chip-status chip-sm ' + dTone + '">' + dTxt + '</span></td>' +
                 '<td>' + (r.assessable ? r.need + 'h' : '-') + '</td>' +
-                '<td>' + (r.assessable ? r.done + 'h' : '-') + '</td>' +
+                '<td>' + (r.assessable ? r.done + 'h' + (r.sup ? '<br><span class="file-hint">집합 ' + r.sup.group + ' · 우편 ' + r.sup.mail + '</span>' : '') : '-') + '</td>' +
                 '<td>' + (r.assessable ? (r.short ? '<span class="edu-short">' + r.short + 'h</span>' : '0h') : '-') + '</td>' +
-                '<td>' + (!r.assessable ? '<span class="chip-status chip-sm warning">판정 불가</span>' : (r.complete
+                '<td>' + (!r.assessable ? '<span class="chip-status chip-sm warning">판정 불가</span>' : r.sup ? '<a href="edu-sup.html?tab=' + (r.sup.need === 16 && r.sup.group >= 8 ? 'mail' : 'group') + '"><span class="chip-status chip-sm ' + V().toneOf(r.sup.state) + '">' + esc(r.sup.state) + '</span></a>' : (r.complete
                     ? '<span class="chip-status chip-sm ' + V().toneOf('완료') + '">완료</span>'
                     : '<span class="chip-status chip-sm ' + V().toneOf('미이수') + '">미이수</span>')) + '</td>' +
                 '<td>' + certEl + '</td>' +
@@ -288,11 +298,11 @@
             '<div class="edu-card"><div class="edu-card-title">대상자별 상세 ' +
                 '<span style="font-size:var(--fs-12);color:var(--text-gray);font-weight:var(--fw-regular);">(기준일 ' + E().TODAY + ' · ' + list.length + '명)</span>' +
                 '<span class="edu-pop-note">조회 대상 <b>' + esc(populationLabel()) + '</b> · 미이수 ' +
-                    list.filter(function (r) { return !r.complete; }).length + '명</span>' +
+                    list.filter(function (r) { return r.assessable && !r.complete; }).length + '명</span>' +
             '</div>' +
             '<div class="edu-scroll">' +
             '<table class="table-figma table-compact table-nowrap"><thead><tr>' +
-                '<th style="width:44px;"></th><th>이름</th><th>부서</th><th>구분</th><th>고용형태</th>' +
+                '<th style="width:44px;"></th><th>이름</th><th>부서</th><th>현업업무</th><th>고용형태</th>' +
                 '<th>채용일</th><th>현재 주기</th><th>종료 D-day</th>' +
                 '<th>필요</th><th>인정</th><th>미달</th><th>정기</th><th>확인서</th>' +
             '</tr></thead><tbody>' + rows + '</tbody></table>' +
@@ -310,14 +320,15 @@
     /* =============== 독촉 =============== */
     /* 이 목록에 내가 독촉할 수 있는 부서 사람이 하나라도 있는가 — 없으면 버튼을 내지 않는다 */
     function anyRemind(list) {
-        return (list || []).some(function (r) { return canRemindDept(r.worker.deptId); });
+        return (list || []).some(function (r) { return (!r.sup || r.sup.action) && canRemindDept(r.worker.deptId); });
     }
     /* 선택 중 독촉 권한이 없는 부서 사람은 빼고 센다 — 화면 밖(전역 호출)에서 넣은 선택까지 막는다 */
     function remindIds() {
         return Object.keys(state.checked).filter(function (k) {
             if (!state.checked[k]) return false;
             var w = E().workerOf(k);
-            return !!w && canRemindDept(w.deptId);
+            var sr = w ? E().statusRow(w, E().TODAY) : null;
+            return !!w && !(sr.sup && !sr.sup.action) && canRemindDept(w.deptId);
         });
     }
     function remindBulk() {

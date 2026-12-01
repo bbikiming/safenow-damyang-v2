@@ -172,10 +172,10 @@
                 const cycle = s.assessable ? DYV2.esc((cyc.start || '-') + ' ~ ' + (cyc.end || '-')) : DYV2.esc(cyc.reason || '기준일 미등록');
                 body.innerHTML = row('대상자', DYV2.esc(w.name)) +
                     row('소속', DYV2.esc(DYEDU.deptName(w.deptId))) +
-                    row('구분', DYV2.esc(DYEDU.catLabel(w.category))) +
+                    (w.category === 'SUPERVISOR' ? row('교육 대상', '관리감독자') : row('현업업무', DYV2.esc(DYEDU.workLabel(w)))) +
                     row('대상 사이클', cycle) +
                     row('필요시간', s.assessable ? s.need + '시간' : '자료 없음') +
-                    row('인정시간', s.assessable ? s.done + '시간' : '자료 없음') +
+                    row('인정시간', s.assessable ? s.done + '시간' + (s.sup ? ' (집합교육 ' + s.sup.group + '시간 · 우편교육 ' + s.sup.mail + '시간)' : '') : '자료 없음') +
                     row('미달시간', s.assessable ? s.short + '시간' : '자료 없음') +
                     row('판정', s.complete ? '<span class="chip-status success">이수 완료</span>' : '<span class="chip-status warning">발급 불가</span>') +
                     row('발급기관', '담양군 재난안전과');

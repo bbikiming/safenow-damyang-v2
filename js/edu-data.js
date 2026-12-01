@@ -15,7 +15,7 @@
 
     /* r5 — 2026-07-30 회의: 기타교육 분류를 법정 3유형으로 재정의(구 5종 폐지) ·
      * 첨부 슬롯(file.slot) 도입. 구 etcType 이 남으면 필터·표시가 어긋나므로 버전 범프. */
-    var SKEY = 'damyangEduV1r21';  /* r21 — 관리감독자 기타교육 예시 등록자를 그 부서 담당자로 · 인사기록 이관 기록 데이터 계층 가드(11-23 감사) · r20 — 교육 공문 걷음(11-23): 예시 공문·공문 저장소 제거 · 등록부 flow 표시 제거 · r19 — 관리감독자 정기교육 예시 회차 09:30~17:30(8h, 11-17) · r18 — r18 — 엑셀 업로드 걷음(예시 출처 엑셀 → 직접등록, 11-17) ·  r17 — 2차 통화 검토 반영(11-17): 작업내용 변경 미이수 예시를 물순환사업소로 · 등록일(regAt) */
+    var SKEY = 'damyangEduV1r23';  /* r23 — 관리감독자 정기교육: 우편교육·이수증·작년 산재·고른 사람(2026-12-01 통화) · r22 — 명단의 «구분»·관리감독자 지정일 걷음, 부서 실시 교육 예시 강사를 관리감독자로 (2026-11-30 통화) · r21 — 관리감독자 기타교육 예시 등록자를 그 부서 담당자로 · 인사기록 이관 기록 데이터 계층 가드(11-23 감사) · r20 — 교육 공문 걷음(11-23): 예시 공문·공문 저장소 제거 · 등록부 flow 표시 제거 · r19 — 관리감독자 정기교육 예시 회차 09:30~17:30(8h, 11-17) · r18 — r18 — 엑셀 업로드 걷음(예시 출처 엑셀 → 직접등록, 11-17) ·  r17 — 2차 통화 검토 반영(11-17): 작업내용 변경 미이수 예시를 물순환사업소로 · 등록일(regAt) */
     /* r16 — 2차 통화(11-16 17:24): 부서 실시 교육 등록 묶음(batchId) · 현업업무(duties) · 작업내용 변경 이력(dutyLog) · 분기 보고 걷음 */
      /* r15 — 공문 저장을 이 스토어로 옮김(docs) · 과정별 공문 흐름(flow 2) · 12월 집합교육 «안내 공문 전» · 4분기 부서 실시 교육 분기 보고 대상 (2026-11-16 임영준 주무관 통화) */
      /* r14 — 주기 전환을 2027-01-01 로 미룸(답신 3-2): 2026 은 개인별 주기 · 독촉 이력(사람·메모)·재난안전과 현업 시드를 그 기준으로 맞춤 (2026-11-13) */
@@ -81,10 +81,12 @@
     function calendarCycleOf(worker, day) {
         var sup = worker.category === 'SUPERVISOR';
         var bad = function (why) { return { valid: false, reason: why, start: '', end: '', label: '', index: 0, months: 0, daysToEnd: null }; };
-        if (sup && !worker.designatedAt) return bad('지정일 미등록');
-        var anchor = sup ? worker.designatedAt : (worker.hireDate || '');
+        /* 관리감독자는 지정일을 보지 않는다 — «해당 연도»에 채우는 교육이고(별표4 제1호의2 · 안전보건교육규정 제3조의2)
+           지정일을 넣는 자리는 2026-11-30 에 걷었다. 올해 대상인가는 supTarget 이 정한다(2026-12-01 D-5) */
+        if (sup && !supTarget(worker, +day.slice(0, 4))) return bad('올해 대상 아님');
+        var anchor = worker.hireDate || '';
         if (anchor && !/^\d{4}-\d{2}-\d{2}$/.test(anchor)) return bad('기준일 오류');
-        if (anchor && anchor > day) return bad(sup ? '지정 전' : '채용 전');
+        if (anchor && anchor > day) return bad('채용 전');
         var y = day.slice(0, 4), first = +day.slice(5, 7) <= 6;
         var start = sup ? y + '-01-01' : (first ? y + '-01-01' : y + '-07-01');
         var end = sup ? y + '-12-31' : (first ? y + '-06-30' : y + '-12-31');
@@ -94,14 +96,17 @@
     }
     function cycleOf(worker, dateISO) {
         var day = String(dateISO || todayIso()).slice(0, 10);
-        return day < CYCLE_SWITCH ? personalCycleOf(worker, day) : calendarCycleOf(worker, day);
+        /* 관리감독자는 2026년부터 1~12월(2026-12-01 D-5) · 현업근로자는 전환일까지 종전 개인별 주기 */
+        return (worker.category !== 'SUPERVISOR' && day < CYCLE_SWITCH) ? personalCycleOf(worker, day) : calendarCycleOf(worker, day);
     }
     /* 정기교육 필요시간 — 한 주기(현업근로자 반기 · 관리감독자 연간)에 채울 시간 (별표4) */
-    function requiredHours(worker /*, dateISO */) {
+    function requiredHours(worker, dateISO) {
         if (!worker) return 0;
-        if (worker.category === 'SUPERVISOR') return 16;
-        if (worker.category === 'OFFICE' || worker.category === 'SALES') return 6;
-        return 12; /* FIELD (비사무직/현업) */
+        if (worker.category === 'SUPERVISOR') return supNeed(+String(dateISO || todayIso()).slice(0, 4));
+        /* 명단의 «구분» 칸은 2026-11-30 통화로 걷었다 — 현업업무를 고른 사람은 인사 연동이라도 12시간이다
+           (별표4 제1호가목 «그 밖의 근로자»). 현업업무가 없는 인사 연동 사무직만 6시간으로 본다 */
+        if ((worker.category === 'OFFICE' || worker.category === 'SALES') && !(worker.duties || []).length) return 6;
+        return 12;
     }
     /* 채용시교육 필요시간 (고용형태·계약기간별) */
     function hireHours(worker) {
@@ -124,6 +129,7 @@
         var w = workerOf(workerId); if (!w) return 0;
         var c = cycleOf(w, dateISO);
         if (!c.valid) return 0;
+        if (w.category === 'SUPERVISOR') return supStatus(w, +c.start.slice(0, 4)).credit;
         var rec = records().filter(function (r) {
             return r.workerId === workerId && r.kind === 'REG'
                 && r.date >= c.start && r.date <= c.end;
@@ -437,9 +443,9 @@
             ids.forEach(function (wid) { records.push({ workerId: wid, courseId: id, kind: 'REG', hours: hours, date: date }); });
             return c;
         }
-        selfCourse('C-SELF-CULTU', 'culture', '2026-06-17', '10:00', 4, '체육시설 운영 현장 안전교육 (상반기)', '문화체육과 체육시설팀 한지훈', '담양종합체육관 회의실', ['w_cul_c1'], '한지훈');
-        selfCourse('C-SELF-ENV', 'env', '2026-09-24', '09:00', 6, '하반기 자원순환 현장 안전교육 (수거·선별 작업)', '환경과 보건관리자 최보건', '환경과 회의실', ['w_env_c1', 'w_env_c2', 'w_env_c3', 'w_env_c4', 'w_env_c5'], '정환경');
-        selfCourse('C-SELF-FACIL', 'facility', '2026-10-08', '09:00', 6, '환경시설 운영 현장 안전교육 (하반기)', '공공시설사업소 시설안전 담당 한담당', '공공시설사업소 교육장', ['w_fac_c1', 'w_fac_c2', 'w_fac_c3'], '한담당');
+        selfCourse('C-SELF-CULTU', 'culture', '2026-06-17', '10:00', 4, '체육시설 운영 현장 안전교육 (상반기)', '문화체육과장', '담양종합체육관 회의실', ['w_cul_c1'], '한지훈');
+        selfCourse('C-SELF-ENV', 'env', '2026-09-24', '09:00', 6, '하반기 자원순환 현장 안전교육 (수거·선별 작업)', '환경과장 차환경', '환경과 회의실', ['w_env_c1', 'w_env_c2', 'w_env_c3', 'w_env_c4', 'w_env_c5'], '정환경');
+        selfCourse('C-SELF-FACIL', 'facility', '2026-10-08', '09:00', 6, '환경시설 운영 현장 안전교육 (하반기)', '공공시설사업소장 임시설', '공공시설사업소 교육장', ['w_fac_c1', 'w_fac_c2', 'w_fac_c3'], '한담당');
         selfCourse('C-SELF-WATER', 'water', '2026-10-21', '09:00', 6, '정수장 약품 취급·밀폐공간 현장 안전교육 (하반기)', '물순환사업소 정수팀장 문정수', '물순환사업소 교육장', ['w_wat_c1', 'w_wat_c2', 'w_wat_c3', 'w_wat_c4'], '하정수');
         selfCourse('C-SELF-CONST', 'construct', '2026-11-04', '09:00', 6, '동절기 도로 보수·제설 작업 안전교육', '건설과 안전관리팀장 정안전', '건설과 회의실', ['w_con_c1', 'w_con_c2', 'w_con_c3', 'w_con_c4'], '박현장');
 
@@ -526,14 +532,14 @@
         hireCourse('C-H1', 'facility', '2024-07-25', 'w_fac_c1', '안전보건공단 위탁', '한담당');
         hireCourse('C-H2', 'facility', '2025-07-30', 'w_fac_c2', '안전보건공단 위탁', '한담당');
         hireCourse('C-H3', 'water', '2026-01-15', 'w_wat_c3', '물순환사업소 정수팀장 문정수', '하정수');
-        hireCourse('C-H4', 'env', '2026-01-29', 'w_env_c3', '환경과 보건관리자 최보건', '정환경');
-        hireCourse('C-H5', 'facility', '2026-02-20', 'w_fac_c3', '공공시설사업소 시설안전 담당 한담당', '한담당');
+        hireCourse('C-H4', 'env', '2026-01-29', 'w_env_c3', '환경과장 차환경', '정환경');
+        hireCourse('C-H5', 'facility', '2026-02-20', 'w_fac_c3', '공공시설사업소장 임시설', '한담당');
         hireCourse('C-H6', 'construct', '2026-02-27', 'w_con_c3', '건설과 안전관리팀장 정안전', '박현장');
         hireCourse('C-H7', 'water', '2026-05-08', 'w_wat_c4', '물순환사업소 정수팀장 문정수', '하정수');
-        hireCourse('C-H8', 'env', '2026-06-15', 'w_env_c5', '환경과 보건관리자 최보건', '정환경');
+        hireCourse('C-H8', 'env', '2026-06-15', 'w_env_c5', '환경과장 차환경', '정환경');
         hireCourse('C-H9', 'env', '2026-07-14', 'w_env_c4', '환경과 환경지도팀장 조환경', '정환경');   /* 채용 나흘 뒤 — 지연 이수 */
         hireCourse('C-H10', 'construct', '2026-09-14', 'w_con_c4', '건설과 안전관리팀장 정안전', '박현장');
-        hireCourse('C-H11', 'facility', '2026-10-27', 'w_fac_c4', '공공시설사업소 시설안전 담당 한담당', '한담당');
+        hireCourse('C-H11', 'facility', '2026-10-27', 'w_fac_c4', '공공시설사업소장 임시설', '한담당');
 
         /* ───────── 5. 기타 교육(법정 3유형) — 작업내용 변경 시 · 특별교육 ─────────
          * C-E2 는 판정 가능한 유형에서 **의도적으로 미달**인 건이다 — 같은 한 건인데 정규 현업(2h 필요)
@@ -562,14 +568,14 @@
             inst: '물순환사업소장 오순환', place: '물순환사업소 교육장', by: '하정수', ids: ['w_wat_c1', 'w_wat_c2'],
             desc: '정수장 → 하수처리장 배치 전환에 따른 작업내용 변경 교육', file: '작업변경교육_일지_20260408.pdf' });
         etcCourse({ id: 'C-E3', type: '특별교육', dept: 'water', date: '2026-05-21', start: '09:00', hours: 4, works: [34],
-            inst: '한국안전기술원 (위탁)', place: '정수장 현장', by: '하정수', ids: ['w_wat_c1', 'w_wat_c3', 'w_wat_c4'],
+            inst: '물순환사업소장 오순환', place: '정수장 현장', by: '하정수', ids: ['w_wat_c1', 'w_wat_c3', 'w_wat_c4'],
             desc: '밀폐공간(정수장 침전지·맨홀) 작업 특별교육 — 최초 작업 전 4시간', file: '특별교육_일지_20260521.pdf' });
         etcCourse({ id: 'C-E4', type: '특별교육', dept: 'water', date: '2026-07-15', start: '09:00', hours: 12, works: [34],
             sessions: [{ date: '2026-07-15', start: '09:00', end: '15:00' }, { date: '2026-07-16', start: '09:00', end: '15:00' }],
-            inst: '한국안전기술원 (위탁)', place: '물순환사업소 교육장', by: '하정수', ids: ['w_wat_c1', 'w_wat_c3', 'w_wat_c4'],
+            inst: '물순환사업소장 오순환', place: '물순환사업소 교육장', by: '하정수', ids: ['w_wat_c1', 'w_wat_c3', 'w_wat_c4'],
             desc: '밀폐공간 작업 특별교육 — 나머지 12시간 (3개월 내 분할 실시)', file: '특별교육_일지_20260715_16.pdf' });
         etcCourse({ id: 'C-E6', type: '특별교육', dept: 'health', date: '2026-09-09', start: '13:00', hours: 4, works: [35],
-            inst: '보건소 보건담당 윤담당', place: '보건소 교육실', by: '이보건', ids: ['w_hlth_c1'],
+            inst: '보건소장 강보건', place: '보건소 교육실', by: '이보건', ids: ['w_hlth_c1'],
             desc: '방역 소독약품(관리대상 유해물질) 취급 작업 특별교육 — 최초 4시간', file: '특별교육_일지_20260909.pdf' });
         etcCourse({ id: 'C-E2', type: '작업내용 변경 시 교육', dept: 'facility', date: '2026-10-29', start: '15:00', hours: 1.5,
             inst: '공공시설사업소장 임시설', place: '공공시설사업소', by: '한담당', ids: ['w_fac_c1', 'w_fac_c4'],
@@ -596,7 +602,7 @@
          * 가르는 표시로만 남는다 — 1~10월 집합교육은 이미 끝난 기록이라 할 일을 만들지 않는다.
          *   · 11월 집합교육(등록부 받는 중) · 12월 집합교육(교육 전) · 12월 관리감독자 보충교육 */
         /* 현업업무(고시 제2020-62호 별표 1) — 예시 근로자에 부서에 맞는 업무를 넣는다(예시 자료).
-           보건소 방역 인원은 6가지 어디에도 딱 맞지 않아 비워 둔다 — «업무 미지정» 갭의 예시다 */
+           보건소 방역 인원은 6가지 어디에도 딱 맞지 않아 비워 둔다 — «현업업무 없음» 갭의 예시다 */
         var DUTY_BY_DEPT = { env: [3], water: [1], facility: [1], construct: [2], safety: [1], culture: [1], town_damyang: [3] };
         workers.forEach(function (w) {
             w.duties = (w.category === 'FIELD' && DUTY_BY_DEPT[w.deptId]) ? DUTY_BY_DEPT[w.deptId].slice() : [];
@@ -609,11 +615,14 @@
         if (wWat) { wWat.duties = [1, 4]; wWat.dutyLog.push({ at: '2026-11-10', from: [1], to: [1, 4], by: '물순환사업소 하정수', savedAt: '2026-11-10 14:05' }); }
         courses.forEach(function (c) {
             if (c.id === 'C-M11' || c.id === 'C-M12' || c.id === 'C-SR3') c.flow = 2;
+            if (c.id === 'C-SR3') { c.supFlow = 2; c.targets = ['w_u_acct1', 'w_u_twn1']; c.files = c.files.filter(function (f) { return f.slot !== 'roster'; }); }
         });
         return {
             seqW: 100, seqC: 30, seqR: 30,
             workers: workers, courses: courses, enrolls: enrolls, records: records,
-            reminders: reminders, noAttend: {}, docRemind: []
+            reminders: reminders, noAttend: {}, docRemind: [],
+            /* 관리감독자 — 연도별 작년 산업재해(있음 true/없음 false/미정 키 없음) · 이수증. 2025년 산재 있음은 주무관 통화(2026-12-01 00:25) */
+            supYears: { '2026': { accident: true, log: [{ at: '2026-01-05 09:30', by: SAFETY, from: null, to: true }] } }, certs: []
         };
     }
 
@@ -687,31 +696,50 @@
         (list || []).forEach(function (n) { n = +n; if (dutyOf(n) && !seen[n]) { seen[n] = 1; out.push(n); } });
         return out.sort();
     }
-    /* «비사무직(현업)»은 현업업무를 1개 이상 골라야 한다. 사무직·판매·관리감독자는 선택. 인사 연동분은 검사에서 뺀다 —
-       인사 자료에 현업업무가 없어 막으면 연동이 통째로 실패한다(«미지정»으로 들어와 갭으로 보인다) */
-    function dutyIssue(category, duties, source) {
+    /* 직접 등록하는 사람은 현업업무를 1개 이상 고른다 — «구분» 칸을 걷어(2026-11-30 통화) 직접 등록 = 현업근로자다.
+       인사 연동분은 검사에서 뺀다 — 인사 자료에 현업업무가 없어 막으면 연동이 통째로 실패하고, 사무직도 들어 있다 */
+    function dutyIssue(duties, source) {
         if ((duties || []).some(function (n) { return !dutyOf(n); })) return '현업업무는 1~6 중에서 고릅니다.';
-        if (category === 'FIELD' && source !== 'HR' && !cleanDuties(duties).length) return '비사무직(현업)은 현업업무를 1개 이상 고르세요.';
+        if (source !== 'HR' && !cleanDuties(duties).length) return '현업업무를 1개 이상 고르세요.';
         return '';
     }
     function isDutyWorker(w) { return !!w && (w.duties || []).length > 0; }
-    function dutyMissing(w) { return !!w && w.category === 'FIELD' && !(w.duties || []).length; }
-    /* 명단 요약 — 현업업무 종사자 · 업무 미지정(비사무직) · 사무직 등 */
+    /* 명단 요약 — 현업업무 있음 · 없음. 관리감독자는 명단에 싣지 않으므로 세지 않는다 */
     function dutyStats(list) {
-        var r = { duty: 0, missing: 0, other: 0 };
-        (list || workers()).forEach(function (w) { if (isDutyWorker(w)) r.duty++; else if (dutyMissing(w)) r.missing++; else r.other++; });
+        var r = { duty: 0, none: 0 };
+        (list || rosterWorkers()).forEach(function (w) { if (isDutyWorker(w)) r.duty++; else r.none++; });
         return r;
+    }
+    /* 현업근로자 명단에 싣는 사람 — 관리감독자는 싣지 않는다(2026-11-30 통화: 관리감독자 지정은 재난안전과가
+       따로 하고 이 명단에서 뺀다). 교육 모집단 fieldWorkers() 와 같은 사람들이다 */
+    function rosterWorkers() { return fieldWorkers(); }
+    /* 사람 한 줄의 업무 표시 — «구분» 대신 쓴다(교육 대상자 고르기·이수현황·이수 확인서) */
+    function workLabel(w) {
+        if (!w) return '';
+        if (w.category === 'SUPERVISOR') return '관리감독자';
+        return (w.duties || []).map(function (n) { var d = dutyOf(n); return d ? d.short : ''; }).filter(Boolean).join(' · ') || '현업업무 없음';
     }
     var CHANGE_EDU = '작업내용 변경 시 교육';
     /* 작업내용 변경 시 교육 이수 — 변경일 이후(같은 날 포함)에 그 사람 «작업내용 변경 시 교육» 기록이 있고
        **법정 최소 시간을 채웠으면**(별표4 — 기타교육 카드의 «법정 최소 미달»과 같은 판정 etcMinHours).
        기록은 있는데 시간이 모자라면 ok:false 로 돌려준다 — 두 화면이 같은 사람을 이수·미달로 달리 말하지 않게.
        돌려주는 값: null(기록 없음) | { date, courseId, got, need, ok } — 다 채운 기록이 있으면 그것, 없으면 가장 많이 들은 기록 */
-    function changeEduRecord(workerId, atIso) {
+    function changeEduRecord(workerId, atIso, log) {
         var w = workerOf(workerId), best = null;
+        var again = !!(log && log.seqC != null && w && (w.dutyLog || []).indexOf(log) > 0);
         load().records.forEach(function (r) {
             if (r.workerId !== workerId || r.status === 'CANCELLED' || (r.date || '') < atIso) return;
             var c = courseOf(r.courseId);
+            /* 같은 날 다시 바꿨으면 그 변경을 저장하기 전에 등록된 교육은 앞 변경의 교육이다 — 안 가르면 두 번째 변경이
+               교육 없이 이수로 뜨고 대상자에도 오르지 않는다(2026-12-01 검수) */
+            if (again && r.date === atIso && c && courseSeq(c) <= log.seqC) return;
+            /* 특별교육을 했으면 작업내용 변경 시 교육도 한 것으로 본다(시행규칙 제26조제1항 후단 oshr-26) — 시간은 보지 않는다 */
+            if (c && c.etcType === '특별교육') {
+                var h = +(r.hours != null ? r.hours : c.hours) || 0;
+                var s = { date: r.date, courseId: c.id, got: h, need: h, ok: true, via: '특별교육' };
+                if (!best || !best.ok || s.date < best.date) best = s;
+                return;
+            }
             if (!c || c.etcType !== CHANGE_EDU) return;
             var need = etcMinHours(CHANGE_EDU, w, c.kind === 'SUP_ETC');
             var got = +(r.hours != null ? r.hours : c.hours) || 0;
@@ -720,10 +748,27 @@
         });
         return best;
     }
+    function courseSeq(c) { var m = /^C-(\d+)$/.exec(c.id || ''); return m ? +m[1] - 2100 : 0; }
+    /* 변경 이력 한 줄의 교육 상태 — 이력 화면 · 요약 건수 · 조건이 이것만 본다.
+       DONE 이수 · SHORT 시간 미달 · TODO 미이수 · NONE 해당 없음(현업업무가 없어짐) · NEXT 그 뒤 업무가 또 바뀌어
+       새 변경으로 봄 · LEFT 명단에서 뺀 사람. 대상자는 «가장 최근 변경 하나»로 정하므로(changePending) SHORT+TODO 줄 수가
+       대상자 수와 같다 */
+    function dutyChangeState(x) {
+        var w = x.worker, logs = w.dutyLog || [];
+        if (!(x.log.to || []).length) return 'NONE';
+        if (x.edu && x.edu.ok) return 'DONE';
+        if (x.log !== logs[logs.length - 1]) return 'NEXT';
+        if (!w.active) return 'LEFT';
+        return x.edu ? 'SHORT' : 'TODO';
+    }
     function dutyChanges() {
         var out = [];
-        workers().forEach(function (w) {
-            (w.dutyLog || []).forEach(function (l) { out.push({ worker: w, log: l, edu: changeEduRecord(w.id, l.at) }); });
+        /* 명단에서 뺀 사람의 변경 기록도 남긴다 — 삭제 창이 «이력은 보존됩니다»라고 말한다 */
+        load().workers.forEach(function (w) {
+            (w.dutyLog || []).slice().reverse().forEach(function (l) {   /* 같은 날 두 번 바꿨으면 나중 것이 위 */
+                var x = { worker: w, log: l, edu: changeEduRecord(w.id, l.at, l) };
+                x.state = dutyChangeState(x); out.push(x);
+            });
         });
         return out.sort(function (a, b) { return String(b.log.at).localeCompare(String(a.log.at)); });
     }
@@ -736,24 +781,58 @@
             if (supMode === true && w.category !== 'SUPERVISOR') return false;
             if (supMode === false && w.category === 'SUPERVISOR') return false;
             var log = (w.dutyLog || [])[w.dutyLog ? w.dutyLog.length - 1 : -1];
-            if (!log) return false;
-            var hit = changeEduRecord(w.id, log.at);
+            if (!log || !(log.to || []).length) return false;   /* 현업업무가 없어진 사람 — 새 작업이 없으니 작업내용 변경 교육 대상이 아니다 */
+            var hit = changeEduRecord(w.id, log.at, log);
             return !hit || !hit.ok;
         });
     }
 
+    /* 작업내용 변경일 — 필수 · 앞날 불가 · 채용일 전 불가 · 바로 앞 변경일 전 불가(이력 차례가 뒤집힌다). 문제 없으면 '' */
+    function dutyDateIssue(w, at, hireDate) {
+        if (!at) return '현업업무를 바꿨습니다 — 작업내용 변경일을 입력하세요.';
+        if (at > today()) return '작업내용 변경일은 오늘보다 뒤일 수 없습니다.';
+        if (hireDate && at < hireDate) return '작업내용 변경일은 채용일(' + hireDate + ') 전일 수 없습니다.';
+        var log = w && w.dutyLog && w.dutyLog[w.dutyLog.length - 1];
+        if (log && at < log.at) return '작업내용 변경일은 지난 변경일(' + log.at + ') 전일 수 없습니다.';
+        return '';
+    }
+    /* 처음 고른 것은 변경이 아니다. 업무가 있었거나(과거에 바뀐 기록이 있으면) 변경으로 남긴다 */
+    function dutyTracked(w) { return !!w && ((w.duties || []).length > 0 || (w.dutyLog || []).length > 0); }
+    /* [변경 취소] — 잘못 바꾼 것을 되돌린다. 가장 최근 변경이고 그 변경의 교육 기록이 아직 없을 때만 */
+    function canUndoDuty(id, log) {
+        var w = workerOf(id), logs = (w && w.dutyLog) || [];
+        if (!w || !w.active || !logs.length || !canActOwnDept(w.deptId)) return false;
+        var last = logs[logs.length - 1];
+        if (log && log !== last) return false;
+        return !changeEduRecord(id, last.at, last);
+    }
+    function undoDutyChange(id, by) {
+        if (!canUndoDuty(id)) return false;
+        var w = workerOf(id), last = w.dutyLog.pop();
+        w.duties = cleanDuties(last.from);
+        logCancel({ by: by, deptId: w.deptId, what: '작업내용 변경', title: w.name + ' · ' + last.at });   /* 저장까지 한다 */
+        return true;
+    }
+    /* 채용일 — 이미 남은 작업내용 변경보다 뒤로 옮길 수 없다(채용 전에 업무가 바뀐 기록이 된다) */
+    function hireDateIssue(w, hireDate) {
+        var log = w && w.dutyLog && w.dutyLog[0];
+        return log && hireDate > log.at ? '채용일은 작업내용 변경일(' + log.at + ')보다 뒤일 수 없습니다.' : '';
+    }
+    /* 명단 쓰기(등록·수정·삭제)는 그 부서 담당자만 — 화면 버튼만 감추면 전역 호출로 남의 부서 사람이 바뀐다 */
     function addWorker(o) {
+        if (!canActOwnDept(o.deptId)) return null;
         /* 저장하지 않고 null 을 돌려준다 — addEnroll 이 중복에서 false 를 주는 것과 같은 형태다 */
         if (!contractOk(o.empType || 'CONTRACT', o.contractMonths)) return null;
-        if (dutyIssue(o.category || 'FIELD', o.duties, o.source)) return null;
+        if (dutyIssue(o.duties, o.source)) return null;
         var d = load(); d.seqW++;
         var w = {
             id: 'w_m_' + d.seqW,
             name: o.name, deptId: o.deptId,
-            category: o.category || 'FIELD',
+            /* 직접 등록 = 현업근로자. 구분·관리감독자 지정일은 받지 않는다(2026-11-30 통화) — 전역 호출로 넣어도 무시 */
+            category: 'FIELD',
             empType: o.empType || 'CONTRACT',
             hireDate: o.hireDate,
-            designatedAt: o.designatedAt || '',
+            designatedAt: '',
             contractMonths: o.contractMonths || 0,
             active: true, source: o.source || 'MANUAL', role: o.role || '',
             duties: cleanDuties(o.duties), dutyLog: []
@@ -761,29 +840,34 @@
         d.workers.push(w); save(); return w;
     }
     function updateWorker(id, patch) {
-        var w = workerOf(id); if (!w) return null;
+        var w = workerOf(id); if (!w || !w.active || w.category === 'SUPERVISOR' || !canActOwnDept(w.deptId)) return null;
+        patch = patch || {};
         /* 수정도 같은 검사를 지난다 — 고용형태만 바꾸고 계약기간을 두고 가면
            그 순간 0 이 판정에 쓰인다. 바꾸지 않은 값은 기존 값으로 본다. */
         var emp = ('empType' in (patch || {})) ? patch.empType : w.empType;
         var mon = ('contractMonths' in (patch || {})) ? patch.contractMonths : w.contractMonths;
         if (!contractOk(emp, mon)) return null;
         /* 현업업무 — 바꾸지 않은 값은 기존 값. 바꾸면 변경일(dutyChangedAt)이 있어야 하고 «변경 전 → 변경 후»를 이력으로 남긴다 */
-        var cat = ('category' in (patch || {})) ? patch.category : w.category;
         var newDuties = ('duties' in (patch || {})) ? cleanDuties(patch.duties) : (w.duties || []);
-        if (dutyIssue(cat, newDuties, w.source === 'HR' && !('duties' in (patch || {})) ? 'HR' : 'MANUAL')) return null;
+        if (dutyIssue(newDuties, w.source)) return null;
         var oldDuties = (w.duties || []).slice();
         var changed = JSON.stringify(oldDuties) !== JSON.stringify(newDuties);
-        if (changed && oldDuties.length && !patch.dutyChangedAt) return null;
-        Object.keys(patch || {}).forEach(function (k) { if (k !== 'dutyChangedAt' && k !== 'dutyBy') w[k] = patch[k]; });
+        var tracked = changed && dutyTracked(w);
+        if (tracked && dutyDateIssue(w, patch.dutyChangedAt, ('hireDate' in patch) ? patch.hireDate : w.hireDate)) return null;
+        if (w.source !== 'HR' && ('hireDate' in patch) && hireDateIssue(w, patch.hireDate)) return null;
+        /* 바꿀 수 있는 칸만 받는다 — 구분·지정일·부서·출처는 명단에서 바꾸지 않고, 인사 연동분은 업무만 바꾼다 */
+        (w.source === 'HR' ? [] : ['name', 'empType', 'hireDate', 'contractMonths']).forEach(function (k) { if (k in patch) w[k] = patch[k]; });
         w.duties = newDuties;
-        if (changed && oldDuties.length) {
+        if (tracked) {
             w.dutyLog = w.dutyLog || [];
-            w.dutyLog.push({ at: patch.dutyChangedAt, from: oldDuties, to: newDuties, by: patch.dutyBy || '', savedAt: nowTs() });
+            w.dutyLog.push({ at: patch.dutyChangedAt, from: oldDuties, to: newDuties, by: patch.dutyBy || '', deptId: w.deptId, seqC: load().seqC, savedAt: nowTs() });
         }
         save(); return w;
     }
     function removeWorker(id) {
-        var w = workerOf(id); if (w) { w.active = false; save(); }
+        var w = workerOf(id);
+        if (!w || w.source === 'HR' || w.category === 'SUPERVISOR' || !canActOwnDept(w.deptId)) return false;   /* 인사 연동분은 인사정보를 따른다 */
+        w.active = false; save(); return true;
     }
 
     function courses(filter) {
@@ -793,7 +877,17 @@
         return arr.slice().sort(function (a, b) { return (b.date || '').localeCompare(a.date || ''); });
     }
     function courseOf(id) { var arr = load().courses; for (var i = 0; i < arr.length; i++) if (arr[i].id === id) return arr[i]; return null; }
+    /* 저장하면 바로 이수되는 교육(자체·채용시·기타)의 교육일 — 아직 하지 않은 교육을 이수로 만들지 않는다.
+       집합교육은 앞날에 여는 것이 정상이라 이 검사를 지나지 않는다(2026-12-01) */
+    function doneDateIssue(dates) {
+        return [].concat(dates || []).some(function (x) { return x && x > today(); })
+            ? '교육일은 오늘보다 뒤일 수 없습니다 — 실시한 교육만 등록합니다.' : '';
+    }
     function addCourse(o) {
+        /* 관리감독자 정기교육에는 자체교육이 없다 — 버튼만 걷으면 다른 길로 만들어진다(2026-12-01) */
+        if (o.kind === 'SUP_REG' && o.deptId) return null;
+        if (o.kind === 'SUP_REG' && supTargetsIssue(o.targets)) return null;
+        if (o.status === 'DONE' && doneDateIssue([o.date].concat((o.sessions || []).map(function (s) { return s.date; })))) return null;
         var d = load(); d.seqC++;
         var c = {
             id: 'C-' + String(2100 + d.seqC),
@@ -817,6 +911,8 @@
             batchId: o.batchId || undefined, batchTitle: o.batchTitle || undefined
         };
         if (!c.batchId) c.batchId = c.id;
+        if (o.kind === 'SUP_REG') { c.supFlow = 2; c.targets = o.targets.slice(); }
+        if (o.parentId) c.parentId = o.parentId;
         /* 집합교육 등록 기한 — 마지막 회차 뒤 N일(기본 7) */
         if (o.enrollDays != null && o.enrollDays !== '') c.enrollDays = +o.enrollDays;
         d.courses.push(c);
@@ -936,6 +1032,8 @@
         if (ci < 0) return null;
         /* 인사기록에서 옮겨 온 이수 기록은 다시 만들 수 없어 지우지 않는다(cancelRun · removeWorkerFromCourse 와 같은 판정) */
         if (d.courses[ci].imported) return null;
+        /* 이수증이 붙은 관리감독자 교육은 지우지 않는다 */
+        if ((d.certs || []).some(function (x) { return x.courseId === id && x.status === 'ACTIVE'; })) return null;
         var enrollCnt = d.enrolls.filter(function (e) { return e.courseId === id; }).length;
         var recordCnt = d.records.filter(function (r) { return r.courseId === id; }).length;
         d.courses.splice(ci, 1);
@@ -981,6 +1079,7 @@
     /* 참석자 등록부 등록 취소 — 교육이 이미 종료(DONE)된 뒤라면 해당 부서 근로자의 이수기록도 회수 */
     function removeEnroll(courseId, deptId) {
         var oc0 = courseOf(courseId); if (oc0 && oc0.imported) return null;
+        if (isSupGroup(oc0) && !supWriting) return null;
         var d = load();
         var target = d.enrolls.filter(function (e) { return e.courseId === courseId && e.deptId === deptId; });
         if (!target.length) return null;
@@ -1071,6 +1170,8 @@
     function addEnroll(o) {
         var d = load();
         if (d.enrolls.some(function (e) { return e.courseId === o.courseId && e.deptId === o.deptId && e.status !== 'CANCELLED'; })) return false;
+        /* 관리감독자 집합교육의 등록부 줄은 재난안전과의 참석 확인(supClose)만 만든다 */
+        if (isSupGroup(courseOf(o.courseId)) && !supWriting) return false;
         /* 모집단이 맞지 않는 사람이 섞이면 저장하지 않는다(E19) */
         var oc = courseOf(o.courseId);
         if (oc && populationIssue(oc.kind, o.workerIds)) return false;
@@ -1112,6 +1213,7 @@
      * 이수 집계에서는 연결 기록만 제외하고, 취소된 등록부는 감사 이력으로 남는다. */
     function cancelCompletedEnroll(courseId, deptId, reason, by) {
         var oc0 = courseOf(courseId); if (oc0 && oc0.imported) return null;
+        if (isSupGroup(oc0) && !supWriting) return null;
         var d = load();
         var target = d.enrolls.filter(function (e) {
             return e.courseId === courseId && e.deptId === deptId && e.status !== 'CANCELLED';
@@ -1251,7 +1353,7 @@
         /* 종료한 교육도 — 등록부를 안 낸 부서의 할 일은 종료 뒤에도 남는다(11-17 개발 확인 요청 3-2 «권장대로»).
            [＋ 등록부 추가] 또는 [참석자 없음]으로 끝난다 */
         load().courses.filter(function (c) { return c.status === 'OPEN' || (c.status === 'DONE' && isFlow2(c)); }).forEach(function (c) {
-            if (!isGroupFlow(c)) return;
+            if (!isGroupFlow(c) || isSupGroup(c)) return;   /* 관리감독자 참석은 재난안전과가 확인한다 */
             /* 교육이 끝나기 전에는 할 일이 아니다 — 끝난 날 생기고 등록 기한을 단다 */
             if (c.status === 'OPEN' && !enrollOpen(c)) return;
             /* 그 교육의 모집단이 없는 부서에는 할 일을 내지 않는다 — 등록 창이 «대상자가 없습니다»라
@@ -1263,10 +1365,13 @@
         });
         /* 재난안전과 담당자 몫 — 서명부 올리기 · 출장 결과 보고서 */
         if (deptId === ownerDept()) ownerTodos().forEach(function (t) { out.push(t); });
+        /* 관리감독자 이수증 — 해를 넘겨도 올릴 때까지 남는다 */
+        supTodos(deptId).forEach(function (t) { out.push(t); });
         reminders().forEach(function (r) {
             if (r.deptId !== deptId) return;
             (r.workerIds || []).forEach(function (wid) {
                 var w = workerOf(wid); if (!w) return;
+                if (w.category === 'SUPERVISOR') return;   /* 이수증 등록 할 일이 대신한다 — 같은 사람 카드 두 장을 내지 않는다 */
                 var sr = statusRow(w, today());
                 if (sr.complete) return;
                 out.push({ kind: 'remind', worker: w, row: sr, reminder: r });
@@ -1283,6 +1388,9 @@
      * 있는 부서. 등록부 모집단 판정(populationOfKind)과 같은 갈래다. */
     function courseTargetDepts(c) {
         if (!isGroupCourse(c)) return [];
+        /* 관리감독자 집합교육은 고른 사람의 부서만 */
+        if (isSupGroup(c) && c.targets) return c.targets.map(workerOf).filter(function (w) { return w && w.active; })
+            .map(function (w) { return w.deptId; }).filter(function (d, i, a) { return a.indexOf(d) === i; });
         var pop = populationOfKind(c.kind), seen = {}, out = [];
         workers().forEach(function (w) {
             var inPop = pop === 'SUP' ? w.category === 'SUPERVISOR' : w.category !== 'SUPERVISOR';
@@ -1416,11 +1524,12 @@
     var KIND_LABEL = {
         REG_GROUP: '정기교육(집합)', REG_SELF: '정기교육(자체)',
         HIRE: '채용시교육', ETC: '기타 교육',
-        SUP_REG: '관리감독자 정기교육', SUP_ETC: '관리감독자 기타 교육'
+        SUP_REG: '관리감독자 정기교육', SUP_MAIL: '관리감독자 우편교육', SUP_ETC: '관리감독자 기타 교육'
     };
     function kindLabel(k) { return KIND_LABEL[k] || k; }
-    var CAT_LABEL = { OFFICE: '사무직', FIELD: '비사무직(현업)', SALES: '판매', SUPERVISOR: '관리감독자' };
-    function catLabel(c) { return CAT_LABEL[c] || c; }
+    /* 교육 대상 두 갈래(모집단 필터용). «사무직·비사무직·판매» 구분은 2026-11-30 통화로 걷었다 */
+    var CAT_LABEL = { FIELD: '현업근로자', SUPERVISOR: '관리감독자' };
+    function inCat(w, c) { return c === 'SUPERVISOR' ? w.category === 'SUPERVISOR' : w.category !== 'SUPERVISOR'; }
     var EMP_LABEL = { CIVIL: '공무원', PUBLIC: '공무직', CONTRACT: '기간제', DAILY: '일용' };
     function empLabel(e) { return EMP_LABEL[e] || e; }
     var SRC_LABEL = { HR: '인사연동', MANUAL: '직접등록' };  /* 엑셀 업로드는 2026-11-17 걷었다 */
@@ -1535,17 +1644,20 @@
     }
     function statusRow(worker, dateISO) {
         var c = cycleOf(worker, dateISO);
-        var need = requiredHours(worker);
+        var need = requiredHours(worker, dateISO);
         var done = acknowledgedRegHours(worker.id, dateISO);
         var hs = hireStatus(worker.id);
         return {
             worker: worker, cycle: c, need: need, done: done,
             short: c.valid ? Math.max(0, need - done) : 0,
-            complete: c.valid && done >= need,
+            complete: c.valid && (worker.category === 'SUPERVISOR' ? supStatus(worker, +c.start.slice(0, 4)).complete : done >= need),
+            sup: worker.category === 'SUPERVISOR' && c.valid ? supStatus(worker, +c.start.slice(0, 4)) : null,
             assessable: !!c.valid,
             hire: hs
         };
     }
+    /* 조건 없이 부르면 현업근로자만 센다 — 관리감독자는 해마다 한 번 채우는 교육이라 섞으면 분기·반기 판정과
+     * 대시보드 이수율이 연말까지 내려앉는다(2026-12-01 검수). 관리감독자는 supDeptCount 로 따로 센다. */
     /* 부서별 완료율 — filterFn 을 주면 그 모집단(구분·고용형태·채용연도…)만으로 다시 집계한다.
      * 예: 관리감독자만 본 부서별 완료율. 화면에서 자체 집계하지 않고 이 창구를 쓴다. */
     /* opts.keepEmpty — 필터로 인원이 0명이 된 부서도 행으로 남긴다.
@@ -1560,7 +1672,7 @@
                     { deptId: w.deptId, name: deptName(w.deptId), total: 0, assessable: 0, unassessable: 0, done: 0 };
             });
         }
-        workers().filter(function (w) { return filterFn ? filterFn(w) : true; }).forEach(function (w) {
+        workers().filter(function (w) { return filterFn ? filterFn(w) : w.category !== 'SUPERVISOR'; }).forEach(function (w) {
             var d = byDept[w.deptId] = byDept[w.deptId] || { deptId: w.deptId, name: deptName(w.deptId), total: 0, assessable: 0, unassessable: 0, done: 0 };
             d.total++;
             var s = statusRow(w, dateISO);
@@ -1690,7 +1802,8 @@
     /* 그 달 집합교육 등록부를 올렸다(또는 참석자 없음) */
     function monthDone(deptId, mm) {
         return load().courses.some(function (c) {
-            if (!isGroupFlow(c) || String(c.date || '').slice(0, 7) !== mm) return false;
+            /* 현업근로자 집합교육만 — 관리감독자 교육이 현업 월 정기교육을 끝내던 결함(2026-12-01) */
+            if (!isGroupFlow(c) || isSupGroup(c) || String(c.date || '').slice(0, 7) !== mm) return false;
             if (noAttendOf(c.id, deptId)) return true;
             return enrolls(c.id).some(function (e) { return e.deptId === deptId; });
         });
@@ -1701,13 +1814,228 @@
         load().courses.forEach(function (c) {
             if (!isGroupFlow(c) || !isFlow2(c) || c.status === 'CANCELLED') return;
             if (c.status === 'OPEN' && !enrollOpen(c)) return;
-            if (c.status === 'OPEN' && !c.signSheet) out.push({ kind: 'sign', course: c, due: enrollDue(c) });
+            /* 관리감독자 교육은 서명부 없이도 종료되므로 종료 뒤에도 남는다 · 참석 확인(종료)은 시간이 인정되는 자리라 할 일이다 */
+            if (c.status === 'OPEN' && isSupGroup(c)) out.push({ kind: 'close', course: c, due: enrollDue(c) });
+            if ((c.status === 'OPEN' || isSupGroup(c)) && !c.signSheet) out.push({ kind: 'sign', course: c, due: enrollDue(c) });
             if (!c.trip) out.push({ kind: 'trip', course: c, due: enrollDue(c) });
         });
         return out;
     }
 
+    /* =====================================================================
+     * 관리감독자 정기교육 (2026-12-01 임영준 주무관 통화)
+     *   정본: docs/planning/기획-관리감독자정기교육-우편교육·이수증·이수현황연계-20261201-v1.md
+     *   집합(재난안전과가 사람을 골라 열고 종료 때 참석 확인) → 16시간인 해는 우편교육 → 부서는 이수증 파일만.
+     *   · 참석 확인은 등록부 줄(enrolls)을 그대로 쓴다 — 시간 동기화·정정·합계 축소 검사가 그대로 돈다.
+     *   · 우편은 집합에 딸린 교육(SUP_MAIL · parentId)의 이수기록이다 — 집합에 붙이면 시간을 고칠 때 덮인다.
+     *   · 판정은 supStatus 한 곳이다.
+     * ===================================================================== */
+    var SUP_FULL = 16, SUP_HALF = 8, supWriting = false;
+    function isSupGroup(c) { return !!c && c.kind === 'SUP_REG' && !c.deptId; }
+    function supYear(y) { return (load().supYears || {})[String(y)] || null; }
+    /* 정하지 않은 해는 16시간 — 덜 요구하는 쪽으로 짐작하지 않는다 */
+    function supNeed(y) { var v = supYear(y); return v && v.accident === false ? SUP_HALF : SUP_FULL; }
+    function setSupYear(y, accident, by) {
+        if (!isOwnerStaff() || typeof accident !== 'boolean') return false;
+        var d = load(); d.supYears = d.supYears || {};
+        var cur = d.supYears[y] = d.supYears[y] || { log: [] };
+        if (cur.accident === accident) return true;
+        cur.log.push({ at: nowTs(), by: by || '', from: cur.accident == null ? null : cur.accident, to: accident });
+        cur.accident = accident; save(); return true;
+    }
+    function isDeptLead(w) {
+        if (!w || w.category !== 'SUPERVISOR') return false;
+        var n = global.DYV2 && global.DYV2.orgNode ? global.DYV2.orgNode(w.deptId) : null;
+        return !!n && (n.members || []).some(function (m) { return m.lead && 'w_' + m.uid === w.id; });
+    }
+    function supRecords(w, y) {
+        return records().filter(function (r) { return r.workerId === w.id && r.kind === 'REG' && String(r.date || '').slice(0, 4) === String(y); });
+    }
+    /* 올해 대상 = 부서장 + 올해 집합교육에 고른 사람(기록이 있는 사람 포함). 명단을 따로 관리하지 않는다(D-1) */
+    function supTarget(w, y) {
+        if (!w || w.category !== 'SUPERVISOR' || !w.active) return false;
+        return isDeptLead(w) || supRecords(w, y).length > 0 || load().courses.some(function (c) {
+            return isSupGroup(c) && String(c.date || '').slice(0, 4) === String(y) && c.status !== 'CANCELLED' && (c.targets || []).indexOf(w.id) !== -1;
+        });
+    }
+    function supCerts(f) {
+        return (load().certs || []).filter(function (x) {
+            return x.status === 'ACTIVE' && (!f.courseId || x.courseId === f.courseId) && (!f.workerId || x.workerId === f.workerId) && (!f.kind || x.kind === f.kind);
+        });
+    }
+    function certOf(courseId, workerId, kind) { return supCerts({ courseId: courseId, workerId: workerId, kind: kind })[0] || null; }
+    function round1(n) { return Math.round(n * 10) / 10; }
+    /* 한 사람의 그해 상태 — 정기교육·상세·이수현황·내 할일·대시보드·확인서가 모두 이것을 읽는다.
+       action — 그 부서가 올릴 이수증('MAIL' | 'GROUP' | '') · parentId — 그 이수증이 딸린 집합교육 */
+    function supStatus(w, y) {
+        var need = supNeed(y), g = 0, m = 0, old = false, last = null;
+        supRecords(w, y).forEach(function (r) {
+            var c = courseOf(r.courseId);
+            if (c && c.kind === 'SUP_MAIL') { m += +r.hours || 0; return; }
+            g += +r.hours || 0;
+            if (c && c.kind === 'SUP_REG') {
+                if (c.supFlow !== 2) old = true;
+                if (!last || r.date > last.date) last = { id: c.id, date: r.date };
+            }
+        });
+        g = round1(g); m = round1(m);
+        var mail = need === SUP_FULL ? Math.min(m, SUP_HALF) : 0;
+        var credit = round1(g + mail), target = supTarget(w, y);
+        /* 증빙 — 그해 이수증(집합·우편). 이 흐름 전에 끝난 교육에는 이수증을 다시 요구하지 않는다 */
+        var cert = old || supCerts({ workerId: w.id }).some(function (x) { return String(x.year) === String(y); });
+        var state = !target ? '대상 아님' : g < SUP_HALF ? (g > 0 ? '집합 시간 부족' : '집합교육 전')
+            : need === SUP_FULL ? (credit >= SUP_FULL ? '완료' : '우편교육 중')
+            : (cert ? '완료' : '이수증 등록 전');
+        var action = state === '우편교육 중' ? 'MAIL' : state === '이수증 등록 전' ? 'GROUP' : '';
+        return { year: y, need: need, group: g, mail: mail, mailRaw: m, credit: credit, target: target, state: state,
+                 complete: state === '완료', action: action, parentId: last ? last.id : '', parentDate: last ? last.date : '' };
+    }
+    function supDeptCount(deptId, y, filterFn) {
+        var l = supervisorWorkers().filter(function (w) { return w.deptId === deptId && supTarget(w, y) && (!filterFn || filterFn(w)); });
+        return { total: l.length, done: l.filter(function (w) { return supStatus(w, y).complete; }).length };
+    }
+    function supTodos(deptId) {
+        var out = [], cur = +todayIso().slice(0, 4);
+        [cur - 1, cur].forEach(function (y) {
+            supervisorWorkers().forEach(function (w) {
+                if (w.deptId !== deptId) return;
+                var st = supStatus(w, y); if (!st.action) return;
+                var c = courseOf(st.parentId);
+                var rm = reminders().filter(function (r) { return String(r.at || '').slice(0, 4) >= String(y) && r.deptId === deptId && (r.workerIds || []).indexOf(w.id) !== -1; });
+                out.push({ kind: 'cert', worker: w, st: st, course: null, due: st.action === 'MAIL' ? y + '-12-31' : (c ? enrollDue(c) : y + '-12-31'), reminded: rm.length > 0 });
+            });
+        });
+        return out;
+    }
+    function supTargetsIssue(ids) {
+        if (!ids || !ids.length) return '교육받을 관리감독자를 1명 이상 고르세요.';
+        var seen = {};
+        return ids.some(function (id) { var w = workerOf(id), bad = !w || !w.active || w.category !== 'SUPERVISOR' || seen[id]; seen[id] = 1; return bad; })
+            ? '관리감독자만 고를 수 있습니다.' : '';
+    }
+    /* 종료 창에 올릴 사람 — 고른 사람 + (이 흐름 전에 올라온) 등록부의 사람 */
+    function supRoster(c) {
+        var ids = (c.targets || []).slice();
+        /* 정정으로 빠진 줄도 담는다 — 옛 교육은 고른 사람 목록이 없어, 빼고 나면 다시 넣을 길이 없어진다 */
+        allEnrolls(c.id).forEach(function (e) { (e.workerIds || []).forEach(function (w) { if (ids.indexOf(w) === -1) ids.push(w); }); });
+        return ids;
+    }
+    function supAttendHours(c, workerId) { var e = enrollOfWorker(c.id, workerId); return e ? enrollHours(e, workerId, c.hours) : 0; }
+    /* 참석 확인(종료) · 정정 — list: [{ id, hours }] 는 참석한 사람만. 문제 없으면 '' */
+    function supAttendIssue(c, list) {
+        if (!isSupGroup(c) || !isOwnerStaff()) return '참석 확인은 재난안전과 담당자가 합니다.';
+        if (c.status === 'OPEN' ? !enrollOpen(c) : c.status !== 'DONE') return '교육이 끝난 뒤 참석을 확인합니다.';
+        var roster = supRoster(c), seen = {};
+        for (var i = 0; i < list.length; i++) {
+            var x = list[i], w = workerOf(x.id);
+            if (!w || w.category !== 'SUPERVISOR' || roster.indexOf(x.id) === -1 || seen[x.id]) return '이 교육에 고른 관리감독자만 참석으로 확인합니다.';
+            seen[x.id] = 1;
+            if (!(+x.hours > 0 && +x.hours <= +c.hours)) return w.name + ' — 참석시간은 0보다 크고 교육 시간(' + c.hours + 'h) 이하로 적습니다.';
+        }
+        if (c.status === 'DONE') {
+            var y = +String(c.date).slice(0, 4);
+            for (var k = 0; k < roster.length; k++) {
+                var id = roster[k], before = supAttendHours(c, id), now = list.filter(function (x) { return x.id === id; })[0];
+                var after = now ? +now.hours : 0, ww = workerOf(id);
+                if (!ww || after >= before) continue;
+                if (after === 0 && supCerts({ courseId: c.id, workerId: id }).length) return ww.name + '의 이수증이 있습니다 — 그 부서가 이수증을 먼저 취소해야 합니다.';
+                if (supCerts({ workerId: id }).some(function (z) { return +z.year === y; }) && supStatus(ww, y).group - before + after < SUP_HALF)
+                    return ww.name + '의 이수증이 있습니다 — 집합 시간이 8시간보다 적어집니다. 그 부서가 이수증을 먼저 취소해야 합니다.';
+            }
+        }
+        return '';
+    }
+    function supAttend(courseId, list, by, reason) {
+        var c = courseOf(courseId);
+        if (!c || supAttendIssue(c, list)) return null;
+        var correcting = c.status === 'DONE', changed = 0;
+        if (correcting && !String(reason || '').trim()) return null;
+        var depts = {};
+        supRoster(c).forEach(function (id) { var w = workerOf(id), e = enrollOfWorker(c.id, id); depts[e ? e.deptId : w.deptId] = 1; });
+        supWriting = true;
+        try {
+            Object.keys(depts).forEach(function (dp) {
+                var cur = enrolls(c.id).filter(function (e) { return e.deptId === dp; })[0];
+                var mine = list.filter(function (x) { var e = enrollOfWorker(c.id, x.id); return (e ? e.deptId : workerOf(x.id).deptId) === dp; });
+                var same = cur && cur.workerIds.length === mine.length && mine.every(function (x) { return cur.workerIds.indexOf(x.id) !== -1 && enrollHours(cur, x.id, c.hours) === +x.hours; });
+                if (correcting && (same || (!cur && !mine.length))) return;
+                var sign = cur ? { f: cur.signFile, i: cur.signFid } : { f: '', i: '' };
+                if (cur) { if (correcting) cancelCompletedEnroll(c.id, dp, reason, by); else removeEnroll(c.id, dp); }
+                changed++;
+                if (!mine.length) return;
+                var hb = {}; mine.forEach(function (x) { if (+x.hours !== +c.hours) hb[x.id] = +x.hours; });
+                addEnroll({ courseId: c.id, deptId: dp, workerIds: mine.map(function (x) { return x.id; }), actualHours: +c.hours, hoursBy: hb,
+                            signFile: sign.f, signFid: sign.i, at: today(), by: by || '' });
+                recordEnrollCompletion(enrolls(c.id).filter(function (e) { return e.deptId === dp; })[0], c.date);
+            });
+        } finally { supWriting = false; }
+        c.status = 'DONE'; save();
+        return { changed: changed, present: list.length, absent: supRoster(c).length - list.length };
+    }
+    /* 이수증 — 파일만 받는다. 해를 넘겨 올릴 때만 마친 날(doneAt)을 받는다 */
+    function certIssue(o) {
+        var w = workerOf(o.workerId);
+        if (!w || w.category !== 'SUPERVISOR' || !w.active) return '관리감독자를 찾을 수 없습니다.';
+        if (!canActOwnDept(w.deptId)) return ownDenyMsg(w.deptId);
+        var st = supStatus(w, o.year);
+        if (!st.action || !courseOf(st.parentId)) return st.complete ? '이미 완료했습니다.' : '집합교육 8시간을 마친 뒤 이수증을 등록합니다.';
+        if (o.kind && o.kind !== st.action) return '지금 올릴 이수증이 아닙니다.';
+        if (!o.file) return '이수증 파일을 올려 주세요.';
+        var late = +todayIso().slice(0, 4) > +o.year;
+        if (late) {
+            if (!o.doneAt) return '교육을 마친 날을 적어 주세요.';
+            if (o.doneAt < st.parentDate || o.doneAt > o.year + '-12-31') return '교육을 마친 날은 집합교육일(' + st.parentDate + ')부터 ' + o.year + '-12-31 사이여야 합니다.';
+        }
+        return '';
+    }
+    function addCert(o) {
+        if (certIssue(o)) return null;
+        var d = load(), w = workerOf(o.workerId), st = supStatus(w, o.year), kind = st.action;
+        if (certOf(st.parentId, w.id, kind)) return null;
+        var doneAt = +todayIso().slice(0, 4) > +o.year ? o.doneAt : todayIso();
+        d.certs = d.certs || []; d.seqCert = (d.seqCert || 0) + 1;
+        var x = { id: 'CT-' + d.seqCert, courseId: st.parentId, workerId: w.id, deptId: w.deptId, year: +o.year, kind: kind,
+                  file: o.file, fid: o.fid || '', size: o.size || null, by: o.by || '', at: nowTs(), doneAt: doneAt, status: 'ACTIVE' };
+        if (kind === 'MAIL') {
+            var par = courseOf(st.parentId);
+            var mc = d.courses.filter(function (c) { return c.kind === 'SUP_MAIL' && c.parentId === par.id; })[0] ||
+                addCourse({ kind: 'SUP_MAIL', parentId: par.id, date: par.date, hours: SUP_HALF, status: 'DONE', desc: par.desc + ' — 우편교육', createdBy: o.by || '' });
+            x.mailId = mc.id;
+            addRecord({ workerId: w.id, courseId: mc.id, kind: 'REG', hours: SUP_HALF, date: doneAt });
+        }
+        d.certs.push(x); save();
+        pushCourseHistory(st.parentId, { type: 'STATUS', by: o.by || '', memo: (kind === 'MAIL' ? '우편교육' : '집합교육') + ' 이수증 등록 — ' + w.name });
+        return x;
+    }
+    function certById(id) { return (load().certs || []).filter(function (x) { return x.id === id && x.status === 'ACTIVE'; })[0] || null; }
+    /* 올린 사람의 부서가 바뀌었으면 지금 부서가 이어받는다 */
+    function canActCert(x) { var w = x && workerOf(x.workerId); return !!w && canActOwnDept(w.deptId); }
+    function replaceCert(id, o) {
+        var x = certById(id); if (!x || !canActCert(x) || !o.file) return null;
+        x.past = x.past || []; x.past.push({ file: x.file, fid: x.fid, by: x.by, at: x.at });
+        x.file = o.file; x.fid = o.fid || ''; x.size = o.size || null; x.by = o.by || ''; x.at = nowTs(); save();
+        pushCourseHistory(x.courseId, { type: 'STATUS', by: x.by, memo: '이수증 다시 올림 — ' + workerOf(x.workerId).name });
+        return x;
+    }
+    function cancelCert(id, by) {
+        var x = certById(id); if (!x || !canActCert(x)) return null;
+        var d = load(), hours = 0;
+        if (x.mailId) d.records = d.records.filter(function (r) {
+            if (r.courseId === x.mailId && r.workerId === x.workerId) { hours += +r.hours || 0; return false; }
+            return true;
+        });
+        x.status = 'CANCELLED'; x.cancelledBy = by || ''; x.cancelledAt = nowTs(); save();
+        pushCourseHistory(x.courseId, { type: 'STATUS', by: by || '', memo: (x.kind === 'MAIL' ? '우편교육' : '집합교육') + ' 이수증 등록 취소 — ' + workerOf(x.workerId).name });
+        logCancel({ by: by, deptId: x.deptId, what: '이수증 등록 취소', title: workerOf(x.workerId).name, courses: 0, records: hours ? 1 : 0, hours: hours });
+        return { hours: hours };
+    }
+
     global.DYEDU = {
+        /* 관리감독자 정기교육 — 2026-12-01 */
+        isSupGroup: isSupGroup, supYear: supYear, supNeed: supNeed, setSupYear: setSupYear, isDeptLead: isDeptLead, supTarget: supTarget,
+        supStatus: supStatus, supDeptCount: supDeptCount, supTargetsIssue: supTargetsIssue, supRoster: supRoster, supAttendHours: supAttendHours,
+        supAttendIssue: supAttendIssue, supAttend: supAttend, supCerts: supCerts, certOf: certOf, certIssue: certIssue, addCert: addCert,
+        certById: certById, canActCert: canActCert, replaceCert: replaceCert, cancelCert: cancelCert,
         /* 스토어 */
         reset: reset, load: load, save: save, today: today, nowTs: nowTs, TODAY: today(),
         /* 근로자 */
@@ -1745,7 +2073,7 @@
         KIND_LABEL: KIND_LABEL, CAT_LABEL: CAT_LABEL, EMP_LABEL: EMP_LABEL, SRC_LABEL: SRC_LABEL,
         ETC_TYPES: ETC_TYPES, SUP_ETC_TYPES: SUP_ETC_TYPES, etcTypes: etcTypes,
         ETC_TYPE_INFO: ETC_TYPE_INFO, etcTypeInfo: etcTypeInfo,
-        kindLabel: kindLabel, catLabel: catLabel, empLabel: empLabel, srcLabel: srcLabel,
+        kindLabel: kindLabel, inCat: inCat, workLabel: workLabel, empLabel: empLabel, srcLabel: srcLabel,
         deptName: deptName, deptCandidates: deptCandidates,
         /* 조작 권한 — DYROLE.canAct 파생 (부서 없는 건 = 주관부서 소관) */
         courseDeptOf: courseDeptOf, canActDept: canActDept, canActCourse: canActCourse,
@@ -1758,7 +2086,7 @@
         quarterOf: quarterOf, quarterLabel: quarterLabel, quarterEnd: quarterEnd, quarterOpen: quarterOpen,
         isDeptRun: isDeptRun, reportDeptOf: reportDeptOf,
         batchOf: batchOf, batchCourses: batchCourses, cancelRun: cancelRun, logCancel: logCancel, cancelLog: cancelLog,
-        DUTY_TYPES: DUTY_TYPES, DUTY_SOURCE: DUTY_SOURCE, dutyOf: dutyOf, dutyIssue: dutyIssue, isDutyWorker: isDutyWorker, dutyMissing: dutyMissing,
+        DUTY_TYPES: DUTY_TYPES, DUTY_SOURCE: DUTY_SOURCE, dutyOf: dutyOf, dutyIssue: dutyIssue, dutyDateIssue: dutyDateIssue, doneDateIssue: doneDateIssue, hireDateIssue: hireDateIssue, dutyTracked: dutyTracked, canUndoDuty: canUndoDuty, undoDutyChange: undoDutyChange, isDutyWorker: isDutyWorker, rosterWorkers: rosterWorkers,
         dutyStats: dutyStats, dutyChanges: dutyChanges, changePending: changePending, changeEduRecord: changeEduRecord, CHANGE_EDU: CHANGE_EDU,
         quarterDone: quarterDone, monthDone: monthDone, ownerTodos: ownerTodos
     };

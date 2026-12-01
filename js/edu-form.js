@@ -34,6 +34,14 @@
         var p = String(iso || '').split('-');
         return p.length === 3 ? p[1] + '/' + p[2] : '일자 미정';
     }
+    /* ===== 강사 안내 — 부서 실시 교육(자체·채용시·기타)의 강사 칸 바로 밑 (2026-11-30 임영준 주무관 통화) =====
+     * «그 강사 밑에다가 꼭 관리감독자 교육해야 된다 … 직원들이 봤을 때 아 관리감독자인 우리 부서장님이 해야 되는구나».
+     * 담양군 운영 기준이라 법령 근거 칩을 달지 않고, 강사 이름을 조직도로 막지도 않는다(직접 입력 그대로).
+     * 집합교육에는 두지 않는다(재난안전과 주관 · 외부 강사). 관리감독자 교육 3화면도 주무관이 따로 정한다고 해 두지 않는다. */
+    function instructorNote(supMode, id) {
+        return supMode ? '' : '<p class="file-hint" id="' + id + '-note"><b>꼭 관리감독자(실·과·단·사업소장, 읍·면장)가 교육해야 합니다.</b> 교육한 관리감독자의 직위와 이름을 적으세요.</p>';
+    }
+    function instructorAria(supMode, id) { return supMode ? '' : ' aria-describedby="' + id + '-note"'; }
     /* 기본 회차 1건 */
     function newSession(o) {
         o = o || {};
@@ -72,7 +80,7 @@
             '<div class="edu-sess-panel">' +
                 '<div class="edu-sess-grid">' +
                     '<div><label class="form-label" for="eduf-s-date">일자</label>' +
-                        '<input type="date" class="form-input" id="eduf-s-date" value="' + esc(cur.date || '') + '" onchange="' + ns + '.sessSync()"></div>' +
+                        '<input type="date" class="form-input" id="eduf-s-date"' + (opts.done ? ' max="' + E().today() + '"' : '') + ' value="' + esc(cur.date || '') + '" onchange="' + ns + '.sessSync()"></div>' +
                     '<div><label class="form-label" for="eduf-s-start">시작 시각</label>' +
                         '<input type="time" class="form-input" id="eduf-s-start" value="' + esc(cur.start || '') + '" onchange="' + ns + '.sessSync()"></div>' +
                     '<div><label class="form-label" for="eduf-s-end">종료 시각</label>' +
@@ -102,10 +110,18 @@
         cur.start = (document.getElementById('eduf-s-start') || {}).value || '';
         cur.end = (document.getElementById('eduf-s-end') || {}).value || '';
     }
-    function sessAdd(F) {
+    function sessAdd(F, done) {
         if (F.sessions.length >= MAX_SESSIONS) return false;
         var last = F.sessions[F.sessions.length - 1];
         /* 다음 날 같은 시간대를 기본값으로 — 연속 일정이 가장 흔하다 */
+        /* 이미 실시한 교육을 적는 창이면 다음 날이 앞날일 때 첫 회차 전날을 앞에 넣는다 — 추가하자마자 저장이 막히지 않게 */
+        if (done && addDays(last.date, 1) > E().today()) {
+            var first = F.sessions.reduce(function (m, s) { return s.date && s.date < m ? s.date : m; }, last.date);
+            if (first > E().today()) first = E().today();
+            F.sessions.unshift({ date: addDays(first, -1), start: last.start, end: last.end });
+            F.sIdx = 0;
+            return true;
+        }
         F.sessions.push({ date: addDays(last.date, 1), start: last.start, end: last.end });
         F.sIdx = F.sessions.length - 1;
         return true;
@@ -117,12 +133,15 @@
     }
     /* 저장 대표값(date·time·endTime·hours)은 회차에서만 파생 — 검증 후 payload 반환.
      * 반환: {ok:false, badIdx, msg} 또는 {ok:true, payload:{sessions,date,time,endTime,hours}} */
-    function sessionPayload(F) {
+    /* done = 저장하면 바로 이수되는 교육(자체·채용시) — 앞날 회차를 받지 않는다(판정은 DYEDU.doneDateIssue) */
+    function sessionPayload(F, done) {
         for (var i = 0; i < F.sessions.length; i++) {
             var s = F.sessions[i];
             if (!s.date || !s.start || !s.end || sessHours(s) <= 0) {
                 return { ok: false, badIdx: i, msg: (i + 1) + '회차의 일자·시작·종료 시각을 확인하세요 (종료가 시작보다 뒤여야 합니다).' };
             }
+            var why = done ? E().doneDateIssue(s.date) : '';
+            if (why) return { ok: false, badIdx: i, msg: (F.sessions.length > 1 ? (i + 1) + '회차 ' : '') + why };
         }
         var ss = F.sessions.slice().sort(function (a, b) { return (a.date + a.start).localeCompare(b.date + b.start); });
         return { ok: true, payload: { sessions: ss, date: ss[0].date, time: ss[0].start, endTime: ss[0].end, hours: E().sumSessionHours(ss) } };
@@ -142,6 +161,10 @@
              * 참석자 명단(서명 포함) — 운영 화면과 같은 이름으로 맞춘다(2026-11-13 사용자 지시, 종전 «서명부 양식»).
              * 교육 때 쓸 참석자 명단·출석부(서명란 포함)를 붙인다. 교육 뒤 부서가 서명받은 스캔본을 등록부로 올린다. */
             { key: 'roster',   label: '참석자 명단', note: '서명 포함', drop: '파일 첨부', sub: '참석자 명단·출석부' },
+            { key: 'material', label: '교육 자료',   sub: '교육에 사용할 자료' }
+        ],
+        /* 관리감독자 집합교육 — 참석자는 명단에서 고르므로 참석자 명단 칸이 없다(2026-12-01) */
+        supgroup: [
             { key: 'material', label: '교육 자료',   sub: '교육에 사용할 자료' }
         ],
         done: [
@@ -344,7 +367,7 @@
     }
 
     global.EDUFORM = {
-        MAX_SESSIONS: MAX_SESSIONS, newSession: newSession,
+        MAX_SESSIONS: MAX_SESSIONS, newSession: newSession, instructorNote: instructorNote, instructorAria: instructorAria,
         renderSessions: renderSessions, captureSessions: captureSessions,
         sessAdd: sessAdd, sessDel: sessDel, sessionPayload: sessionPayload, totalHours: totalHours,
         ATTACH_SLOTS: ATTACH_SLOTS,

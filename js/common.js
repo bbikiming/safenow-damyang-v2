@@ -315,6 +315,7 @@
            '미제출'은 아래 업무 자동발행 구획에 이미 danger 로 있다. 회차 상태도 함께 둔다. */
         '미등록': 'warning', '대상 아님': 'neutral', '확인 대기': 'info', '보완 요청': 'warning', '확인 완료': 'success',
         '전 항목 이행': 'success', '일부 미이행': 'danger', '지연 제출': 'warning',
+        '작성 중': 'purple', '작성 완료': 'success', '진행 중': 'info',   /* 온라인 이행점검(2026-12-01) */
         '배포 전': 'neutral', '기한 경과': 'warning', '마감 보고됨': 'info',
         '지연': 'warning', '기한 지남': 'warning', '보완필요': 'warning', '보완 필요': 'warning', '주의': 'warning',
         '기한초과': 'danger', '기한 초과': 'danger', '부적합': 'danger', '반려': 'danger',
@@ -325,6 +326,7 @@
            «원문 확인 필요» 열 — 판정이 바뀔 수 있는 확인 대상이라 warning. */
         '사유 미발생': 'info', '대상 미발생': 'info', '산출 불가': 'neutral', '원문 확인': 'warning',
         /* 안전보건교육 (edu-*) — 이수 상태·명단 출처 */
+        '집합교육 전': 'neutral', '집합 시간 부족': 'warning', '우편교육 중': 'info', '이수증 등록 전': 'warning',   /* 관리감독자 정기교육(2026-12-01) */
         '미이수': 'neutral', '정상 이수': 'success', '지연 이수': 'warning',
         '인사연동': 'info', '직접등록': 'neutral', '엑셀업로드': 'purple',
         /* 온나라 결재 상태 (미상신→결재중→결재완료 / 반려) — 경영방침 · 점검표 등이 쓴다(교육 공문은 2026-11-23 걷음) */
@@ -485,6 +487,7 @@
         if (bad.length) toast('첨부할 수 없는 파일 ' + bad.length + '건 — ' + bad[0]);
         if (!ok.length) return;
         const use = multiple ? ok.slice(0, L.maxCount) : ok.slice(0, 1);
+        use.dropped = multiple ? ok.length - use.length : 0;   /* 한 번에 고른 것 중 개수를 넘어 뺀 수 — 소비처가 안내한다 */
         const fn = _resolveFn(path);
         if (typeof fn !== 'function') return;
         /* 이미지면 썸네일을 만들어 붙인 뒤 넘긴다 — 소비처가 각자 캔버스를 돌리면

@@ -673,6 +673,7 @@
             { id: 'sbm-policy',   section: '중대산업·시민재해 계획',        label: '경영방침', icon: 'shield', href: 'menu.html?m=policy', screen: 'SFR-005' },
             { id: 'sbm-org',      section: '중대산업·시민재해 계획',        label: '조직',     icon: 'users',  href: 'menu.html?m=org',    screen: 'SFR-006·010' },
             { id: 'sbm-comply',   section: '중대산업·시민재해 의무 이행점검', label: '이행점검', icon: 'check',  href: 'menu.html?m=comply', screen: 'SFR-014' },
+            { id: 'sbm-survey',   section: '중대산업·시민재해 의무 이행점검', label: '온라인 이행점검', icon: 'check', href: 'sbm-survey.html', screen: 'SFR-014' },
             /* 직속 (section 없음) */
             { id: 'sbm-contract', label: '도급관리', icon: 'building', href: 'menu.html?m=contract', screen: 'SFR-013' },
         ]},

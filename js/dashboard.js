@@ -508,8 +508,8 @@
             if (w && ED.statusRow) {
                 const r = ED.statusRow(w, DYV2.today());
                 /* 지정일이 없으면 판정하지 않는다(이수현황과 같은 판정 — r.assessable) */
-                if (!r.assessable) { supNote = '지정일 미등록 — 판정 불가'; supSt = '판정 불가'; }
-                else { supNote = r.done + '/' + r.need + 'h 인정'; supSt = r.complete ? '완료' : '진행'; supDue = (r.cycle && r.cycle.end) || ''; }
+                if (!r.assessable) { supNote = r.cycle.reason; supSt = '판정 불가'; }
+                else { supNote = r.done + '/' + r.need + 'h 인정 (집합 ' + r.sup.group + ' · 우편 ' + r.sup.mail + ')' + (r.complete ? '' : ' · ' + r.sup.state); supSt = r.complete ? '완료' : '진행'; supDue = (r.cycle && r.cycle.end) || ''; }
             }
         } catch (e) {}
         const lawSupCard =
@@ -525,7 +525,7 @@
                 lawRow({ name: '작업장 정리정돈·통로 확보 확인·감독',        basis: '시행령 §15 4호', cycle: '수시', st: '진행', href: 'fac-list.html' }) +
                 lawRow({ name: '부서 위험성평가 참여 — 유해·위험요인 파악·개선', basis: '산안법 §36 · 시행령 §15', cycle: '정기 연 1회 + 수시',
                          st: ri.thisYear ? '진행' : '예정', href: 'rsk-occ.html', note: rskNote(ri) }) +
-                lawRow({ name: '관리감독자 본인 정기교육 이수 (16h)',      basis: '산안법 §29 · 시행규칙 별표4', cycle: '지정일부터 12개월(2027년부터 해마다)', st: supSt, href: 'edu-sup.html', due: supDue, note: supNote }) +
+                lawRow({ name: '관리감독자 본인 정기교육 이수',      basis: '산안법 §29 · 시행규칙 별표4', cycle: '해마다(1~12월)', st: supSt, href: 'edu-sup.html', due: supDue, note: supNote }) +
               '</div>' +
             '</div>';
 

@@ -169,6 +169,19 @@
   "unresolvedCount": 5
  },
  {
+  "scrId": "SCR-SBM-007",
+  "daemenu": "안전보건관리체계",
+  "jungmenu": "중대산업·시민재해 의무 이행점검 > 온라인 이행점검",
+  "name": "온라인 이행점검",
+  "type": "목록 + 관리 + 작성",
+  "route": "sbm-survey.html",
+  "components": "sbm-survey.html, survey.js, survey-data.js, survey-templates.js, dept-check.js, doc-flow.js",
+  "existingSfr": "SFR-014",
+  "defFile": "SCR-SBM-007_온라인이행점검.md",
+  "file": "/Users/daonplace/Documents/문서 - 다온의 Mac mini/업무/담양 중대재해/프로토타입-v2/sbm-survey.html",
+  "unresolvedCount": 4
+ },
+ {
   "scrId": "SCR-PRC-001",
   "daemenu": "위험성평가",
   "jungmenu": "작업공정 관리 · 폐지(메뉴 미노출)",

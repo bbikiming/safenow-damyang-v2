@@ -171,7 +171,8 @@
         var unkNote = unk
             ? '<p class="file-hint" style="margin:0 0 10px;">' +
                 (SUP_MODE ? '관리감독자 지정일' : '채용일') + '이 없는 <b>' + unk + '명</b>은 「판정 불가」로 표시됩니다. ' +
-                (SUP_MODE ? '지정일' : '채용일') + '은 <b>현업근로자 관리 › 현업근로자 명단</b>에서 등록합니다.</p>'
+                /* 관리감독자 지정일은 명단에서 받지 않는다(2026-11-30 통화) — 없는 입력 자리로 보내지 않는다 */
+                (SUP_MODE ? '관리감독자 지정은 재난안전과가 합니다.' : '채용일은 <b>현업근로자 관리 › 현업근로자 명단</b>에서 등록합니다.') + '</p>'
             : '';
         state.mount.innerHTML = ro + tabs + unkNote + ownerNote + filters + groupBar +
             '<div class="edu-card"><div class="edu-scroll"><table class="table-figma table-compact"><thead><tr>' +
@@ -354,7 +355,7 @@
              * 묶으려면 이수일이 하나여야 하므로 '일괄 이수일 지정'과 함께만 성립한다. */
             merge: false,
             date: E().today(), time: '09:00', end: '18:00', evidenceName: '',
-            instructor: '외부위탁',
+            instructor: SUP_MODE ? '외부위탁' : '',
             desc: '채용시 안전보건교육 (일괄 이수처리)'
         };
         renderBulk();
@@ -393,7 +394,7 @@
             '<div class="check-notice" style="margin-bottom:10px;"><b>소급 등록</b> — 채용일을 이수일로 자동 대입하지 않습니다. 실제 교육일·시간과 교육일지 증빙을 남기며, 실제 시간만 인정합니다.</div>' +
             '<div class="edu-modal-row-2">' +
                 '<div><label class="form-label" for="eh-b-date">실제 교육일 <span style="color:var(--status-danger-fg)">*</span></label>' +
-                  '<input type="date" class="form-input" id="eh-b-date" value="' + esc(B.date) + '"></div>' +
+                  '<input type="date" class="form-input" id="eh-b-date" max="' + E().today() + '" value="' + esc(B.date) + '"></div>' +
                 '<div><label class="form-label" for="eh-b-time">시작 시각 <span style="color:var(--status-danger-fg)">*</span></label>' +
                   '<input type="time" class="form-input" id="eh-b-time" value="' + esc(B.time) + '"></div>' +
                 '<div><label class="form-label" for="eh-b-end">종료 시각 <span style="color:var(--status-danger-fg)">*</span></label>' +
@@ -415,8 +416,9 @@
                         bulkGroups().map(function (g) { return g.hours + 'h ' + g.ids.length + '명'; }).join(' · ') + '</div>'
                     : '') +
             '</div>' +
-            '<div class="edu-modal-row"><label class="form-label" for="eh-b-inst">강사·주관</label>' +
-                '<input type="text" class="form-input" id="eh-b-inst" value="' + esc(B.instructor) + '"></div>' +
+            '<div class="edu-modal-row"><label class="form-label" for="eh-b-inst">' + (SUP_MODE ? '강사·주관' : '강사') + '</label>' +
+                '<input type="text" class="form-input" id="eh-b-inst" value="' + esc(B.instructor) + '"' + EDUFORM.instructorAria(SUP_MODE, 'eh-b-inst') + '>' +
+                EDUFORM.instructorNote(SUP_MODE, 'eh-b-inst') + '</div>' +
             '<div class="edu-modal-row"><label class="form-label" for="eh-b-desc">제목</label>' +
                 '<input type="text" class="form-input" id="eh-b-desc" value="' + esc(B.desc) + '"></div>' +
             /* 업로드 칸은 전 화면 공용 모양 하나(uploadDrop) — 종전의 브라우저 기본 파일 입력은 형식·용량
@@ -439,6 +441,8 @@
         if (!B.ids.length) { V().closeModal(); toast('등록할 수 있는 대상자가 없습니다 — 소속 부서 사람만 등록합니다.'); return; }
         var d = document.getElementById('eh-b-date').value;
         if (!d) { toast('실제 교육일을 입력하세요.'); return; }
+        var dWhy = E().doneDateIssue(d);
+        if (dWhy) { toast(dWhy); return; }
         B.date = d;
         var actualHours = E().sessionHours({ start: B.time, end: B.end });
         if (!(actualHours > 0)) { toast('시작·종료 시각을 확인하세요.'); return; }
@@ -517,7 +521,7 @@
         if (!E().canRegister()) { deny(''); return; }
         A = {
             sessions: [EDUFORM.newSession({ start: '09:00', end: '13:00' })], sIdx: 0,
-            instructor: '외부위탁', place: '', desc: '채용시 안전보건교육',
+            instructor: SUP_MODE ? '외부위탁' : '', place: '', desc: '채용시 안전보건교육',
             files: [], photos: [], workerIds: {}, deptFilter: ''
         };
         renderAdd();
@@ -574,11 +578,12 @@
     }
     function renderAdd() {
         var body =
-            EDUFORM.renderSessions(A, 'EDUH', { totalCaption: '행사 진행 시간' }) +
+            EDUFORM.renderSessions(A, 'EDUH', { totalCaption: '행사 진행 시간', done: true }) +
             '<div class="check-notice" style="margin-bottom:12px;">실제 회차 합계시간과 대상자별 법정 필요시간 중 <b>작은 값만 인정</b>합니다 ' +
                 (SUP_MODE ? '(관리감독자 <b>8h</b>). ' : '(일용 필요 <b>1h</b> · 1주 초과~1개월 <b>4h</b> · 그 밖 <b>8h</b>). ') + '필요시간에 못 미치면 교육기록은 남지만 미이수 상태를 유지합니다.</div>' +
-            '<div class="edu-modal-row"><label class="form-label" for="eh-a-inst">강사·주관</label>' +
-                '<input type="text" class="form-input" id="eh-a-inst" value="' + esc(A.instructor) + '"></div>' +
+            '<div class="edu-modal-row"><label class="form-label" for="eh-a-inst">' + (SUP_MODE ? '강사·주관' : '강사') + '</label>' +
+                '<input type="text" class="form-input" id="eh-a-inst" value="' + esc(A.instructor) + '"' + EDUFORM.instructorAria(SUP_MODE, 'eh-a-inst') + '>' +
+                EDUFORM.instructorNote(SUP_MODE, 'eh-a-inst') + '</div>' +
             '<div class="edu-modal-row"><label class="form-label" for="eh-a-place">장소</label>' +
                 '<input type="text" class="form-input" id="eh-a-place" value="' + esc(A.place) + '"></div>' +
             '<div class="edu-modal-row"><label class="form-label" for="eh-a-desc">제목 <span style="color:var(--status-danger-fg)">*</span></label>' +
@@ -591,7 +596,7 @@
     }
     /* 회차·첨부 위임 래퍼 (EDUFORM 공용) */
     function sessTab(i) { captureAdd(); A.sIdx = i; renderAdd(); }
-    function sessAdd() { captureAdd(); if (!EDUFORM.sessAdd(A)) toast('교육 일자는 최대 ' + EDUFORM.MAX_SESSIONS + '일까지 추가할 수 있습니다.'); renderAdd(); }
+    function sessAdd() { captureAdd(); if (!EDUFORM.sessAdd(A, true)) toast('교육 일자는 최대 ' + EDUFORM.MAX_SESSIONS + '일까지 추가할 수 있습니다.'); renderAdd(); }
     function sessDel(i) { captureAdd(); EDUFORM.sessDel(A, i); renderAdd(); }
     function sessSync() { captureAdd(); renderAdd(); }
     function addFile(slot, items) { captureAdd(); EDUFORM.addFile(A, slot, items); renderAdd(); }
@@ -611,7 +616,7 @@
     function doAdd() {
         captureAdd();
         if (!A.desc) { toast('교육 제목을 입력하세요.'); return; }
-        var pr = EDUFORM.sessionPayload(A);
+        var pr = EDUFORM.sessionPayload(A, true);
         if (!pr.ok) { A.sIdx = pr.badIdx; renderAdd(); toast(pr.msg); return; }
         var S = pr.payload;
         if (!E().canRegister()) { V().closeModal(); deny(''); return; }

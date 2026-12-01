@@ -31,6 +31,7 @@
     <script src="./js/edu-filter.js"></script>
     <!-- 등록부 실제 참석시간 블록(모두에게 같은 시간 + 사람별)을 목록·상세·일괄 등록이 같이 쓴다 -->
     <script src="./js/edu-form.js"></script>
+    <script src="./js/edu-sup.js"></script>
     <script src="./js/edu-reg-detail.js"></script>
     <script src="./js/tour-core.js"></script><!-- 단계별 안내 공용 엔진 (DYTOUR) -->
     <script src="./js/edu-tour.js"></script>
@@ -44,12 +45,14 @@
                     document.body.setAttribute('data-dy-page', 'edu-sup');
                     document.body.setAttribute('data-back-href', 'edu-sup.html');
                     document.body.setAttribute('data-back-label', '관리감독자 정기교육 목록');
+                    document.body.setAttribute('data-page-subtitle', '참석 확인 · 이수증 · 서명부 · 출장 결과 보고서를 처리합니다.');
                 }
             } catch (e) {}
         })();
         document.addEventListener('DOMContentLoaded', function () {
             window.EDURD.init('erd-root');
-            window.EDUTOUR.boot();
+            var sup = document.body.getAttribute('data-dy-page') === 'edu-sup';
+            window.EDUTOUR.boot(sup ? { bar: false } : undefined);
         });
     </script>
 </body>

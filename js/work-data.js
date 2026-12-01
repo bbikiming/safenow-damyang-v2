@@ -201,7 +201,7 @@
             try {
                 var seen = {}, out = [];
                 global.DYEDU.workers().forEach(function (w) {
-                    if (w.active === false || w.category === 'OFFICE') return;
+                    if (w.active === false || (w.category === 'OFFICE' && !(w.duties || []).length)) return;   /* 현업업무를 고른 인사 연동 공무원은 대상이다 */
                     if (!w.deptId || seen[w.deptId]) return;
                     seen[w.deptId] = 1; out.push(w.deptId);
                 });
@@ -514,14 +514,12 @@
                     var row = E.deptSummary(end2).filter(function (r) { return r.deptId === deptId; })[0];
                     return !!row && row.total > 0 && row.pct >= 100;
                 }
-                /* 관리감독자 정기교육 — 그 해 SUP_REG 교육에 그 부서가 신청했는가 */
+                /* 관리감독자 정기교육 — 그 부서 대상자가 모두 완료했는가(집합 + 우편) */
                 if (arg === 'supervisor') {
                     var y = String(periodKey).slice(0, 4);
-                    return E.enrolls().some(function (en) {
-                        if (en.deptId !== deptId) return false;
-                        var c = E.courseOf(en.courseId);
-                        return c && c.kind === 'SUP_REG' && String(c.date || '').slice(0, 4) === y;
-                    });
+                    /* 그 부서 올해 대상 전원이 완료 — 대상이 없으면 판정하지 않는다(§14-2) */
+                    var sc = E.supDeptCount(deptId, +y);
+                    return sc.total ? sc.done === sc.total : null;
                 }
             }
             /* 위험성평가 — 정기평가 1건이 연 단위라 periodKey 의 연도로 찾는다 */

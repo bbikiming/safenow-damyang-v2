@@ -64,6 +64,7 @@
         var open = E().enrollOpen(c);
         var flow2 = E().isFlow2(c);
         var owner = E().isOwnerStaff();
+        var sup = E().isSupGroup(c);
         var me = global.DYROLE && global.DYROLE.current ? global.DYROLE.current() : null;
         var myDept = me ? me.deptId : '';
         var ownerDeptId = (global.DYROLE && global.DYROLE.OWNER_DEPT) || 'safety';
@@ -73,7 +74,7 @@
             : c.status === 'DONE'
             ? '<span class="chip-status chip-sm ' + V().toneOf('완료') + '">완료</span>'
             : open
-            ? '<span class="chip-status chip-sm ' + V().toneOf('진행중') + '">등록부 받는 중</span>'
+            ? '<span class="chip-status chip-sm ' + V().toneOf('진행중') + '">' + (sup ? '참석 확인 전' : '등록부 받는 중') + '</span>'
             : '<span class="chip-status chip-sm ' + V().toneOf('예정') + '">교육 전</span>';
         var due = E().enrollDue(c), dueLeft = due ? V().daysTo(due) : null;
         var enrolls = E().enrolls(c.id);
@@ -98,8 +99,12 @@
                 actions += c.trip
                     ? ' <span class="chip-status chip-sm ' + V().toneOf('완료') + '">출장 보고 완료</span> <button type="button" class="btn btn-outline" onclick="EDURD.openTrip()">출장 결과 보고서 수정</button>'
                     : ' <button type="button" class="btn btn-primary" data-tour="edu-trip" onclick="EDURD.openTrip()">출장 결과 보고서 작성</button>';
-                if (open && E().canActCourse(c)) actions += ' <button type="button" class="btn btn-outline" data-tour="close" onclick="EDURD.closeCourse()">교육 종료 처리</button>';
+                if (sup) actions += EDUSUP.detailActions(c, open);
+                else if (open && E().canActCourse(c)) actions += ' <button type="button" class="btn btn-outline" data-tour="close" onclick="EDURD.closeCourse()">교육 종료 처리</button>';
             }
+        } else if (sup) {
+            /* 관리감독자 — 부서는 등록부를 올리지 않는다(이수증은 아래 표의 줄에서) · 이 흐름 전 교육도 참석 확인은 정정한다 */
+            actions = EDUSUP.detailActions(c, open);
         } else if (c.status === 'OPEN' && open && E().canActOwnDept(myDept) && !owner) {
             /* 부서 담당자 — 우리 부서 등록부 하나 */
             if (!myTarget) actions = '<span class="file-hint">우리 부서는 이 교육 대상자가 없습니다.</span>';
@@ -121,8 +126,8 @@
         var tripSum = '';
         if (flow2 && ownerView && c.trip) {
             var tp = (c.trip.files || []).filter(function (f) { return f.slot === 'photo'; }).length;
-            tripSum = '<div class="edu-detail-files">🧾 출장 결과 보고서 — 참석 인원 약 <b>' + esc(c.trip.headcount) + '</b>명 · 교육 자료 ' + ((c.trip.files || []).length - tp) + '건 · 교육 사진 ' + tp + '장 · ' + esc(c.trip.by || '') + ' ' + esc(String(c.trip.at || '').slice(0, 16)) +
-                (c.trip.files && c.trip.files.length ? '<div style="margin-top:4px;">' + FORM().fileLinks(c.trip.files.filter(function (f) { return f.slot !== 'photo'; })) + ' ' + FORM().fileLinks(c.trip.files.filter(function (f) { return f.slot === 'photo'; }), '📷') + '</div>' : '') + '</div>';
+            tripSum = '<div class="edu-detail-files">🧾 출장 결과 보고서 — 참석 인원 약 <b>' + esc(c.trip.headcount) + '</b>명 · 교육 자료 ' + ((c.trip.files || []).length - tp) + '건 · 교육 사진 ' + tp + '건 · ' + esc(c.trip.by || '') + ' ' + esc(String(c.trip.at || '').slice(0, 16)) +
+                (c.trip.files && c.trip.files.length ? '<div style="margin-top:4px;">' + FORM().fileLinks(c.trip.files.filter(function (f) { return f.slot !== 'photo'; })) + ' ' + c.trip.files.filter(function (f) { return f.slot === 'photo'; }).map(tripPhotoLink).join(' ') + '</div>' : '') + '</div>';
         }
         var summary =
             '<div class="edu-detail-head">' +
@@ -133,11 +138,11 @@
                     '<span>시간 <b>' + c.hours + 'h</b>' + (sessions.length > 1 ? ' (' + sessions.length + '일 합계)' : '') + '</span>' +
                     '<span>강사 <b>' + esc(c.instructor || '-') + '</b></span>' +
                     '<span>장소 <b>' + esc(c.place || '-') + '</b></span>' +
-                    '<span>등록 <b>' + deptCnt + '개 부서 · ' + enrolledCnt + '명</b></span>' +
-                    (c.status === 'OPEN' && due ? '<span>등록 기한 <b>' + esc(due) + '</b>' + (open ? (dueLeft >= 0 ? ' (D-' + dueLeft + ')' : ' (D+' + (-dueLeft) + ' · 기한 지남)') : '') + '</span>' : '') +
+                    (sup ? '<span>' + (c.status === 'DONE' ? '참석 <b>' + enrolledCnt : '선택 <b>' + E().supRoster(c).length) + '명</b></span>' : '<span>등록 <b>' + deptCnt + '개 부서 · ' + enrolledCnt + '명</b></span>') +
+                    (!sup && c.status === 'OPEN' && due ? '<span>등록 기한 <b>' + esc(due) + '</b>' + (open ? (dueLeft >= 0 ? ' (D-' + dueLeft + ')' : ' (D+' + (-dueLeft) + ' · 기한 지남)') : '') + '</span>' : '') +
                 '</div>' +
                 /* 교육 전에는 등록 수단 대신 «언제부터»를 밝힌다 — 서명은 참석한 뒤에 받는다 */
-                (c.status === 'OPEN' && !open
+                (!sup && c.status === 'OPEN' && !open
                     ? '<div class="check-notice" style="margin-top:8px;">교육이 끝난 뒤(<b>' + esc(E().lastSessionDate(c)) + '</b>부터) 각 부서 담당자가 참석자 등록부를 올립니다 — 참석자 · 실제 참석시간 · 서명부 스캔. 등록 기한 ' + esc(due) + '.</div>'
                     : '') +
                 /* 다회차 교육은 회차별 일자·시간을 펼쳐 보여준다 (합계만 보이면 일정 확인이 불가) */
@@ -161,7 +166,7 @@
         var ghost = [];
         if (ownerView && flow2 && (open || c.status === 'DONE')) {
             var hasRow = {}; allEnrolls.forEach(function (e) { if (e.status !== 'CANCELLED') hasRow[e.deptId] = 1; });
-            E().courseTargetDepts(c).forEach(function (d) { if (!hasRow[d]) ghost.push(d); });
+            if (!sup) E().courseTargetDepts(c).forEach(function (d) { if (!hasRow[d]) ghost.push(d); });
         }
         var ghostRows = ghost.map(function (d) {
             var na = E().noAttendOf(c.id, d);
@@ -236,13 +241,14 @@
 
         /* 관리·감독 계층에는 처리 수단 대신 누가 하는지를 밝힌다(담당자에게는 '') */
         var ro = global.DYROLE && global.DYROLE.readOnlyNote ? global.DYROLE.readOnlyNote('참석자 등록·종료 처리') : '';
-        state.mount.innerHTML = ro + summary + enrollTable + histCard;
+        state.mount.innerHTML = ro + summary + (sup ? EDUSUP.detailTable(c) : enrollTable) + histCard;
     }
 
     /* =============== 참석자 등록부 등록 =============== */
     function openApply() {
         var c = E().courseOf(state.courseId);
         if (!E().canRegister()) { deny(E().defaultDeptId()); return; }
+        if (E().isSupGroup(c)) { toast('관리감독자 교육은 재난안전과가 참석을 확인하고 부서는 이수증만 등록합니다.'); return; }
         /* 완료 교육의 정정 등록부는 언제든, 접수 중 교육은 끝난 뒤에만 받는다 */
         if (c && c.status === 'OPEN' && !E().enrollOpen(c)) { toast('교육이 끝난 뒤(' + E().lastSessionDate(c) + '부터) 참석자 등록부를 올립니다.'); return; }
         /* 부서는 누구든 소속 부서로 고정 — 대리 등록 없음(2026-11-16) */
@@ -266,7 +272,7 @@
             return '<label class="edu-tg-member"><input type="checkbox"' + ck +
                 ' onchange="EDURD.applyToggle(\'' + w.id + '\', this.checked)">' +
                 '<span>' + esc(w.name) + '</span>' +
-                '<span style="color:var(--text-gray);font-size:var(--fs-12);">' + esc(E().catLabel(w.category)) + '</span>' +
+                '<span style="color:var(--text-gray);font-size:var(--fs-12);">' + esc(E().workLabel(w)) + '</span>' +
             '</label>';
         }).join('') : '<div style="color:var(--text-gray);font-size:var(--fs-12);padding:8px;">이 부서에 대상자가 없습니다.</div>';
         var body =
@@ -344,6 +350,7 @@
     function applyAttachSign() { applyPickSign([{ name: E().deptName(G.deptId) + '_' + dayKey(E().courseOf(state.courseId)) + '_참석자서명부.pdf' }]); }
     function applyClearSign() { captureApply(); G.signFile = ''; G.signFid = ''; renderApply(); }
     function doApply() {
+        if (!G || E().isSupGroup(E().courseOf(state.courseId))) return;
         if (!E().canActOwnDept(G.deptId)) { denyOwn(G.deptId); return; }
         captureApply();
         var ids = Object.keys(G.workerIds).filter(function (k) { return G.workerIds[k]; });
@@ -395,7 +402,7 @@
         if (!e) return false;
         /* 이 화면은 집합교육만 다룬다 — 부서 실시 교육은 목록의 [등록 취소] 하나(D-1), 인사기록 이관 기록은 다시 만들 수 없어 지우지 않는다 */
         var oc = E().courseOf(e.courseId);
-        if (!oc || !E().isGroupCourse(oc) || oc.imported) return false;
+        if (!oc || !E().isGroupCourse(oc) || oc.imported || E().isSupGroup(oc)) return false;
         /* 2026-11-16 뒤 규칙으로 올린 등록부(flow 2)는 그 부서 담당자만 — 재난안전과가 남의 부서 등록부를 거두지 않는다.
            옛 등록부(재난안전과 일괄·대리 등록)는 종전대로 — 일괄 등록 줄은 올린 쪽(재난안전과)이 고친다 */
         if (e.flow === 2) return E().canActOwnDept(e.deptId);
@@ -445,7 +452,7 @@
     function applySignFrom(v) { captureApply(); G.signFrom = v; G.why = ''; renderApply(); }
     /* =============== 참석자 없음 — 할 일을 끝낸다 =============== */
     function setNoAttend() {
-        var c = E().courseOf(state.courseId); if (!c || !G) return;
+        var c = E().courseOf(state.courseId); if (!c || !G || E().isSupGroup(c)) return;
         if (!E().canActOwnDept(G.deptId)) { denyOwn(G.deptId); return; }
         /* 종료 뒤에도 — 등록부 할 일이 남으므로 끝낼 수단도 남긴다(11-17 개발 확인 요청 3-2) */
         if (c.status === 'CANCELLED') { toast('취소된 교육입니다.'); return; }
@@ -475,10 +482,10 @@
     function renderSign() {
         var c = E().courseOf(state.courseId);
         V().openModal('서명부 올리기 — ' + esc(c.desc),
-            '<p class="file-hint" style="margin:0 0 8px;">교육 때 받은 서명부를 한 번 올리면 부서가 등록부 창에서 «재난안전과가 올린 서명부 사용»으로 골라 씁니다(파일을 새로 받지 않습니다).</p>' +
+            '<p class="file-hint" style="margin:0 0 8px;">' + (E().isSupGroup(c) ? '교육 때 받은 참석자 서명부를 올립니다.' : '교육 때 받은 서명부를 한 번 올리면 부서가 등록부 창에서 «재난안전과가 올린 서명부 사용»으로 골라 씁니다(파일을 새로 받지 않습니다).') + '</p>' +
             (SG.file ? '<span style="font-weight:var(--fw-bold);font-size:var(--fs-12);">' + FORM().fileLink({ name: SG.file, fid: SG.fid || '' }) + '</span> <button type="button" class="btn btn-sm btn-outline" onclick="EDURD.signClear()" aria-label="서명부 지우기">×</button>'
                 : V().uploadDrop('<b>서명부 스캔을 끌어다 놓거나 눌러서 선택</b>', null, { hint: true, pick: 'EDURD.signPickFiles' })),
-            '<button type="button" class="btn btn-outline" onclick="EDURD.signSkip()">필요 없음(부서가 따로 받음)</button>' +
+            '<button type="button" class="btn btn-outline" onclick="EDURD.signSkip()">' + (E().isSupGroup(c) ? '필요 없음' : '필요 없음(부서가 따로 받음)') + '</button>' +
             '<button type="button" class="btn btn-secondary" onclick="DYV2.closeModal()">닫기</button>' +
             '<button type="button" class="btn btn-primary" onclick="EDURD.doSign()">저장</button>');
     }
@@ -493,6 +500,7 @@
         /* 아직 등록부를 안 올린 대상 부서에 알린다 — 그 부서는 이걸로 할 일이 있다 */
         var L = global.DYLayout, n = 0;
         E().courseTargetDepts(c).forEach(function (d) {
+            if (E().isSupGroup(c)) return;
             if (d === ((global.DYROLE && global.DYROLE.OWNER_DEPT) || 'safety') || enrollOfDept(d) || E().noAttendOf(c.id, d)) return;
             try { if (L && L.ntfPush) { L.ntfPush({ cat: 'edu', catLabel: '교육', toDept: d, title: '서명부가 올라왔습니다 — ' + c.desc + ' · 참석자 등록부를 올려 주세요', href: 'edu-reg-detail.html?id=' + encodeURIComponent(c.id) + '&apply=1', work: 'my-work.html', basis: 'osh-29' }); n++; } } catch (e) {}
         });
@@ -501,7 +509,7 @@
     function signSkip() {
         var c = E().courseOf(state.courseId); if (!c || !E().isOwnerStaff()) return;
         E().setSignSheet(c.id, { skip: true, by: actor() });
-        V().closeModal(); toast('서명부는 부서가 따로 올립니다.'); render();
+        V().closeModal(); toast(E().isSupGroup(c) ? '서명부 없이 끝냈습니다.' : '서명부는 부서가 따로 올립니다.'); render();
     }
     /* =============== 출장 결과 보고서 (재난안전과 — 교육 자료 · 교육 사진 · 참석 인원) ===============
      * 공문은 걷었다(2026-11-23 D-2 — 보고서는 남긴다). 저장하면 끝이고 언제든 고친다. */
@@ -520,33 +528,35 @@
     function renderTrip() {
         var c = E().courseOf(state.courseId);
         var list = function (arr, kind) {
-            return arr.map(function (f, i) { return '<div style="font-size:var(--fs-12);">' + FORM().fileLink(f, kind === 'photos' ? '📷' : null) + (f.ref ? ' <span class="file-hint">등록 때 올린 파일</span>' : '') +
+            return arr.map(function (f, i) { return '<div style="font-size:var(--fs-12);">' + (kind === 'photos' ? tripPhotoLink(f) : FORM().fileLink(f)) + (f.ref ? ' <span class="file-hint">등록 때 올린 파일</span>' : '') +
                 ' <button type="button" class="btn btn-sm btn-outline" onclick="EDURD.tripDel(\'' + kind + '\',' + i + ')" aria-label="빼기">×</button></div>'; }).join('');
         };
         V().openModal('출장 결과 보고서 — ' + esc(c.desc),
             '<div class="edu-modal-row"><label class="form-label">교육 자료 <span style="color:var(--status-danger-fg)">*</span></label>' + list(TR.files, 'files') +
                 V().uploadDrop('<b>교육 자료를 끌어다 놓거나 눌러서 선택</b>', null, { hint: true, multiple: true, pick: 'EDURD.tripPickFiles' }) + '</div>' +
             '<div class="edu-modal-row"><label class="form-label">교육 사진 <span style="color:var(--status-danger-fg)">*</span></label>' + list(TR.photos, 'photos') +
-                V().uploadDrop('<b>교육 사진을 끌어다 놓거나 눌러서 선택</b>', null, { hint: true, multiple: true, profile: 'image', pick: 'EDURD.tripPickPhotos' }) + '</div>' +
+                V().uploadDrop('<b>교육 사진을 끌어다 놓거나 눌러서 선택</b>', null, { hint: true, multiple: true, pick: 'EDURD.tripPickPhotos' }) +
+                '<p class="file-hint">사진 파일이나, 사진을 넣은 한글 · PDF · PPT 파일을 올립니다.</p></div>' +
             '<div class="edu-modal-row"><label class="form-label" for="erd-trip-n">참석 인원 <span style="color:var(--status-danger-fg)">*</span></label>' +
                 '<div style="display:flex;align-items:center;gap:8px;"><input type="number" class="form-input" id="erd-trip-n" min="1" value="' + esc(TR.headcount) + '" style="width:120px;"> 명 ' +
-                '<span class="file-hint">대략적인 수 · 참고: 등록부 기준 ' + enrolledCount(c) + '명(현재)</span></div>' +
-                '<p class="file-hint">참석 인원은 보고용입니다 — 이수는 부서 등록부로 셉니다.</p></div>',
+                '<span class="file-hint">대략적인 수 · 참고: ' + (E().isSupGroup(c) ? '참석 확인' : '등록부') + ' 기준 ' + enrolledCount(c) + '명(현재)</span></div>' +
+                '<p class="file-hint">참석 인원은 보고용입니다 — 이수는 ' + (E().isSupGroup(c) ? '참석 확인과 이수증' : '부서 등록부') + '으로 셉니다.</p></div>',
             '<button type="button" class="btn btn-secondary" onclick="DYV2.closeModal()">닫기</button>' +
             '<button type="button" class="btn btn-primary" onclick="EDURD.doTrip()">저장</button>');
     }
+    /* 교육 사진 칸은 사진 파일과 사진을 넣은 문서(한글·PDF·PPT 등)를 함께 받는다(2026-11-30) — 아이콘만 가른다 */
+    function tripPhotoLink(f) { return FORM().fileLink(f, V().isImageFile(f) ? '📷' : '📎'); }
     function tripCap() { var el = document.getElementById('erd-trip-n'); if (el && TR) TR.headcount = el.value; }
-    function tripAdd(kind) {
-        tripCap();
-        var c = E().courseOf(state.courseId), day = String(c.date || '').replace(/-/g, '');
-        if (kind === 'photos') TR.photos.push({ name: day + '_교육사진_' + (TR.photos.length + 1) + '.jpg', slot: 'photo' });
-        else TR.files.push({ name: day + '_교육자료_' + (TR.files.length + 1) + '.pdf', slot: 'material' });
-        renderTrip();
-    }
     /* 실제 파일 — 받아 두고 이름을 누르면 내려받는다 */
     function tripPick(kind, items) {
         tripCap();
-        (items || []).forEach(function (it) { var k = FORM().keep(it); k.slot = kind === 'photos' ? 'photo' : 'material'; TR[kind].push(k); });
+        /* 칸마다 최대 개수 — 나눠 올려도 넘지 않게 여기서 센다(acceptFiles 가 한 번에 고른 것에서 뺀 수도 더해 안내한다) */
+        var max = V().FILE_LIMITS.maxCount, over = (items && items.dropped) || 0;
+        (items || []).forEach(function (it) {
+            if (TR[kind].length >= max) { over++; return; }
+            var k = FORM().keep(it); k.slot = kind === 'photos' ? 'photo' : 'material'; TR[kind].push(k);
+        });
+        if (over) toast('첨부는 최대 ' + max + '개까지 가능합니다. ' + over + '개는 올리지 않았습니다.');
         renderTrip();
     }
     function tripPickFiles(items) { tripPick('files', items); }
@@ -568,6 +578,7 @@
     /* =============== 교육 종료 처리 =============== */
     function closeCourse() {
         var c = E().courseOf(state.courseId); if (!c) return;
+        if (E().isSupGroup(c)) { EDUSUP.openAttend(c.id); return; }
         /* 종료 처리는 되돌릴 수 없다 — 그 교육을 연 쪽(집합교육 = 재난안전과 담당자)만 한다 */
         if (!E().canActCourse(c)) { deny(E().courseDeptOf(c)); return; }
         if (!E().enrollOpen(c)) { toast('교육이 끝난 뒤 종료 처리합니다.'); return; }
@@ -593,7 +604,7 @@
             '<button type="button" class="btn btn-primary" onclick="EDURD.doClose()">종료 처리</button>');
     }
     function doClose() {
-        var c = E().courseOf(state.courseId); if (!c) return;
+        var c = E().courseOf(state.courseId); if (!c || E().isSupGroup(c)) return;
         if (!E().canActCourse(c)) { V().closeModal(); deny(E().courseDeptOf(c)); return; }
         if (c.status === 'DONE') { V().closeModal(); toast('이미 종료 처리된 교육입니다.'); return; }
         /* 교육 전에는 종료하지 않는다 — 진입(closeCourse)과 같은 판정을 저장에서도 본다 */
@@ -615,6 +626,7 @@
         if (!state.mount) return;
         var qs = new URLSearchParams(location.search);
         state.courseId = qs.get('id');
+        if (global.EDUSUP) EDUSUP.init(render);
         render();
         /* 목록·내 할일에서 바로 그 창으로 — 등록부 창(?apply=1) · 출장 결과 보고서(?trip=1) */
         var c = E().courseOf(state.courseId);
@@ -627,7 +639,7 @@
         confirmCancel: confirmCancel, doCancel: doCancel, remind: remind,
         applySignFrom: applySignFrom, setNoAttend: setNoAttend, undoNoAttend: undoNoAttend,
         openSign: openSign, signPick: signPick, signPickFiles: signPickFiles, signClear: signClear, doSign: doSign, signSkip: signSkip,
-        openTrip: openTrip, tripAdd: tripAdd, tripPickFiles: tripPickFiles, tripPickPhotos: tripPickPhotos, tripDel: tripDel, doTrip: doTrip,
+        openTrip: openTrip, tripPickFiles: tripPickFiles, tripPickPhotos: tripPickPhotos, tripDel: tripDel, doTrip: doTrip,
         closeCourse: closeCourse, doClose: doClose
     };
 })(window);

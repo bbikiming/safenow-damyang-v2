@@ -71,7 +71,29 @@
                 (all.length ? '조건에 맞는 기타 교육이 없습니다.' : '등록된 기타 교육이 없습니다.') + '</div></div>';
         /* 관리·감독 계층에는 등록·수정 수단 대신 누가 하는지를 밝힌다(담당자에게는 '') */
         var ro = global.DYROLE && global.DYROLE.readOnlyNote ? global.DYROLE.readOnlyNote('기타 교육 등록·수정') : '';
-        state.mount.innerHTML = criteriaHtml() + ro + ownerNote + head + cards;
+        state.mount.innerHTML = changeTargetsHtml() + criteriaHtml() + ro + ownerNote + head + cards;
+    }
+
+    /* 작업내용 변경 시 교육을 받아야 하는 사람 — 화면을 열면 바로 보인다(2026-11-30 15:56 통화 «그 기타 교육에도 지금 뭐 안
+     * 보여요»). 명단에서 담당 업무를 바꾼 사람이 여기 오르고 교육을 채우면 빠진다. 0명이면 그리지 않는다 */
+    function changeTargetsHtml() {
+        if (E().etcTypes(SUP_MODE).indexOf(E().CHANGE_EDU) === -1) return '';
+        var R = global.DYROLE;
+        var ws = E().changePending('', SUP_MODE).filter(function (w) { return !R || !R.inScope || R.inScope(w.deptId); });
+        if (!ws.length) return '';
+        ws.sort(function (a, b) { return (E().canActOwnDept(b.deptId) ? 1 : 0) - (E().canActOwnDept(a.deptId) ? 1 : 0); });   /* 우리 부서 먼저 */
+        var mine = ws.filter(function (w) { return E().canActOwnDept(w.deptId); });
+        var rows = ws.slice(0, 5).map(function (w) {
+            var l = w.dutyLog[w.dutyLog.length - 1], rec = E().changeEduRecord(w.id, l.at, l);
+            return '<tr><td class="edu-name">' + esc(w.name) + '</td><td>' + esc(E().deptName(w.deptId)) + '</td><td>' + esc(l.at) + '</td>' +
+                '<td>' + esc(dutyNames(l.from)) + ' → <b>' + esc(dutyNames(l.to)) + '</b></td>' +
+                '<td>' + (rec ? '<span class="chip-status chip-sm warning">시간 미달</span> ' + rec.got + ' / ' + rec.need + 'h' : '<span class="chip-status chip-sm warning">미이수</span>') + '</td>' +
+                '<td class="col-action">' + (E().canActOwnDept(w.deptId) ? '<button type="button" class="btn btn-outline btn-sm" onclick="EDUE.openCreate({type:\'change\', worker:\'' + w.id + '\'})">교육 등록</button>' : '') + '</td></tr>';
+        }).join('');
+        return '<div class="edu-card"><div class="edu-card-title">작업내용 변경 시 교육을 받아야 하는 사람 <span class="chip-status chip-sm warning">' + ws.length + '명</span>' +
+                (mine.length > 1 ? '<button type="button" class="btn btn-primary btn-sm" style="margin-left:auto;" onclick="EDUE.openCreate({type:\'change\'})">' + mine.length + '명 함께 교육 등록</button>' : '') + '</div>' +
+            '<div class="edu-scroll"><table class="table-figma table-compact"><thead><tr><th>이름</th><th>부서</th><th>변경일</th><th>담당 업무 변경</th><th>교육</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+            '<p style="margin:8px 0 0;font-size:var(--fs-12);">' + (ws.length > 5 ? '외 ' + (ws.length - 5) + '명 · ' : '') + '<a class="edu-cancel-link" href="worker-change.html?edu=todo">작업내용 변경 이력에서 보기</a></p></div>';
     }
 
     /* 해당 여부 판단 기준 — 목록 상단 상시 노출 (2026-07-30 회의).
@@ -170,15 +192,16 @@
             /* 기본 부서는 로그인한 사람의 소속 — 목록 첫 부서를 기본으로 두면 남의 부서 명의로 저장된다 */
             etcType: E().etcTypes(SUP_MODE)[0], deptId: E().defaultDeptId(),
             date: E().today(), time: '10:00', hours: 2, instructor: '', place: '', desc: '',
-            files: [], workerIds: {}, specialWorkNos: {}, specialWorkOtherReason: ''
+            files: [], auto: {}, workerIds: {}, specialWorkNos: {}, specialWorkOtherReason: ''
         };
         /* 현업근로자 관리 › 작업내용 변경 이력의 [기타 교육 등록] — ?type=change&worker=ID */
         if (preset && preset.type === 'change' && E().etcTypes(SUP_MODE).indexOf(E().CHANGE_EDU) !== -1) {
-            F.etcType = E().CHANGE_EDU; F.desc = '작업내용 변경 시 안전보건교육';
+            F.etcType = E().CHANGE_EDU; F.desc = F.autoDesc = '작업내용 변경 시 안전보건교육';
             /* 그 창의 모집단 사람만 — 관리감독자 창에 현업근로자를 넣으면 보이지 않는 선택이 저장을 막는다 */
             if (preset.worker && pickWorkers(F.deptId).some(function (w) { return w.id === preset.worker; })) F.workerIds[preset.worker] = true;
         }
-        preselectChange();
+        /* 한 사람의 [교육 등록]으로 왔으면 그 사람만 — 나머지 변경자는 맨 위에 보이고 고를 수 있다 */
+        if (!(preset && preset.worker && F.workerIds[preset.worker])) preselectChange();
         renderCreate();
     }
     /* [수정]·[삭제]·[상세]는 걷었다(2차 통화). 고치는 길은 [등록 취소](묶음 전체) 후 다시 등록 하나 —
@@ -241,20 +264,23 @@
         var member = function (w) {
             var ck = F.workerIds[w.id] ? ' checked' : '';
             var log = pendIds[w.id] ? (w.dutyLog || [])[w.dutyLog.length - 1] : null;
-            return '<label class="edu-tg-member"><input type="checkbox"' + ck +
+            /* 목록은 두 칸 격자다 — 업무 변경 줄과 묶음 제목은 한 줄을 다 쓴다(is-wide · edu-tg-sub) */
+            return '<label class="edu-tg-member' + (log ? ' is-wide' : '') + '"><input type="checkbox"' + ck +
                 ' onchange="EDUE.toggleTarget(\'' + w.id + '\', this.checked)">' +
-                '<span>' + esc(w.name) + '</span>' +
-                '<span style="color:var(--text-gray);font-size:var(--fs-12);">' + esc(E().catLabel(w.category)) +
-                    (log ? ' · ' + esc(log.at) + ' 업무 변경 ' + esc(dutyNames(log.from)) + ' → ' + esc(dutyNames(log.to)) : '') + '</span>' +
+                '<span class="edu-tg-nm">' + esc(w.name) + '</span>' +
+                '<span style="color:var(--text-gray);font-size:var(--fs-12);">' +
+                    (log ? esc(dutyNames(log.from)) + ' → <b>' + esc(dutyNames(log.to)) + '</b> · ' + esc(log.at) + ' 변경' : esc(E().workLabel(w))) + '</span>' +
             '</label>';
         };
         var pendList = ws.filter(function (w) { return pendIds[w.id]; });
         var rest = ws.filter(function (w) { return !pendIds[w.id]; });
         var rows = ws.length
-            ? (pendList.length ? '<div class="file-hint" style="margin:2px 0 4px;"><b>작업내용 변경 후 미이수 ' + pendList.length + '명</b></div>' + pendList.map(member).join('') +
-                  (rest.length ? '<div class="file-hint" style="margin:8px 0 4px;">그 밖의 사람</div>' : '') : '') + rest.map(member).join('')
+            ? (pendList.length ? '<div class="edu-tg-sub"><b>작업내용 변경 후 미이수 ' + pendList.length + '명</b></div>' + pendList.map(member).join('') +
+                  (rest.length ? '<div class="edu-tg-sub">그 밖의 사람</div>' : '') : '') + rest.map(member).join('')
             : '<div style="color:var(--text-gray);font-size:var(--fs-12);padding:8px;">이 부서에 대상자가 없습니다.</div>';
 
+        /* 건설업 기초안전보건교육은 등록된 교육기관이 한다(산안법 §31) — «관리감독자가 교육»을 쓰지 않는다 */
+        var noInst = SUP_MODE || F.etcType === '건설업 기초안전보건교육';
         var body =
             '<div class="edu-modal-row-2">' +
                 '<div><label class="form-label" for="ee-type">교육 분류 <span style="color:var(--status-danger-fg)">*</span></label>' +
@@ -271,14 +297,15 @@
             typeGuideHtml(F.etcType) + specialWorksPickerHtml() +
             '<div class="edu-modal-row-2">' +
                 '<div><label class="form-label" for="ee-date">일자 <span style="color:var(--status-danger-fg)">*</span></label>' +
-                    '<input type="date" class="form-input" id="ee-date" value="' + esc(F.date) + '"></div>' +
+                    '<input type="date" class="form-input" id="ee-date" max="' + E().today() + '" value="' + esc(F.date) + '"></div>' +
                 '<div><label class="form-label" for="ee-time">시작 시각 <span style="color:var(--status-danger-fg)">*</span></label>' +
                     '<input type="time" class="form-input" id="ee-time" value="' + esc(F.time) + '"></div>' +
             '</div>' +
             '<div class="edu-modal-row"><label class="form-label" for="ee-hours">교육 시간(h) <span style="color:var(--status-danger-fg)">*</span></label>' +
-                '<input type="number" class="form-input" id="ee-hours" value="' + F.hours + '" style="max-width:120px;"></div>' +
+                '<input type="number" class="form-input" id="ee-hours" min="0.1" step="0.1" value="' + F.hours + '" style="max-width:120px;"></div>' +
             '<div class="edu-modal-row"><label class="form-label" for="ee-inst">강사</label>' +
-                '<input type="text" class="form-input" id="ee-inst" value="' + esc(F.instructor) + '"></div>' +
+                '<input type="text" class="form-input" id="ee-inst" value="' + esc(F.instructor) + '"' + EDUFORM.instructorAria(noInst, 'ee-inst') + '>' +
+                EDUFORM.instructorNote(noInst, 'ee-inst') + '</div>' +
             '<div class="edu-modal-row"><label class="form-label" for="ee-place">장소</label>' +
                 '<input type="text" class="form-input" id="ee-place" value="' + esc(F.place) + '"></div>' +
             '<div class="edu-modal-row"><label class="form-label" for="ee-desc">제목 <span style="color:var(--status-danger-fg)">*</span></label>' +
@@ -310,10 +337,16 @@
     /* «작업내용 변경 시 교육»을 고르면 변경 후 미이수자를 미리 고른다(나머지 사람도 고를 수 있다 — 막지 않는다) */
     function preselectChange() {
         if (F.etcType !== E().CHANGE_EDU) return;
-        E().changePending(F.deptId, SUP_MODE).forEach(function (w) { F.workerIds[w.id] = true; });
+        E().changePending(F.deptId, SUP_MODE).forEach(function (w) { if (!F.workerIds[w.id]) { F.workerIds[w.id] = true; F.auto[w.id] = true; } });
     }
-    function pickType(v) { captureCreate(); F.etcType = v; preselectChange(); renderCreate(); }
-    function toggleTarget(id, on) { captureCreate(); if (on) F.workerIds[id] = true; else delete F.workerIds[id]; renderCreate(); }
+    function pickType(v) { captureCreate(); F.etcType = v;
+        /* 다른 분류로 바꾸면 자동으로 골랐던 사람은 푼다(남의 교육 대상자로 저장되지 않게) */
+        Object.keys(F.auto).forEach(function (id) { delete F.workerIds[id]; }); F.auto = {};
+        /* 채워 준 제목도 그 분류의 것이다 — 고쳐 쓴 제목은 두고, 그대로면 비운다(되돌아오면 다시 채운다) */
+        if (F.autoDesc && v !== E().CHANGE_EDU && F.desc === F.autoDesc) F.desc = '';
+        else if (F.autoDesc && v === E().CHANGE_EDU && !F.desc) F.desc = F.autoDesc;
+        preselectChange(); renderCreate(); }
+    function toggleTarget(id, on) { captureCreate(); if (on) F.workerIds[id] = true; else delete F.workerIds[id]; delete F.auto[id]; renderCreate(); }
     function toggleSpecialWork(no, on) { captureCreate(); if (on) F.specialWorkNos[String(no)] = true; else delete F.specialWorkNos[String(no)]; renderCreate(); }
     function toggleSpecialOther(on) { captureCreate(); F.specialWorkOtherReason = on ? (F.specialWorkOtherReason || '내용 입력 필요') : ''; renderCreate(); }
     function addFile(slot, items) { captureCreate(); EDUFORM.addFile(F, slot, items); renderCreate(); }
@@ -332,6 +365,10 @@
             return;
         }
         if (!F.date || !F.time || !F.hours || !F.desc) { toast('일자·시각·시간·제목을 모두 입력하세요.'); return; }
+        /* 저장하면 바로 이수다 — 아직 하지 않은 교육을 이수로 만들지 않는다 */
+        var dateWhy = E().doneDateIssue(F.date);
+        if (dateWhy) { toast(dateWhy); return; }
+        if (!(F.hours > 0)) { toast('교육 시간을 0보다 크게 입력하세요.'); return; }
         var specialNos = Object.keys(F.specialWorkNos || {}).filter(function (k) { return F.specialWorkNos[k]; });
         if (F.etcType === '특별교육' && !specialNos.length && !F.specialWorkOtherReason) { toast('특별교육 대상 작업을 1건 이상 선택하세요.'); return; }
         if (F.etcType === '특별교육' && F.specialWorkOtherReason === '내용 입력 필요') { toast('기타 대상 작업 내용을 입력하세요.'); return; }
@@ -343,6 +380,11 @@
            교육을 만들기 전에 본다 — 만든 뒤 등록부가 거절되면 대상자 없는 교육이 남는다. */
         var popWhy = E().populationIssue(courseKind(), ids);
         if (popWhy) { toast(popWhy); return; }
+        /* 변경일보다 앞선 교육은 이 변경의 교육으로 세지 않는다 — 저장한 뒤 «미이수»로 남지 않게 먼저 말한다 */
+        if (F.etcType === E().CHANGE_EDU) {
+            var early = E().changePending(F.deptId, SUP_MODE).filter(function (w) { return ids.indexOf(w.id) !== -1 && F.date < w.dutyLog[w.dutyLog.length - 1].at; });
+            if (early.length) { toast(early[0].name + ' 님의 작업내용 변경일(' + early[0].dutyLog[early[0].dutyLog.length - 1].at + ')보다 앞선 교육일입니다 — 일자를 확인하세요.'); return; }
+        }
         var c = E().addCourse({
             kind: courseKind(), etcType: F.etcType, deptId: F.deptId,
             date: F.date, time: F.time, hours: F.hours, instructor: F.instructor, place: F.place, desc: F.desc,
@@ -375,7 +417,11 @@
         render();
         var qs = new URLSearchParams(location.search);
         /* ?type=change&worker= — 작업내용 변경 이력에서 */
-        if (qs.get('type') === 'change' && E().canRegister()) setTimeout(function () { openCreate({ type: 'change', worker: qs.get('worker') || '' }); }, 0);
+        if (qs.get('type') === 'change' && E().canRegister()) {
+            setTimeout(function () { openCreate({ type: 'change', worker: qs.get('worker') || '' }); }, 0);
+            /* 한 번 열면 주소에서 걷는다 — 등록한 뒤 새로고침하면 같은 사람으로 등록 창이 또 열렸다 */
+            try { history.replaceState(null, '', location.pathname); } catch (e) {}
+        }
     }
     global.EDUE = {
         init: init, setF: setF, resetF: resetF,

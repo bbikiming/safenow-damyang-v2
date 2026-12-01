@@ -2014,6 +2014,7 @@
          * 대는 조문인데 그 단계는 노무사 협의 전까지 화면에서 걷었다 — 반기 점검의 도급 항목으로 옮기거나 되살릴 때 다시 붙인다. */
         'sbm-contract':      ['osh-67', 'osh-72', 'osh-73'],
         'sbm-comply':        ['csa-4', 'cse-5', 'csa-9', 'cse-11'],
+        'sbm-survey':        ['csa-4', 'cse-5', 'csa-9', 'cse-11'],
 
         /* 안전보건교육 — 교육 시간·과정 기준은 시행규칙 별표4가 정한다.
          * 기타교육 2화면은 **특별교육**을 등록받으므로 대상 작업을 정하는
@@ -2531,7 +2532,7 @@
         'sbm-policy': ['menu.html?m=policy'], 'sbm-org': ['menu.html?m=org'],
         'sbm-workenv': ['work-env.html', 'work-env-detail.html'],
         'sbm-health': ['health-exam.html', 'health-exam-detail.html'],
-        'sbm-contract': ['menu.html?m=contract'], 'sbm-comply': ['menu.html?m=comply'],
+        'sbm-contract': ['menu.html?m=contract'], 'sbm-comply': ['menu.html?m=comply'], 'sbm-survey': ['sbm-survey.html'],
         'edu-reg': ['edu-reg.html', 'edu-reg-detail.html'], 'edu-hire': ['edu-hire.html'],
         'edu-etc': ['edu-etc.html'], 'edu-sup': ['edu-sup.html'], 'edu-sup-etc': ['edu-sup-etc.html'],
         'edu-status': ['edu-status.html'], 'edu-workers': ['edu-workers.html'], 'worker-change': ['worker-change.html'],

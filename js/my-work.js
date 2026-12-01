@@ -384,6 +384,36 @@
             }
         } catch (e) {}
 
+        /* 온라인 이행점검 (2026-12-01) — 판정은 DYSV 한 곳이다. 이행점검(DEPTCHK) 카드와 따로 뜬다 —
+         * 같은 회차를 두 메뉴에서 모두 배포하면 카드가 둘이고, 제목의 메뉴 이름으로 가른다. */
+        try {
+            var SV = global.DYSV, DCV = global.DEPTCHK, meV = global.DYROLE && global.DYROLE.current ? global.DYROLE.current() : null;
+            var ownV = global.DYROLE && global.DYROLE.OWNER_DEPT;
+            if (SV && DCV && meV && state.deptId) SV.forms().forEach(function (f) {
+                if (!f.dist) return;
+                var lockV = SV.lockOf(f), lbl = SV.periodLabel(f.period).replace('년', '') + ' ' + SV.AXIS[f.axis] + ' 온라인 이행점검', dep = state.deptId;
+                var add = function (o) { out.push(Object.assign({ cat: 'comply', due: '', status: 'IN_PROGRESS', dept: dep, dept_label: D().deptName(dep), atype: 'menu', destLabel: '온라인 이행점검', remind: false }, o)); };
+                if (SV.isTarget(f, dep) && (state.deptView || meV.tier !== 'staff' || meV.deptId !== dep || DCV.workUids(dep).indexOf(meV.uid) !== -1)) {
+                    var dn = SV.submitted(f, dep), rp = SV.resp(f.id, dep), rt = SV.progressOf(f, dep) === '반려', cn = SV.counts(f, dep, true);
+                    if (dn || !lockV) add({
+                        id: 'SVY-SUB-' + f.id, title: lbl + ' — 작성 · 제출',
+                        sub: rt ? '반려: ' + rp.confirm.reason + ' — 고쳐서 다시 제출합니다' : '재난안전과 ' + f.dist.at + ' 배포 · 문항에 답해 제출합니다' + (cn.started ? ' · 답한 문항 ' + cn.answered + ' / ' + (cn.total == null ? '—' : cn.total) : ''),
+                        due: f.dist.due, status: dn ? 'DONE' : 'IN_PROGRESS', href: 'sbm-survey.html?form=' + f.id + '&dept=' + dep,
+                        action: dn ? '점검표 보기' : rt ? '다시 제출하러 가기' : cn.started ? '이어서 작성하기' : '작성하러 가기',
+                        doneDate: dn ? rp.submittedAt.slice(0, 10) : '', doneBy: dn ? rp.submittedBy : '',
+                        doneText: dn ? '제출 · ' + (rp.confirm.state === 'OK' ? '재난안전과 확인 완료' : '확인 대기') : ''
+                    });
+                }
+                if (dep !== ownV || meV.deptId !== ownV || lockV) return;
+                var sv = SV.summary(f);
+                /* 내가 검토할 수 있는 것만 센다 — 본인이 낸 응답은 본인이 검토하지 않는다 */
+                var wn = f.dist.targets.filter(function (x) { return SV.progressOf(f, x) === '확인 대기' && SV.canReview(f, x); }).length;
+                if (wn) add({ id: 'SVY-CFM-' + f.id, title: '온라인 이행점검 확인 대기 ' + wn + '건', sub: lbl + ' · 부서 응답을 보고 승인하거나 반려합니다' + (sv.none ? ' · 미제출 ' + sv.none + '개 부서' : ''), href: 'sbm-survey.html?form=' + f.id + '&tab=answers&st=wait', action: '확인하러 가기' });
+                var rd = SV.closeReady(f);
+                if (rd && DCV.isOwnerStaff()) add({ id: 'SVY-CLOSE-' + f.id, title: lbl + ' — 반기 마감 · 군수 보고', sub: rd + ' · 보고서를 미리 보고 온나라로 보냅니다(보내면 이 점검표가 잠깁니다)', href: 'sbm-survey.html?form=' + f.id + '&tab=answers', action: '마감 보고하러 가기' });
+            });
+        } catch (e) {}
+
         /* 도급 — 무엇이 할 일인지는 DYCON.deptTodo / ownerTodo 한 곳이 정한다(2026-11-26 · 기획-도급관리-할일·알림-레거시정리 §3).
          *   감독부서: 법정 의무(산업안전보건관리비 계상 · 기술지도 계약 · 안전보건대장 작성)를 아직 고르지 않은 계약 · 값 바뀜 다시 확인.
          *   재난안전과: 감독부서를 조직도에서 못 찾았거나 금액·기간이 비어 법정 의무를 판정할 수 없는 계약.
@@ -508,9 +538,21 @@
                     var det = cc ? 'edu-reg-detail.html?id=' + encodeURIComponent(cc.id) : '';
                     var base = { cat: 'edu', status: 'IN_PROGRESS', dept: state.deptId, dept_label: Edu.deptName(state.deptId), atype: 'menu', remind: false };
                     var push = function (o) { var x = {}; Object.keys(base).forEach(function (k) { x[k] = base[k]; }); Object.keys(o).forEach(function (k) { x[k] = o[k]; }); out.push(x); };
+                    if (t.kind === 'cert') {
+                        var cw = t.worker, cs = t.st;
+                        push({ id: 'EDU-CERT-' + cw.id + '-' + cs.year, title: '이수증 등록 — ' + cw.name + ' ' + cw.role,
+                            sub: (cs.action === 'MAIL' ? '우편교육을 마치면 이수증 파일을 올립니다' : '집합교육 이수증 파일을 올립니다') + ' · ' + cs.year + '년 ' + cs.credit + '/' + cs.need + '시간' + (t.reminded ? ' · 독촉받음' : ''),
+                            due: t.due, href: 'edu-sup.html?tab=' + (cs.action === 'MAIL' ? 'mail' : 'group') + '&cert=' + encodeURIComponent(cw.id) + '&year=' + cs.year,
+                            action: '이수증 등록', destLabel: '관리감독자 정기교육', remind: t.reminded });
+                        return;
+                    }
+                    if (t.kind === 'close') {
+                        push({ id: 'EDU-CLOSE-' + cc.id, title: cc.desc + ' — 참석 확인', sub: '참석을 확인하고 종료해야 집합교육 시간이 인정됩니다', due: t.due, href: det, action: '참석 확인하러 가기', destLabel: '교육 상세' });
+                        return;
+                    }
                     if (t.kind === 'sign') {
                         push({ id: 'EDU-SIGN-' + cc.id, title: cc.desc + ' — 서명부 올리기',
-                            sub: '한 장 서명부를 올리면 부서가 등록부에서 골라 씁니다', due: t.due, href: det, action: '서명부 올리러 가기', destLabel: '교육 상세' });
+                            sub: Edu.isSupGroup(cc) ? '참석자 서명부를 올립니다' : '한 장 서명부를 올리면 부서가 등록부에서 골라 씁니다', due: t.due, href: det, action: '서명부 올리러 가기', destLabel: '교육 상세' });
                         return;
                     }
                     if (t.kind === 'trip') {
@@ -697,7 +739,7 @@
                 return {
                     id: 'EDU-UPCOMING-' + c.id, cat: 'edu', notice: true,
                     title: Edu.upcomingTitle(c),
-                    sub: '교육이 끝나면(' + String(Edu.lastSessionDate(c)).slice(5) + ') 참석자 등록부 등록 할 일이 생깁니다',
+                    sub: Edu.isSupGroup(c) ? '교육이 끝나면 재난안전과가 참석을 확인합니다' : '교육이 끝나면(' + String(Edu.lastSessionDate(c)).slice(5) + ') 참석자 등록부 등록 할 일이 생깁니다',
                     due: c.date, status: 'NOTICE',
                     dept: state.deptId, dept_label: Edu.deptName(state.deptId),
                     href: 'edu-reg-detail.html?id=' + encodeURIComponent(c.id),
