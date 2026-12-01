@@ -540,10 +540,14 @@
                     var push = function (o) { var x = {}; Object.keys(base).forEach(function (k) { x[k] = base[k]; }); Object.keys(o).forEach(function (k) { x[k] = o[k]; }); out.push(x); };
                     if (t.kind === 'cert') {
                         var cw = t.worker, cs = t.st;
-                        push({ id: 'EDU-CERT-' + cw.id + '-' + cs.year, title: '이수증 등록 — ' + cw.name + ' ' + cw.role,
+                        push({ id: 'EDU-CERT-' + cw.id + '-' + cs.year, title: (cs.action === 'MAIL' ? '우편교육' : '집합교육') + ' 이수증 등록 — ' + cw.name + ' ' + cw.role,
                             sub: (cs.action === 'MAIL' ? '우편교육을 마치면 이수증 파일을 올립니다' : '집합교육 이수증 파일을 올립니다') + ' · ' + cs.year + '년 ' + cs.credit + '/' + cs.need + '시간' + (t.reminded ? ' · 독촉받음' : ''),
                             due: t.due, href: 'edu-sup.html?tab=' + (cs.action === 'MAIL' ? 'mail' : 'group') + '&cert=' + encodeURIComponent(cw.id) + '&year=' + cs.year,
-                            action: '이수증 등록', destLabel: '관리감독자 정기교육', remind: t.reminded });
+                            action: (cs.action === 'MAIL' ? '우편교육' : '집합교육') + ' 이수증 등록', primary: true, destLabel: '관리감독자 정기교육', remind: t.reminded });
+                        return;
+                    }
+                    if (t.kind === 'supyear') {
+                        push({ id: 'EDU-SUPYEAR-' + t.year, title: t.year + '년 관리감독자 정기교육 — 작년 산업재해 여부 정하기', sub: '정하기 전에는 16시간으로 봅니다', due: t.due, href: 'edu-sup.html?set=year', action: '정하러 가기', destLabel: '관리감독자 정기교육' });
                         return;
                     }
                     if (t.kind === 'close') {
@@ -696,7 +700,7 @@
                 due: s.due,
                 status: doneRec ? 'DONE' : 'IN_PROGRESS',
                 dept: s.dept, dept_label: s.dept_label,
-                href: s.href, atype: s.atype, action: s.action, destLabel: s.destLabel,
+                href: s.href, atype: s.atype, action: s.action, destLabel: s.destLabel, primary: !!s.primary,
                 remind: false
             });
         });
@@ -1186,7 +1190,7 @@
         }
         /* 메뉴 이동형 */
         if (it.href) {
-            return '<a class="btn btn-outline btn-sm" href="' + esc(it.href) + '">' + esc(it.action || '보기') + ' ' + ICO.arrow + '</a>';
+            return '<a class="btn ' + (it.primary ? 'btn-primary' : 'btn-outline') + ' btn-sm" href="' + esc(it.href) + '">' + esc(it.action || '보기') + ' ' + ICO.arrow + '</a>';
         }
         return '';
     }

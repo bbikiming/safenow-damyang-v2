@@ -47,7 +47,7 @@
         var head =
             '<div class="sub-tabs" style="margin-bottom:12px;">' +
                 '<button type="button" class="sub-tab' + (state.tab === 'group' ? ' active' : '') + '" onclick="EDUR.setTab(\'group\')">집합교육</button>' +
-                '<button type="button" class="sub-tab' + (state.tab === 'self'  ? ' active' : '') + '" onclick="EDUR.setTab(\'self\')">' + (SUP_MODE ? '우편교육' : '자체교육 (부서)') + '</button>' +
+                '<button type="button" class="sub-tab' + (state.tab === 'self'  ? ' active' : '') + '" onclick="EDUR.setTab(\'self\')">' + (SUP_MODE ? '우편교육' + (EDUSUP.mailPending() ? ' <span class="chip-status chip-sm ' + DYV2.toneOf('우편교육 중') + '">이수증 ' + EDUSUP.mailPending() + '명</span>' : '') : '자체교육 (부서)') + '</button>' +
             '</div>';
         /* 관리·감독 계층에는 등록·수정 수단 대신 누가 하는지를 밝힌다(담당자에게는 '') */
         var ro = global.DYROLE && global.DYROLE.readOnlyNote ? global.DYROLE.readOnlyNote('교육 등록·수정') : '';
@@ -183,7 +183,7 @@
                 '<span>장소 <b>' + esc(c.place || '-') + '</b></span>' +
                 /* 자체교육은 늘 한 부서다 — «1개 부서»는 정보가 없다(C-7). 대상자 수만 */
                 (tabKey === 'self' ? '<span>대상자 <b>' + enrolledCnt + '명</b></span>'
-                    : SUP_MODE ? '<span>' + supCnt + '</span>' : '<span>등록 <b>' + enrolledDepts + '개 부서 · ' + enrolledCnt + '명</b></span>') +
+                    : SUP_MODE ? '<span>' + supCnt + '</span>' + EDUSUP.mailLine(c) : '<span>등록 <b>' + enrolledDepts + '개 부서 · ' + enrolledCnt + '명</b></span>') +
                 (grpOpen && !SUP_MODE ? '<span>' + (E().enrollOpen(c) ? '등록 기한 <b>' + esc(E().enrollDue(c)) + '</b>' : '등록부는 <b>' + esc(E().lastSessionDate(c).slice(5)) + '부터</b> · 등록 기한 ' + esc(E().enrollDue(c).slice(5))) + '</span>' : '') +
             '</div>' +
         '</div>';
@@ -201,10 +201,10 @@
         var href = 'edu-reg-detail.html?id=' + encodeURIComponent(c.id);
         if (gs !== 'ENROLL' && gs !== 'DONE') return '';
         if (E().isOwnerStaff() && E().isFlow2(c)) {
-            return c.trip ? chip('출장 보고 완료', tone('완료')) + ' '
-                : '<a class="btn btn-outline btn-sm" data-tour="edu-trip" href="' + href + '&trip=1">출장 결과 보고서 작성</a> ';
+            return (SUP_MODE ? EDUSUP.cardOwnerBtns(c) : '') + (c.trip ? chip('출장 보고 완료', tone('완료')) + ' '
+                : '<a class="btn btn-outline btn-sm" data-tour="edu-trip" href="' + href + '&trip=1">출장 결과 보고서 작성</a> ');
         }
-        if (SUP_MODE) return EDUSUP.cardCertBtn(c);
+        if (SUP_MODE) return EDUSUP.cardOwnerBtns(c);
         if (!p || p.tier !== 'staff' && !E().canActOwnDept(p.deptId)) return '';
         if (E().courseTargetDepts(c).indexOf(p.deptId) === -1) return '';
         if (E().noAttendOf(c.id, p.deptId)) return chip('참석자 없음', 'neutral') + ' ';

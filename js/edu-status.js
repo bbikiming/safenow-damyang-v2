@@ -263,7 +263,7 @@
                 '<td>' + (r.assessable ? r.need + 'h' : '-') + '</td>' +
                 '<td>' + (r.assessable ? r.done + 'h' + (r.sup ? '<br><span class="file-hint">집합 ' + r.sup.group + ' · 우편 ' + r.sup.mail + '</span>' : '') : '-') + '</td>' +
                 '<td>' + (r.assessable ? (r.short ? '<span class="edu-short">' + r.short + 'h</span>' : '0h') : '-') + '</td>' +
-                '<td>' + (!r.assessable ? '<span class="chip-status chip-sm warning">판정 불가</span>' : r.sup ? '<a href="edu-sup.html?tab=' + (r.sup.need === 16 && r.sup.group >= 8 ? 'mail' : 'group') + '"><span class="chip-status chip-sm ' + V().toneOf(r.sup.state) + '">' + esc(r.sup.state) + '</span></a>' : (r.complete
+                '<td>' + (!r.assessable ? '<span class="chip-status chip-sm warning">판정 불가</span>' : r.sup ? '<a href="edu-sup.html?tab=' + (r.sup.need === 16 && r.sup.group >= 8 ? 'mail&year=' + r.sup.year : 'group') + '"><span class="chip-status chip-sm ' + V().toneOf(r.sup.state) + '">' + esc(r.sup.state) + '</span></a>' : (r.complete
                     ? '<span class="chip-status chip-sm ' + V().toneOf('완료') + '">완료</span>'
                     : '<span class="chip-status chip-sm ' + V().toneOf('미이수') + '">미이수</span>')) + '</td>' +
                 '<td>' + certEl + '</td>' +
@@ -331,6 +331,9 @@
             return !!w && !(sr.sup && !sr.sup.action) && canRemindDept(w.deptId);
         });
     }
+    /* 다른 화면(관리감독자 우편교육)에서 같은 독촉 창을 연다 — 판정·저장·알림은 여기 한 곳 */
+    var afterRemind = null;
+    function remindFor(ids, fn) { state.checked = {}; ids.forEach(function (id) { state.checked[id] = true; }); afterRemind = fn || null; remindBulk(); }
     function remindBulk() {
         var all = Object.keys(state.checked).filter(function (k) { return state.checked[k]; });
         var ids = remindIds();
@@ -378,7 +381,7 @@
                 try {
                     global.DYLayout.ntfPush({ cat: 'compliance', catLabel: '이행', toUids: to,
                         title: '안전보건교육 미이수 독촉 — ' + E().deptName(dId) + ' ' + byDept[dId].length + '명 · ' + (memo || '미이수 안전보건교육 이수 요청'),
-                        href: 'edu-status.html?dept=' + encodeURIComponent(dId), work: 'my-work.html', basis: 'osh-29' });
+                        href: byDept[dId].every(function (id) { return E().workerOf(id).category === 'SUPERVISOR'; }) ? supHref(byDept[dId]) : 'edu-status.html?dept=' + encodeURIComponent(dId), work: 'my-work.html', basis: 'osh-29' });
                 } catch (e) {}
             }
         });
@@ -386,7 +389,11 @@
         toast(Object.keys(byDept).length + '개 부서, ' + ids.length + '명 독촉 — 받는 사람 내 할일에 알림을 보냈습니다');
         state.checked = {};
         render();
+        if (afterRemind) { var af = afterRemind; afterRemind = null; af(); }
     }
+
+    /* 관리감독자만 독촉하면 이수증을 올리는 자리로 — 집합 이수증이 섞이면 내 할일로 */
+    function supHref(ids) { return ids.every(function (id) { return E().statusRow(E().workerOf(id), E().TODAY).sup.action === 'MAIL'; }) ? 'edu-sup.html?tab=mail' : 'my-work.html'; }
 
     /* =============== 독촉 이력 =============== */
     function openReminders() {
@@ -436,7 +443,8 @@
     }
     global.EDUS = {
         init: init, setView: setView, setF: setF, resetF: resetF, viewDept: viewDept,
-        toggleCheck: toggleCheck, remindBulk: remindBulk, doRemind: doRemind,
+        toggleCheck: toggleCheck, remindFor: remindFor, /* 받는 사람이 보내는 본인뿐이면 독촉할 수 없다 */
+        canRemindDept: function (d) { return canRemindDept(d) && recipientsOf(d).length > 0; }, remindBulk: remindBulk, doRemind: doRemind,
         openReminders: openReminders
     };
 })(window);

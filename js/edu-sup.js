@@ -60,7 +60,14 @@
     }
     function saveYear() {
         if (!Y || Y.val == null) { toast('있음·없음을 고르세요.'); return; }
+        var y = curYear(), sup = E().supervisorWorkers(), was = sup.map(function (w) { return E().supStatus(w, y).action; });
         if (!E().setSupYear(curYear(), Y.val, actor())) { toast('작년 산업재해 여부는 재난안전과 담당자가 정합니다.'); return; }
+        /* 바뀌어서 올릴 이수증이 새로 생긴 부서에만 알린다 */
+        var tell = {};
+        sup.forEach(function (w, i) { var a = E().supStatus(w, y).action; if (a && a !== was[i]) (tell[w.deptId] = tell[w.deptId] || []).push(w.name); });
+        Object.keys(tell).forEach(function (d) {
+            try { global.DYLayout.ntfPush({ cat: 'edu', catLabel: '교육', toDept: d, title: y + '년 관리감독자 정기교육이 ' + E().supNeed(y) + '시간으로 바뀌었습니다 — ' + (E().supNeed(y) === 16 ? '우편교육' : '집합교육') + ' 이수증 등록 · ' + tell[d].join('·'), href: E().supNeed(y) === 16 ? mailHref(y) : 'my-work.html', work: 'my-work.html', basis: 'osh-29' }); } catch (e) {}
+        });
         V().closeModal(); toast('필요 시간 ' + E().supNeed(curYear()) + '시간으로 저장했습니다.'); refresh();
     }
 
@@ -80,8 +87,8 @@
                 '<span class="file-hint">' + (other[w.id] ? esc(other[w.id]) + ' 교육에 선택됨' : st.group ? st.credit + '/' + st.need + 'h' : '') + '</span></label>';
         };
         return '<div class="edu-modal-row" id="es-pick"><span class="form-label">교육받을 관리감독자 <span style="color:var(--status-danger-fg)">*</span> <span class="file-hint" id="es-pick-n">' + pickCount(all.length) + '</span></span>' +
-            '<div style="display:flex;gap:8px;margin-bottom:6px;"><input type="search" class="form-input" placeholder="부서·이름 검색" aria-label="부서·이름 검색" oninput="EDUSUP.pickFilter(this.value)">' +
-            '<button type="button" class="btn btn-outline btn-sm" style="white-space:nowrap;" onclick="EDUSUP.pickLeads()">부서장 전체 선택</button></div>' +
+            '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:6px;"><input type="search" class="form-input" style="flex:1 1 180px;" placeholder="부서·이름 검색" aria-label="부서·이름 검색" oninput="EDUSUP.pickFilter(this.value)">' +
+            '<button type="button" class="btn btn-outline btn-sm" style="white-space:nowrap;" onclick="EDUSUP.pickLeads()">부서장 전체 선택</button><button type="button" class="btn btn-outline btn-sm" style="white-space:nowrap;" onclick="EDUSUP.pickTodo()">아직 안 들은 사람 선택</button></div>' +
             '<div class="edu-tg-body" style="grid-template-columns:repeat(auto-fill,minmax(220px,1fr));">' + leads.map(row).join('') + '</div>' +
             (rest.length ? '<details style="margin-top:6px;"' + (rest.some(function (w) { return F.targets[w.id]; }) ? ' open' : '') + '><summary style="cursor:pointer;font-size:var(--fs-13);">다른 관리감독자 보기 (' + rest.length + '명)</summary>' +
                 '<div class="edu-tg-body" style="grid-template-columns:repeat(auto-fill,minmax(220px,1fr));">' + rest.map(row).join('') + '</div></details>' : '') + '</div>';
@@ -95,6 +102,18 @@
         Array.prototype.forEach.call(document.querySelectorAll('#es-pick [data-sup-id]'), function (x) { x.checked = !!P.targets[x.getAttribute('data-sup-id')]; });
         syncCount();
     }
+    /* 올해 대상인데 집합 시간이 모자라고, 다른 예정 교육에도 고르지 않은 사람 — 안 온 사람도 여기 다시 나온다 */
+    function pickTodo() {
+        if (!P) return;
+        var y = +String(P.sessions[0].date || E().today()).slice(0, 4), other = {};
+        E().courses({ kind: 'SUP_REG' }).forEach(function (c) { if (c.id !== P.edit && c.status === 'OPEN' && yearOf(c) === y) (c.targets || []).forEach(function (id) { other[id] = 1; }); });
+        var l = E().supervisorWorkers().filter(function (w) { return E().supTarget(w, y) && E().supStatus(w, y).group < 8 && !other[w.id]; });
+        if (!l.length) { toast('집합교육을 들어야 하는 사람이 모두 다른 예정 교육에 선택됐거나 이미 들었습니다.'); return; }
+        P.targets = {}; l.forEach(function (w) { P.targets[w.id] = true; });
+        Array.prototype.forEach.call(document.querySelectorAll('#es-pick [data-sup-id]'), function (x) { x.checked = !!P.targets[x.getAttribute('data-sup-id')]; });
+        var d = document.querySelector('#es-pick details'); if (d && l.some(function (w) { return !E().isDeptLead(w); })) d.open = true;
+        syncCount(); toast(y + '년에 아직 안 들은 ' + l.length + '명을 골랐습니다.');
+    }
     function pickFilter(v) {
         v = String(v || '').trim();
         Array.prototype.forEach.call(document.querySelectorAll('#es-pick [data-sup-q]'), function (x) { x.style.display = !v || x.getAttribute('data-sup-q').indexOf(v) !== -1 ? '' : 'none'; });
@@ -102,18 +121,43 @@
     }
 
     /* ===== 이수증 — 줄의 버튼과 파일 ===== */
-    function certCell(w, courseId, kind) {
+    function certCell(w, courseId, kind, viewOnly) {
         var x = E().certOf(courseId, w.id, kind);
         if (x) {
             var see = E().canSeePerson(w.deptId);
             return (see ? FORM().fileLink({ name: x.file, fid: x.fid }) : '<span class="file-hint">등록됨</span>') +
-                (E().canActCert(x) ? ' <button type="button" class="edu-cancel-link" onclick="EDUSUP.openReplace(\'' + x.id + '\')">다시 올리기</button> <button type="button" class="edu-cancel-link" onclick="EDUSUP.confirmCancel(\'' + x.id + '\')">등록 취소</button>' : '');
+                (!viewOnly && E().canActCert(x) ? ' <button type="button" class="edu-cancel-link" onclick="EDUSUP.openReplace(\'' + x.id + '\')">다시 올리기</button> <button type="button" class="edu-cancel-link" onclick="EDUSUP.confirmCancel(\'' + x.id + '\')">등록 취소</button>' : '');
         }
         return '';
     }
+    function me() { return global.DYROLE && global.DYROLE.current ? global.DYROLE.current() : null; }
+    /* 우리 부서에 올릴 우편교육 이수증이 몇 명 남았나 — 탭의 수가 이것을 본다 */
+    function mailPending() {
+        var p = me();
+        if (!p || !E().canActOwnDept(p.deptId)) return 0;
+        return E().deptTodos(p.deptId).filter(function (t) { return t.kind === 'cert' && t.st.action === 'MAIL'; }).length;
+    }
+    /* 우편교육 탭에서 먼저 열 연도 — 작년 것만 남았으면 작년 */
+    function mailYear() {
+        var p = me(), ys = !p || !E().canActOwnDept(p.deptId) ? [] : E().deptTodos(p.deptId).filter(function (t) { return t.kind === 'cert' && t.st.action === 'MAIL'; }).map(function (t) { return t.st.year; });
+        return ys.length && ys.indexOf(curYear()) === -1 ? ys[0] : curYear();
+    }
+    /* 버튼 이름은 어느 이수증인지 말한다 — 집합교육 이수증은 집합교육에서, 우편교육 이수증은 우편교육 탭에서만 올린다 */
+    function certName(st) { return (st.action === 'MAIL' ? '우편교육' : '집합교육') + ' 이수증 등록'; }
+    /* 집합교육 안의 우편교육 안내 — 조회 범위 안에서 이 교육에 딸린 우편교육 */
+    function mailLine(c) {
+        if (c.status !== 'DONE') return '';
+        var y = yearOf(c), n = 0, d = 0;
+        E().supRoster(c).forEach(function (id) {
+            var w = E().workerOf(id); if (!w || !E().canSeePerson(w.deptId)) return;
+            var x = E().certOf(c.id, id, 'MAIL'), st = E().supStatus(w, y);
+            if (x) { n++; d++; } else if (st.action === 'MAIL' && st.parentId === c.id) n++;
+        });
+        return n ? '<span>우편교육 대상 <b>' + n + '명</b> · 이수증 <b>' + d + '/' + n + '</b> <a class="edu-cancel-link" href="' + mailHref(y, c.id) + '">우편교육 보기</a></span>' : '';
+    }
     function certBtn(w, y, st, cls) {
         return st.action && E().canActOwnDept(w.deptId)
-            ? '<button type="button" class="btn ' + (cls || 'btn-primary') + ' btn-sm" onclick="EDUSUP.openCert(\'' + esc(w.id) + '\',' + y + ')" aria-label="' + esc(w.name) + ' 이수증 등록">이수증 등록</button>' : '';
+            ? '<button type="button" class="btn ' + (cls || 'btn-primary') + ' btn-sm" onclick="EDUSUP.openCert(\'' + esc(w.id) + '\',' + y + ')" aria-label="' + esc(w.name) + ' ' + certName(st) + '">' + certName(st) + '</button>' : '';
     }
     var C = null;
     function openCert(id, y) {
@@ -176,7 +220,7 @@
     /* ===== 우편교육 탭 — 등록이 없다. 집합을 마친 사람이 저절로 나온다 ===== */
     var M = { year: 0, dept: '', q: '', st: '' };
     function setM(k, v) { M[k] = k === 'year' ? (+v || curYear()) : v; global.EDUFILTER.rerender(refresh); }
-    function resetM() { M.year = curYear(); M.dept = ''; M.q = ''; M.st = ''; refresh(); }
+    function resetM() { M.year = curYear(); M.course = ''; M.dept = ''; M.q = ''; M.st = ''; refresh(); }
     function mailRows(y) {
         return E().supervisorWorkers().filter(function (w) { return E().canSeePerson(w.deptId); }).map(function (w) {
             var x = E().supCerts({ workerId: w.id, kind: 'MAIL' }).filter(function (z) { return z.year === y; })[0] || null;
@@ -184,14 +228,17 @@
         }).filter(function (r) { return r.cert || r.st.action === 'MAIL'; });
     }
     function mailTab() {
-        M.year = M.year || curYear();
+        M.year = M.year || mailYear();
         var y = M.year, all = mailRows(y), depts = {};
         all.forEach(function (r) { depts[r.w.deptId] = E().deptName(r.w.deptId); });
         var list = all.filter(function (r) {
+            if (M.course && (r.cert ? r.cert.courseId : r.st.parentId) !== M.course) return false;
             if (M.dept && r.w.deptId !== M.dept) return false;
             if (M.st && (r.cert ? 'done' : 'todo') !== M.st) return false;
             return global.EDUFILTER.match(M.q, [r.w.name, r.w.role, E().deptName(r.w.deptId)]);
         });
+        var mine = me() ? me().deptId : '';
+        list = list.filter(function (r) { return r.w.deptId === mine; }).concat(list.filter(function (r) { return r.w.deptId !== mine; }));
         var years = [curYear(), curYear() - 1];
         var fields = [{ type: 'search', id: 'esm-q', value: M.q, placeholder: '부서·이름 검색', on: "EDUSUP.setM('q', this.value)" },
             { type: 'select', id: 'esm-st', value: M.st, label: '이수증', options: [['', '이수증 전체'], ['todo', '등록 전'], ['done', '등록함']], on: "EDUSUP.setM('st', this.value)" },
@@ -208,11 +255,28 @@
                 '<th>이름</th><th>부서</th><th>집합</th><th>우편</th><th>이수증</th><th>상태</th><th></th></tr></thead><tbody>' +
                 by[k].map(function (r) {
                     return '<tr' + (r.st.complete ? '' : ' class="row-short"') + '><td class="edu-name">' + esc(r.w.name) + ' <span class="file-hint">' + esc(r.w.role) + '</span></td><td>' + esc(E().deptName(r.w.deptId)) + '</td>' +
-                        '<td>' + r.st.group + 'h</td><td>' + r.st.mailRaw + 'h</td><td>' + (r.cert ? certCell(r.w, r.cert.courseId, 'MAIL') : '-') + '</td><td>' + chip(r.st.state) + '</td><td class="col-action">' + certBtn(r.w, y, r.st) + '</td></tr>';
+                        '<td>' + r.st.group + 'h</td><td>' + r.st.mailRaw + 'h</td><td>' + (r.cert ? certCell(r.w, r.cert.courseId, 'MAIL') : '-') + '</td><td>' + chip(r.st.state) + '</td><td class="col-action">' + (certBtn(r.w, y, r.st) || (r.st.action ? '<span class="file-hint">' + (me() && me().deptId === r.w.deptId ? '담당자가 등록' : '부서가 등록') + '</span>' : '')) + '</td></tr>';
                 }).join('') + '</tbody></table></div></div>';
         }).join('');
-        return bar + note + (html || '<div class="edu-card"><div class="v2-empty">' + (all.length ? '조건에 맞는 사람이 없습니다.' : '우편교육 대상이 없습니다.') + '</div></div>');
+        /* 등록 현황 · 미등록자 독촉 — 이수현황과 같은 독촉 창을 쓴다. 독촉은 올해 것만(독촉 기록이 올해 주기를 본다) */
+        var dn = list.filter(function (r) { return r.cert; }).length, rem = remindable(list);
+        var sum = list.length ? '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 10px;"><span>이수증 등록 <b>' + dn + ' / ' + list.length + '명</b></span>' +
+            (rem.length ? '<button type="button" class="btn btn-outline btn-sm" onclick="EDUSUP.remindMail()">미등록자 독촉 (' + rem.length + '명)</button>' : '') + '</div>' : '';
+        var only = M.course && E().courseOf(M.course) ? '<p style="margin:0 0 10px;">' + esc(E().courseOf(M.course).desc) + ' 대상만 봅니다 <button type="button" class="edu-cancel-link" onclick="EDUSUP.clearCourse()">전체 보기</button></p>' : '';
+        M.last = list;
+        return bar + note + only + sum + (html || '<div class="edu-card"><div class="v2-empty">' + (all.length ? '조건에 맞는 사람이 없습니다.' : '우편교육 대상이 없습니다.') + '</div></div>');
     }
+
+    function remindable(list) {
+        return global.EDUS && M.year === curYear() ? list.filter(function (r) { return r.st.action === 'MAIL' && global.EDUS.canRemindDept(r.w.deptId); }) : [];
+    }
+    function remindMail() {
+        var l = remindable(M.last || []);
+        if (!l.length) { toast('독촉할 사람이 없습니다.'); return; }
+        global.EDUS.remindFor(l.map(function (r) { return r.w.id; }), refresh);
+    }
+    function clearCourse() { M.course = ''; refresh(); }
+    function mailHref(y, courseId) { return 'edu-sup.html?tab=mail&year=' + y + (courseId ? '&course=' + encodeURIComponent(courseId) : ''); }
 
     /* ===== 참석 확인 — 종료 · 정정 ===== */
     var A = null;
@@ -269,7 +333,7 @@
         var L = global.DYLayout, depts = {};
         list.forEach(function (x) { var w = E().workerOf(x.id); if (E().supStatus(w, yearOf(c)).action) (depts[w.deptId] = depts[w.deptId] || []).push(w.name); });
         Object.keys(depts).forEach(function (d) {
-            try { L.ntfPush({ cat: 'edu', catLabel: '교육', toDept: d, title: (E().supNeed(yearOf(c)) === 16 ? '우편교육을 마치면 이수증을 올려 주세요' : '집합교육 이수증을 올려 주세요') + ' — ' + depts[d].join('·'), href: 'edu-sup.html?tab=mail', work: 'my-work.html', basis: 'osh-29' }); } catch (e) {}
+            try { L.ntfPush({ cat: 'edu', catLabel: '교육', toDept: d, title: (E().supNeed(yearOf(c)) === 16 ? '우편교육을 마치면 이수증을 올려 주세요' : '집합교육 이수증을 올려 주세요') + ' — ' + depts[d].join('·'), href: E().supNeed(yearOf(c)) === 16 ? mailHref(yearOf(c)) : 'edu-reg-detail.html?id=' + encodeURIComponent(c.id), work: 'my-work.html', basis: 'osh-29' }); } catch (e) {}
         });
     }
 
@@ -283,39 +347,50 @@
     function detailTable(c) {
         var y = yearOf(c), need16 = E().supNeed(y) === 16;
         var ids = E().supRoster(c).filter(function (id) { var w = E().workerOf(id); return w && E().canSeePerson(w.deptId); });
+        /* 16시간인 해에는 집합교육 이수증을 받지 않는다 — 남아 있는 것이 있을 때만 열을 둔다 */
+        var showG = !need16 || ids.some(function (id) { return E().certOf(c.id, id, 'GROUP'); });
         var rows = ids.map(function (id) {
             var w = E().workerOf(id), st = E().supStatus(w, y), h = E().supAttendHours(c, id);
             var here = st.parentId === c.id;
-            var gc = certCell(w, c.id, 'GROUP'), mc = certCell(w, c.id, 'MAIL');
+            var gc = certCell(w, c.id, 'GROUP'), mc = certCell(w, c.id, 'MAIL', true);
             return '<tr><td>' + esc(E().deptName(w.deptId)) + '</td><td class="edu-name">' + esc(w.name) + ' <span class="file-hint">' + esc(w.role) + '</span></td>' +
                 '<td>' + (c.status === 'DONE' ? (h ? h + 'h' : '<span class="chip-status chip-sm neutral">불참</span>') : '-') + '</td>' +
-                '<td>' + (gc || '-') + '</td>' + (need16 ? '<td>' + (mc || '-') + '</td>' : '') +
-                '<td>' + chip(st.state) + '</td><td class="col-action">' + (here ? certBtn(w, y, st) : '') + '</td></tr>';
+                (showG ? '<td>' + (gc || '-') + '</td>' : '') + (need16 ? '<td>' + (mc || '-') + '</td>' : '') +
+                '<td>' + chip(st.state) + '</td><td class="col-action">' + (here && st.action === 'GROUP' ? certBtn(w, y, st) : '') + '</td></tr>';
         }).join('');
-        return '<div class="edu-card"><div class="edu-card-title">참석자 (' + ids.length + '명)</div><div class="edu-scroll"><table class="table-figma table-compact table-nowrap"><thead><tr><th>부서</th><th>이름</th><th>집합교육</th><th>집합 이수증</th>' +
+        return '<div class="edu-card"><div class="edu-card-title">참석자 (' + ids.length + '명)</div>' + (mailLine(c) ? '<p class="file-hint" style="margin:0 0 10px;">' + mailLine(c) + '</p>' : '') + '<div class="edu-scroll"><table class="table-figma table-compact table-nowrap"><thead><tr><th>부서</th><th>이름</th><th>집합교육</th>' + (showG ? '<th>집합 이수증</th>' : '') +
             (need16 ? '<th>우편 이수증</th>' : '') + '<th>' + y + '년 상태</th><th></th></tr></thead><tbody>' +
-            (rows || '<tr><td colspan="' + (need16 ? 7 : 6) + '"><div class="v2-empty">우리 부서 참석자가 없습니다.</div></td></tr>') + '</tbody></table></div></div>';
+            (rows || '<tr><td colspan="' + (5 + (showG ? 1 : 0) + (need16 ? 1 : 0)) + '"><div class="v2-empty">우리 부서 참석자가 없습니다.</div></td></tr>') + '</tbody></table></div></div>';
     }
-    /* 목록 카드 — 부서 담당자: 우리 부서에서 올릴 이수증이 있는 사람 */
+    /* 목록 카드 — 부서 담당자: 우리 부서에서 올릴 집합교육 이수증이 있는 사람(8시간인 해) */
     function cardCertBtn(c) {
         var p = global.DYROLE && global.DYROLE.current ? global.DYROLE.current() : null;
         if (!p || !E().canActOwnDept(p.deptId)) return '';
-        var y = yearOf(c), l = E().supRoster(c).map(E().workerOf).filter(function (w) { if (!w || w.deptId !== p.deptId) return false; var s = E().supStatus(w, y); return s.action && s.parentId === c.id; });
+        var y = yearOf(c), l = E().supRoster(c).map(E().workerOf).filter(function (w) { if (!w || w.deptId !== p.deptId) return false; var s = E().supStatus(w, y); return s.action === 'GROUP' && s.parentId === c.id; });
         if (!l.length) return '';
         return l.length === 1 ? certBtn(l[0], y, E().supStatus(l[0], y), 'btn-outline') + ' '
-            : '<a class="btn btn-outline btn-sm" href="edu-reg-detail.html?id=' + encodeURIComponent(c.id) + '">이수증 등록 (' + l.length + '명)</a> ';
+            : '<a class="btn btn-outline btn-sm" href="edu-reg-detail.html?id=' + encodeURIComponent(c.id) + '">집합교육 이수증 등록 (' + l.length + '명)</a> ';
+    }
+    /* 목록 카드 — 재난안전과: 교육이 끝났으면 [참석 확인] */
+    function cardOwnerBtns(c) {
+        return (c.status === 'OPEN' && E().isOwnerStaff() && E().enrollOpen(c) ? '<button type="button" class="btn btn-primary btn-sm" onclick="EDUSUP.openAttend(\'' + c.id + '\')">참석 확인</button> ' : '') + cardCertBtn(c);
     }
     function init(fn) {
-        onSaved = fn; M.year = M.year || curYear();
+        onSaved = fn; M.year = M.year || mailYear();
         var qs = new URLSearchParams(location.search), id = qs.get('cert');
-        if (id) setTimeout(function () { openCert(id, qs.get('year')); }, 0);
+        if (qs.get('tab') === 'mail' && +qs.get('year') >= curYear() - 1 && +qs.get('year') <= curYear()) M.year = +qs.get('year');
+        if (qs.get('course')) M.course = qs.get('course');
+        if (qs.get('set') === 'year' && E().isOwnerStaff()) setTimeout(openYear, 0);
+        var cw = id && E().workerOf(id);
+        /* 조회만 하는 계정에는 등록 창을 열지 않는다 — 목록만 보인다 */
+        if (cw && E().canActOwnDept(cw.deptId)) setTimeout(function () { openCert(id, qs.get('year')); }, 0);
     }
     global.EDUSUP = {
         init: init, yearLine: yearLine, openYear: openYear, yearPick: yearPick, saveYear: saveYear,
-        pickHtml: pickHtml, pick: pick, pickLeads: pickLeads, pickFilter: pickFilter, pickIds: pickIds,
-        mailTab: mailTab, setM: setM, resetM: resetM,
+        pickHtml: pickHtml, pick: pick, pickLeads: pickLeads, pickTodo: pickTodo, remindMail: remindMail, clearCourse: clearCourse, pickFilter: pickFilter, pickIds: pickIds,
+        mailPending: mailPending, mailTab: mailTab, setM: setM, resetM: resetM,
         openCert: openCert, openReplace: openReplace, certPick: certPick, certClear: certClear, saveCert: saveCert, confirmCancel: confirmCancel, doCancel: doCancel,
         openAttend: openAttend, attSync: attSync, saveAttend: saveAttend,
-        detailActions: detailActions, detailTable: detailTable, cardCertBtn: cardCertBtn
+        detailActions: detailActions, detailTable: detailTable, cardCertBtn: cardCertBtn, cardOwnerBtns: cardOwnerBtns, mailLine: mailLine
     };
 })(window);
