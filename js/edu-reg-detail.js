@@ -56,7 +56,7 @@
         }
         if (!E().isGroupCourse(c)) {
             /* 부서가 등록한 교육(자체·채용시·기타)은 상세가 없다 — 그 목록에서 보고 [등록 취소]로 고친다(D-1) */
-            var back = { REG_SELF: 'edu-reg.html?tab=self', SUP_REG: 'edu-sup.html?tab=self', HIRE: 'edu-hire.html', SUP_HIRE: 'edu-sup-hire.html', ETC: 'edu-etc.html', SUP_ETC: 'edu-sup-etc.html' }[c.kind] || 'edu-reg.html';
+            var back = { REG_SELF: 'edu-reg.html?tab=self', SUP_REG: 'edu-sup.html?tab=self', HIRE: 'edu-hire.html', SUP_HIRE: 'edu-status.html', ETC: 'edu-etc.html', SUP_ETC: 'edu-status.html' }[c.kind] || 'edu-reg.html';
             state.mount.innerHTML = '<div class="edu-card"><div class="v2-empty">부서가 등록한 교육은 그 목록에서 봅니다 — 고칠 때는 [등록 취소] 후 다시 등록합니다.' +
                 '<div style="margin-top:10px;"><a class="btn btn-outline btn-sm" href="' + back + '">목록으로</a></div></div></div>';
             return;

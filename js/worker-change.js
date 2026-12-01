@@ -59,7 +59,8 @@
             var w = x.worker, l = x.log;
             var supMode = w.category === 'SUPERVISOR';
             var canReg = E().canActOwnDept(w.deptId);
-            var regBtn = canReg ? ' <a class="btn btn-primary btn-sm" href="' + (supMode ? 'edu-sup-etc.html' : 'edu-etc.html') + '?type=change&worker=' + encodeURIComponent(w.id) + '">기타 교육 등록</a>' : '';
+            /* 관리감독자 기타 교육은 메뉴에서 뺐다(2026-12-01) — 그 화면으로 보내지 않는다 */
+            var regBtn = canReg && !supMode ? ' <a class="btn btn-primary btn-sm" href="edu-etc.html?type=change&worker=' + encodeURIComponent(w.id) + '">기타 교육 등록</a>' : '';
             var edu = ASIDE[x.state]
                 ? '<span class="file-hint">' + ASIDE[x.state] + '</span>'
                 : done(x)

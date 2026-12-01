@@ -711,8 +711,9 @@
             { id: 'edu-hire',     section: '현업근로자',    label: '채용시교육',      icon: 'user',  href: 'edu-hire.html',     screen: 'EDU-HIRE / SFR-008·004' },
             { id: 'edu-etc',      section: '현업근로자',    label: '기타 교육',       icon: 'user',  href: 'edu-etc.html',      screen: 'EDU-ETC / SFR-008·004' },
             { id: 'edu-sup',      section: '관리감독자',    label: '정기교육',        icon: 'user',  href: 'edu-sup.html',      screen: 'EDU-SUP / SFR-008·004' },
-            { id: 'edu-sup-hire', section: '관리감독자',    label: '채용시교육',      icon: 'user',  href: 'edu-sup-hire.html', screen: 'EDU-SUP-HIRE / SFR-008·004' },
-            { id: 'edu-sup-etc',  section: '관리감독자',    label: '기타 교육',       icon: 'user',  href: 'edu-sup-etc.html',  screen: 'EDU-SUP-ETC / SFR-008·004' },
+            /* 관리감독자 채용시·기타 교육 — 담양군 요청으로 우선 숨김(2026-12-01). 기록·판정은 그대로, 다시 켜려면 hidden 만 지운다 */
+            { id: 'edu-sup-hire', section: '관리감독자',    label: '채용시교육',      icon: 'user',  href: 'edu-sup-hire.html', screen: 'EDU-SUP-HIRE / SFR-008·004', hidden: true },
+            { id: 'edu-sup-etc',  section: '관리감독자',    label: '기타 교육',       icon: 'user',  href: 'edu-sup-etc.html',  screen: 'EDU-SUP-ETC / SFR-008·004', hidden: true },
             { id: 'edu-status',   section: '교육 현황·관리', label: '이수현황',        icon: 'chart', href: 'edu-status.html',   screen: 'EDU-STATUS / SFR-008·004' },
             /* 결재 이력 — 교육 공문을 걷어(2026-11-23) 메뉴에서 뺐다. 주소로는 열린다(은퇴 안내). 되살리지 말 것 */
             { id: 'edu-approval', section: '교육 현황·관리', label: '결재 이력',       icon: 'file',  href: 'edu-approval.html', screen: 'EDU-APV-LOG', hidden: true },
