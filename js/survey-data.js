@@ -637,16 +637,47 @@
         var out = [], R0 = R();
         var ds = f.dist.targets.filter(function (d) { return progressOf(f, d) !== '미제출' && (!R0 || !R0.inScope || R0.inScope(d)); });
         liveParts(f, 'dept').forEach(function (p) { p.sections.forEach(function (s) { s.items.forEach(function (it) {
-            var row = { part: p, sec: s, item: it, n: 0, Y: 0, N: 0, NA: 0, G: 0, M: 0, B: 0, bad: [], na: [] };
+            var row = { part: p, sec: s, item: it, n: 0, Y: 0, N: 0, NA: 0, G: 0, M: 0, B: 0, bad: [], na: [], who: { Y: [], N: [], NA: [], G: [], M: [], B: [] } };
             ds.forEach(function (d) { unitsOf(p, shown(f, d)).forEach(function (u) {
                 var a = (u.answers || {})[it.id]; if (!a || !a.v) return;
                 row.n++; row[a.v]++;
                 var e = { dept: d, unit: unitName(p, u), a: a };
+                row.who[a.v].push(e);
                 if (a.v === 'N' || a.v === 'B') row.bad.push(e);
                 if (a.v === 'NA') row.na.push(e);
             }); });
             out.push(row);
         }); }); });
+        return out;
+    }
+    function zero() { return { n: 0, Y: 0, N: 0, NA: 0, G: 0, M: 0, B: 0 }; }
+    function addTo(o, x) { Object.keys(zero()).forEach(function (k) { o[k] += x[k] || 0; }); return o; }
+    /* 구역별 — 문항별 집계를 더한 값이다(따로 세지 않는다) */
+    function sectionStats(f, stats) {
+        var out = [], by = {};
+        (stats || itemStats(f)).forEach(function (r) {
+            var k = r.part.code + '|' + r.sec.sid;
+            if (!by[k]) { by[k] = Object.assign({ part: r.part, sec: r.sec, items: 0, deptN: {} }, zero()); out.push(by[k]); }
+            by[k].items++; addTo(by[k], r);
+            ['Y', 'N', 'NA', 'G', 'M', 'B'].forEach(function (v) { r.who[v].forEach(function (e) {
+                var d = by[k].deptN[e.dept] = by[k].deptN[e.dept] || zero(); d.n++; d[v]++;
+            }); });
+        });
+        return out;
+    }
+    /* 한 부서 응답 — 작성 단위 × 구역의 답 줄(요약 그림과 지면이 같은 차례) */
+    function answerMap(f, deptId, draft) {
+        var parts = shown(f, deptId, draft), out = [];
+        liveParts(f, 'dept').forEach(function (p) {
+            if (box(parts, p.code).none) { out.push({ part: p, none: box(parts, p.code).none.reason, rows: [] }); return; }
+            unitsOf(p, parts).forEach(function (u) {
+                out.push({ part: p, uid: u.uid, unit: unitName(p, u), rows: p.sections.map(function (s) {
+                    var o = Object.assign({ sec: s, cells: [] }, zero());
+                    s.items.forEach(function (it) { var a = (u.answers || {})[it.id], v = a && a.v || ''; o.cells.push({ item: it, v: v }); if (v) { o.n++; o[v]++; } });
+                    return o;
+                }) });
+            });
+        });
         return out;
     }
     function unitName(p, u) { return p.unit === 'dept' ? '' : ((u.info || {}).name || ''); }
@@ -829,7 +860,7 @@
         contractRows: contractRows, submitIssues: submitIssues, submit: submit, beginEdit: beginEdit, dropEdit: dropEdit, unsubmit: unsubmit,
         reviewGate: reviewGate, canReview: canReview, approve: approve, giveBack: giveBack, unconfirm: unconfirm, canRemind: canRemind, reminds: reminds, contactText: contactText, remind: remind,
         ownerOf: ownerOf, ownerGate: ownerGate, ownerWritable: ownerWritable, setOwner: setOwner, ownerCounts: ownerCounts, ownerDone: ownerDone, ownerReopen: ownerReopen,
-        summary: summary, itemStats: itemStats, pick: pick, nones: nones, closeReady: closeReady, closeTitle: closeTitle, closeForm: closeForm, receive: receive,
+        summary: summary, itemStats: itemStats, sectionStats: sectionStats, answerMap: answerMap, pick: pick, nones: nones, closeReady: closeReady, closeTitle: closeTitle, closeForm: closeForm, receive: receive,
         keep: keep, openFile: openFile, reset: reset
     };
 })(window);

@@ -57,6 +57,7 @@
     var mount = null;
     function init(el) {
         mount = el; readQ(); defineDoc();
+        doc.addEventListener('pointerover', tipShow); doc.addEventListener('focusin', tipShow); global.addEventListener('scroll', tipHide, true);
         global.addEventListener('popstate', function () { readQ(); render(); });
         render();
         /* 페이지 제목은 레이아웃이 나중에 끼운다 — 제목 줄 버튼을 그 뒤에 한 번 더 붙인다 */
@@ -78,6 +79,24 @@
         head();
         if (id && $(id)) $(id).focus({ preventScroll: true });
         try { global.scrollTo(0, y); } catch (e) {}
+        tipHide(); land();
+    }
+    /* 주소가 가리키는 문항·구역을 화면에 보인다 — 한 번만 옮긴다 */
+    var landed = '';
+    function land() {
+        var k = location.search; if (landed === k) return; landed = k;
+        if (Q.q && $('svy-qc-' + Q.q)) setTimeout(function () { var e = $('svy-qc-' + Q.q); if (e) e.scrollIntoView({ block: 'center' }); }, 0);
+        if (Q.at && Q.dept) setTimeout(function () { var i = Q.at.indexOf('.'); jump(Q.at.slice(0, i), Q.at.slice(i + 1)); }, 0);
+    }
+    /* 그림 풍선 안내 — 마우스와 키보드 초점에서 같은 값을 보인다 */
+    function tipHide() { var t = $('svy-tip'); if (t) t.hidden = true; }
+    function tipShow(e) {
+        var el = e.target && e.target.closest ? e.target.closest('#svy-app [data-tip]') : null; if (!el) { tipHide(); return; }
+        var t = $('svy-tip'); if (!t) { t = doc.createElement('div'); t.id = 'svy-tip'; t.className = 'svy-tip'; t.setAttribute('aria-hidden', 'true'); doc.body.appendChild(t); }
+        t.textContent = el.getAttribute('data-tip'); t.hidden = false;
+        var r = el.getBoundingClientRect(), w = t.offsetWidth, h = t.offsetHeight;
+        t.style.left = Math.max(8, Math.min(r.left + r.width / 2 - w / 2, doc.documentElement.clientWidth - w - 8)) + 'px';
+        t.style.top = (r.top - h - 8 > 0 ? r.top - h - 8 : r.bottom + 8) + 'px';
     }
     function view() {
         if (!Q.form) return listView();
@@ -397,37 +416,104 @@
     function nextSeq(k, base) { var n = base; try { n = (+sessionStorage.getItem(k) || base) + 1; sessionStorage.setItem(k, String(n)); } catch (e) {} return n; }
     function tbl(h, rows) { return '<div class="pdf-tablewrap"><table class="table-figma table-doc"><thead><tr>' + h.map(function (x) { return '<th>' + x + '</th>'; }).join('') + '</tr></thead><tbody>' + (rows.length ? rows.map(function (r) { return '<tr>' + r.map(function (c) { return '<td>' + c + '</td>'; }).join('') + '</tr>'; }).join('') : '<tr><td colspan="' + h.length + '">없음</td></tr>') + '</tbody></table></div>'; }
 
-    /* ── 응답 탭 ── */
+    /* ── 응답 탭 — 요약 · 문항별 · 부서별 (개별 응답은 보기 C) ──
+     * 구글 폼의 응답 화면과 같은 차례다: 전체를 먼저 보고, 문항을 보고, 한 부서를 본다.
+     * 색은 답(상태)을 뜻할 때만 쓰고 글자·숫자·무늬를 늘 함께 낸다. 비율(%)로 이행을 말하지 않는다 —
+     * 부서가 스스로 적은 값이라 개수로 말한다. */
     var ST = { none: '미제출', wait: '확인 대기', returned: '반려', ok: '확인 완료' };
+    var MARK = { Y: '○', N: '×', NA: '–', G: '○', M: '△', B: '×', '': '' };
+    var BADV = { N: 1, B: 1 };
+    function byNow() { return Q.by === 'item' || Q.by === 'dept' ? Q.by : ST[Q.st] ? 'dept' : ''; }
     function deptRows(f) { return f.dist.targets.filter(function (d) { return R().inScope(d) && (!ST[Q.st] || D.progressOf(f, d) === ST[Q.st]); }); }
+    function tipAttr(t) { return ' data-tip="' + esc(t) + '"'; }
+    function bad(o) { return o.N + o.B; }
+    function distText(o) { return ['Y', 'G', 'M', 'N', 'B', 'NA'].filter(function (v) { return o[v]; }).map(function (v) { return D.ANS[v] + ' ' + o[v]; }).join(' · ') || '응답 없음'; }
+    /* 한 줄 막대 — 길이는 답의 수. 0인 답은 그리지 않는다 */
+    function strip(o, label, total) {
+        /* 이행과 양호, 미이행과 미흡은 같은 뜻이라 한 조각으로 잇는다 */
+        var seg = [['Y', 'G'], ['M'], ['N', 'B'], ['NA']].map(function (g) { return { v: g[0], n: g.reduce(function (t, v) { return t + o[v]; }, 0), l: g.filter(function (v) { return o[v]; }).map(function (v) { return D.ANS[v] + ' ' + o[v]; }).join(' · ') }; }).filter(function (x) { return x.n; }), rest = (total || 0) - o.n;
+        return '<span class="svy-strip" role="img" aria-label="' + esc((label ? label + ' — ' : '') + distText(o)) + '">' + seg.map(function (x) {
+            return '<i class="v-' + x.v + '" style="flex-grow:' + x.n + '"' + tipAttr((label ? label + ' · ' : '') + x.l + ' / ' + o.n) + '></i>';
+        }).join('') + (rest > 0 ? '<i class="v-none" style="flex-grow:' + rest + '"' + tipAttr('미답 ' + rest) + '></i>' : '') + '</span>';
+    }
+    function legend(gmb) { return '<div class="svy-legend" aria-label="범례">' + [['Y', '이행·양호']].concat(gmb ? [['M', '보통']] : [], [['N', '미이행·미흡'], ['NA', '해당없음']]).map(function (x) { return '<span><i class="v-' + x[0] + '"></i>' + x[1] + '</span>'; }).join('') + '</div>'; }
+    function panel(title, sub, body, right) { return '<section class="card svy-panel"><div class="svy-panel-h"><h3>' + title + '</h3>' + (sub ? '<span class="svy-sub">' + sub + '</span>' : '') + (right ? '<span class="svy-push">' + right + '</span>' : '') + '</div>' + body + '</section>'; }
+    function secNo(s) { var m = String(s.title).match(/^([0-9]+(?:-[0-9]+)?|[①-⑳])/); return m ? m[1] : String(s.title).replace(/^□\s*(점검항목\s*[–-]\s*)?/, '').slice(0, 4); }
+    function itemHref(f, r, x) { return Object.assign({ form: f.id, tab: 'answers', by: 'item', part: r.part.code, sec: r.sec.sid }, x || {}); }
+
     function answersTab(f) {
-        var s = D.summary(f), ready = D.closeReady(f), o = D.isOwner(), lock = D.lockOf(f), late = D.stateOf(f) === '기한 경과';
-        var kpi = function (l, n, st) {
-            var on = st === undefined ? false : (Q.st || '') === st;
-            return st === undefined ? '<div class="svy-kpi"><b>' + n + '</b><span>' + l + '</span></div>'
-                : '<button type="button" class="svy-kpi' + (on ? ' is-on' : '') + '" id="svy-k-' + (st || 'all') + '" aria-pressed="' + on + '" onclick="SVY.st(\'' + st + '\')"><b>' + n + '</b><span>' + l + '</span></button>';
-        };
+        var ready = D.closeReady(f), o = D.isOwner(), lock = D.lockOf(f), by0 = byNow();
         var rem = f.dist.targets.filter(function (d) { return D.progressOf(f, d) === '미제출' && D.canRemind(f, d); });
-        var byItem = Q.by === 'item';
+        var t = function (k, l) { return '<button type="button" class="sub-tab' + (by0 === k ? ' active' : '') + '" id="svy-by-' + (k || 'sum') + '" aria-pressed="' + (by0 === k) + '" onclick="SVY.by(\'' + k + '\')">' + l + '</button>'; };
         return '<div class="svy-bar"><span>기한 ' + dueText(f) + (f.closed ? ' · 마감 보고 ' + chip(f.closed.status) + ' ' + md(f.closed.at) + ' 보냄 · ' + (f.closed.prodNo ? '생산등록번호 ' + esc(f.closed.prodNo) : '연계 번호 ' + esc(f.closed.docNo)) + (f.closed.reason ? ' · 사유: ' + esc(f.closed.reason) : '') : '') + '</span><span class="svy-acts">' +
             btn('엑셀 내려받기', 'SVY.excel()', 'btn-sm btn-outline') +
             (rem.length ? btn('미제출 ' + rem.length + '개 부서 독촉', "SVY.remindAsk('" + f.id + "')", 'btn-sm btn-outline') : '') +
             (ready ? '<span class="chip-status chip-sm ' + V.toneOf('마감 보고 차례') + '">' + esc(ready) + '</span>' : '') +
             (o && !lock ? btn('반기 마감 · 군수 보고', 'SVY.closeOpen()', 'btn-sm ' + (ready ? 'btn-primary' : 'btn-outline')) : '') + '</span></div>' +
             (lock ? '<div class="check-notice">' + esc(D.LOCK_MSG) + '</div>' : '') +
-            '<div class="svy-kpis">' + kpi('대상', s.total, '') + kpi('제출', s.submitted + ' <small>' + (s.total ? Math.round(s.submitted / s.total * 100) + '%' : '') + '</small>') + kpi('확인 완료', s.ok, 'ok') + kpi('확인 대기', s.wait, 'wait') + kpi('반려', s.returned, 'returned') + kpi(late ? '미제출(기한 경과)' : '미제출', s.none, 'none') + kpi('미이행 문항이 있는 부서', s.miss) + '</div>' +
-            '<div class="sub-tabs svy-by"><button type="button" class="sub-tab' + (byItem ? '' : ' active') + '" id="svy-by-dept" aria-pressed="' + !byItem + '" onclick="SVY.by(\'\')">부서별</button><button type="button" class="sub-tab' + (byItem ? ' active' : '') + '" id="svy-by-item" aria-pressed="' + byItem + '" onclick="SVY.by(\'item\')">문항별</button></div>' +
-            (byItem ? itemStats(f) : deptTable(f)) + ownerLine(f);
+            '<div class="sub-tabs svy-by">' + t('', '요약') + t('item', '문항별') + t('dept', '부서별') + '</div>' +
+            (by0 === 'item' ? itemView(f) : by0 === 'dept' ? progBar(f) + deptTable(f) : sumView(f));
     }
+    /* 제출 현황 — 띠와 범례가 같은 조건 버튼이다 */
+    var PK = [['ok', '확인 완료'], ['wait', '확인 대기'], ['returned', '반려'], ['none', '미제출']];
+    function progBar(f) {
+        var s = D.summary(f), late = D.stateOf(f) === '기한 경과', n = { ok: s.ok, wait: s.wait, returned: s.returned, none: s.none };
+        return '<div class="svy-prog2"><div class="svy-strip is-tall" role="img" aria-label="' + esc(PK.map(function (k) { return k[1] + ' ' + n[k[0]]; }).join(' · ')) + '">' + PK.filter(function (k) { return n[k[0]]; }).map(function (k) { return '<i class="p-' + k[0] + '" style="flex-grow:' + n[k[0]] + '"' + tipAttr(k[1] + ' ' + n[k[0]] + '곳') + '></i>'; }).join('') + '</div><div class="svy-pk">' +
+            '<button type="button" class="svy-pk-b' + (!ST[Q.st] && byNow() === 'dept' ? ' is-on' : '') + '" id="svy-k-all" aria-pressed="' + (!ST[Q.st] && byNow() === 'dept') + '" onclick="SVY.st(\'\')"><span>전체</span><b>' + s.total + '</b></button>' +
+            PK.map(function (k) { var on = Q.st === k[0]; return '<button type="button" class="svy-pk-b' + (on ? ' is-on' : '') + '" id="svy-k-' + k[0] + '" aria-pressed="' + on + '" onclick="SVY.st(\'' + k[0] + '\')"><i class="p-' + k[0] + '"></i><span>' + k[1] + (k[0] === 'none' && late ? '(기한 경과)' : '') + '</span><b>' + n[k[0]] + '</b></button>'; }).join('') + '</div></div>';
+    }
+    /* ── 요약 ── */
+    function sumView(f) {
+        var s = D.summary(f), st0 = D.itemStats(f), secs = D.sectionStats(f, st0), all = { n: 0, Y: 0, N: 0, NA: 0, G: 0, M: 0, B: 0 };
+        secs.forEach(function (x) { Object.keys(all).forEach(function (k) { all[k] += x[k]; }); });
+        var top = '<div class="svy-grid2">' + panel('제출 현황', '', '<p class="svy-fig"><b>' + s.submitted + '</b><span>/ ' + s.total + '곳 제출</span></p>' + progBar(f)) +
+            panel('전체 답', '제출한 부서 ' + s.submitted + '곳 · 답 ' + all.n + '개', all.n ? '<p class="svy-fig"><b class="is-bad">' + bad(all) + '</b><span>미이행·미흡 · ' + s.miss + '개 부서</span></p>' + '<div class="svy-prog2">' + strip(all, '전체 답').replace('svy-strip', 'svy-strip is-tall') + '<div class="svy-pk is-static">' +
+                [['Y', '이행·양호', all.Y + all.G], ['M', '보통', all.M], ['N', '미이행·미흡', bad(all)], ['NA', '해당없음', all.NA]].map(function (x) { return '<span class="svy-pk-b"><i class="v-' + x[0] + '"></i><span>' + x[1] + '</span><b>' + x[2] + '</b></span>'; }).join('') + '</div></div>' : '<div class="v2-empty">아직 제출한 부서가 없습니다 — 제출하면 답이 모입니다</div>') + '</div>';
+        return top + (all.n ? hotPanel(f, st0) + heatPanel(f, secs) + secPanel(f, secs, all.M) : '') + ownerLine(f);
+    }
+    /* 먼저 볼 문항 — 미이행·미흡이 많은 차례, 다섯 개 */
+    function hotPanel(f, st0) {
+        var l = st0.filter(function (r) { return r.bad.length; }).sort(function (a, b) { return b.bad.length - a.bad.length; });
+        if (!l.length) return panel('먼저 볼 문항', '', '<p class="svy-sub">미이행·미흡으로 답한 문항이 없습니다.</p>');
+        return panel('먼저 볼 문항', '미이행·미흡이 많은 차례 · 숫자는 미이행 수 / 응답 수', '<ol class="svy-hot">' + l.slice(0, 5).map(function (r) {
+            var ds = r.bad.map(function (e) { return D.deptName(e.dept); }).filter(function (x, i, a) { return a.indexOf(x) === i; });
+            return '<li>' + link(itemHref(f, r, { q: r.item.id }), '<span class="svy-hot-t">' + esc(r.item.text) + '<small>' + esc(partName(r.part) + ' › ' + r.sec.title) + ' · ' + esc(ds.join(', ')) + '</small></span><span class="svy-hbar"><i class="v-N" style="width:' + (r.bad.length / r.n * 100) + '%"></i></span><span class="svy-hot-n"><b class="is-bad">' + r.bad.length + '</b> / ' + r.n + '</span>', 'svy-hot-a') + '</li>';
+        }).join('') + '</ol>', l.length > 5 ? btn('미이행 문항 ' + l.length + '개 모두 보기', 'SVY.allMiss()', 'btn-sm btn-outline') : '');
+    }
+    function secPanel(f, secs, m) {
+        var last = '';
+        return panel('구역별 답', '막대 길이는 그 구역의 답 비중, 숫자는 답의 수', legend(!!m) + '<div class="svy-secs">' + secs.map(function (r) {
+            var h = r.part.code !== last ? '<h4 class="svy-stat-h">' + esc(partName(r.part)) + '</h4>' : ''; last = r.part.code;
+            return h + link(itemHref(f, r), '<span class="svy-secs-t">' + esc(r.sec.title) + '<small>' + r.items + '문항</small></span>' + (r.n ? strip(r, r.sec.title) + '<span class="svy-secs-n">' + (bad(r) ? '<b class="is-bad">' + (D.scaleKind(r.sec) === 'G' ? '미흡 ' : '미이행 ') + bad(r) + '</b>' : '<span>' + (D.scaleKind(r.sec) === 'G' ? '미흡' : '미이행') + ' 없음</span>') + (r.NA ? ' · 해당없음 ' + r.NA : '') + ' <small>/ ' + r.n + '</small></span>' : '<span class="svy-strip is-empty"></span><span class="svy-secs-n svy-sub">응답 없음</span>'), 'svy-secs-a');
+        }).join('') + '</div>');
+    }
+    /* 부서 × 구역 — 어느 부서가 어느 구역에서 걸리는지 한 장에 */
+    function heatPanel(f, secs) {
+        var ds = f.dist.targets.filter(function (d) { return R().inScope(d) && D.progressOf(f, d) !== '미제출'; }), groups = [];
+        if (!ds.length) return '';
+        secs.forEach(function (r) { var g = groups[groups.length - 1]; if (!g || g.code !== r.part.code) groups.push({ code: r.part.code, p: r.part, n: 1 }); else g.n++; });
+        return panel('부서 × 구역', '제출한 부서만 · 칸의 숫자는 미이행·미흡 수 · 칸을 누르면 그 부서의 그 구역으로 갑니다',
+            '<div class="svy-legend"><span><i class="h-ok">○</i>모두 이행</span><span><i class="h-bad">2</i>미이행·미흡</span><span><i class="h-mid">△</i>보통 있음</span><span><i class="h-na">–</i>모두 해당없음</span><span><i class="h-none"></i>작성 대상 없음</span></div>' +
+            '<div class="svy-scroll svy-heatw" tabindex="0" role="region" aria-label="부서와 구역별 미이행 표"><table class="svy-heat"><thead><tr><th rowspan="2" scope="col">부서</th>' + groups.map(function (g) { return '<th colspan="' + g.n + '" scope="colgroup">' + esc(partName(g.p)) + '</th>'; }).join('') + '</tr><tr>' + secs.map(function (r) { return '<th scope="col"' + tipAttr(r.sec.title) + '><abbr title="' + esc(r.sec.title) + '">' + esc(secNo(r.sec)) + '</abbr></th>'; }).join('') + '</tr></thead><tbody>' +
+            ds.map(function (d) {
+                return '<tr><th scope="row">' + link({ form: f.id, dept: d }, esc(D.deptName(d))) + '</th>' + secs.map(function (r) {
+                    var o = r.deptN[d], k = !o ? 'none' : bad(o) ? 'bad' : o.NA === o.n ? 'na' : o.M ? 'mid' : 'ok', txt = { none: '', bad: o && bad(o), na: '–', mid: '△', ok: '○' }[k];
+                    var lab = D.deptName(d) + ' · ' + r.sec.title + ' — ' + (o ? distText(o) : '작성 대상 없음');
+                    return '<td>' + (o ? '<a class="h-' + k + '" href="' + esc(url({ form: f.id, dept: d, at: r.part.code + '.' + r.sec.sid })) + '" onclick="return SVY.nav(event,this)" aria-label="' + esc(lab) + '"' + tipAttr(lab) + '>' + txt + '</a>' : '<span class="h-none"' + tipAttr(lab) + '><span class="sr-only">' + esc(lab) + '</span></span>') + '</td>';
+                }).join('') + '</tr>';
+            }).join('') + '</tbody></table></div>');
+    }
+    function allMiss() { S.missOnly = true; go({ form: Q.form, tab: 'answers', by: 'item', part: 'all' }); }
+
     function remindText(f, d) { var r = D.reminds(f, d); return r.length ? '독촉 ' + r.length + '회 · 최근 ' + esc(r[r.length - 1].at.slice(5)) : ''; }
     function deptTable(f) {
         var rows = deptRows(f);
         if (!rows.length) return '<div class="v2-empty">조건에 맞는 부서가 없습니다</div>';
-        return '<div class="svy-scroll"><table class="table-figma svy-depts"><thead><tr><th>부서</th><th>진행</th><th>결과</th><th>답한 문항</th><th>미이행</th><th>해당없음</th><th>사업장</th><th>계약</th><th>제출일</th><th></th></tr></thead><tbody>' + rows.map(function (d) {
+        return '<div class="svy-scroll"><table class="table-figma svy-depts"><thead><tr><th>부서</th><th>진행</th><th>결과</th><th>답 분포</th><th>미이행</th><th>해당없음</th><th>사업장</th><th>계약</th><th>제출일</th><th></th></tr></thead><tbody>' + rows.map(function (d) {
             var p = D.progressOf(f, d), r = D.resp(f.id, d), sub = p !== '미제출', c = D.counts(f, d), res = D.resultOf(f, d);
             var act = p === '확인 대기' && D.canReview(f, d) ? link({ form: f.id, dept: d }, '검토', 'btn btn-sm btn-primary') : D.canRemind(f, d) && !sub ? btn('독촉', "SVY.remindAsk('" + f.id + "','" + d + "')", 'btn-sm btn-outline') : link({ form: f.id, dept: d }, '응답 보기', 'btn btn-sm btn-outline');
             return '<tr><td>' + link({ form: f.id, dept: d }, esc(D.deptName(d))) + (r && r.sample ? ' ' + V.sampleChip('예시 응답입니다.') : '') + '</td><td>' + chip(p) + (p === '확인 대기' && r.draft ? '<div class="svy-sub">부서가 고치는 중</div>' : '') + (remindText(f, d) ? '<div class="svy-sub">' + remindText(f, d) + '</div>' : '') + '</td>' +
-                '<td>' + (res ? chip(res) : c.started ? chip('작성 중') : '—') + '</td><td>' + c.answered + ' / ' + (c.total == null ? '—' : c.total) + '</td><td>' + (sub ? c.N + c.B : '—') + '</td><td>' + (sub ? c.NA : '—') + '</td><td>' + (c.started ? c.sites : '—') + '</td><td>' + (c.started ? c.contracts : '—') + '</td>' +
+                '<td>' + (res ? chip(res) : c.started ? chip('작성 중') : '—') + '</td><td class="svy-dist">' + (c.answered ? strip(Object.assign({ n: c.answered }, c, { n: c.answered }), D.deptName(d), c.total || 0) : '') + '<small>' + c.answered + ' / ' + (c.total == null ? '—' : c.total) + '</small></td><td>' + (sub ? c.N + c.B : '—') + '</td><td>' + (sub ? c.NA : '—') + '</td><td>' + (c.started ? c.sites : '—') + '</td><td>' + (c.started ? c.contracts : '—') + '</td>' +
                 '<td>' + (sub ? md(r.submittedAt) + (D.isLate(f, d) ? ' ' + chip('지연 제출') : '') : '—') + '</td><td><span class="svy-acts">' + act + (p === '반려' && D.canRemind(f, d) ? btn('독촉', "SVY.remindAsk('" + f.id + "','" + d + "')", 'btn-sm btn-outline') : '') + '</span></td></tr>';
         }).join('') + '</tbody></table></div>';
     }
@@ -436,32 +522,56 @@
         return '<div class="svy-mine svy-ownerline"><div><b>재난안전과 총괄 점검표</b> ' + c.total + '문항 · ' + (o.doneAt ? chip('작성 완료') + ' ' + esc(o.doneBy) + ' ' + md(o.doneAt) : c.answered + ' / ' + c.total + (c.answered ? ' ' + chip('작성 중') : '')) + sample(f) + '</div>' +
             link({ form: f.id, owner: 1 }, D.ownerWritable(f).ok ? (c.answered ? '이어서 작성' : '작성하기') : '점검표 보기', 'btn btn-outline btn-sm') + '</div>';
     }
-    function st(v) { go({ form: Q.form, tab: 'answers', st: v }, true); }
-    function by(v) { go({ form: Q.form, tab: 'answers', by: v, st: Q.st }, true); }
-    function statRows(f) { return D.itemStats(f).filter(function (r) { return !S.missOnly || r.bad.length; }); }
-    function itemStats(f) {
-        var rows = statRows(f), last = '';
-        var h = '<label class="svy-ck"><input type="checkbox" id="svy-missonly"' + (S.missOnly ? ' checked' : '') + ' onchange="SVY.missOnly(this.checked)"> 미이행 있는 문항만</label><p class="svy-sub">제출한 부서의 작성 단위 수(부서·사업장·계약)를 분모로 셉니다. 작성 중인 답은 세지 않습니다.</p>';
-        if (!rows.length) return h + '<div class="v2-empty">조건에 맞는 문항이 없습니다</div>';
-        return h + '<div class="svy-stats">' + rows.map(function (r) {
-            var k = r.part.code + '|' + r.sec.sid, g = D.scaleKind(r.sec) === 'G', a = D.scaleOf(r.sec), open = S.stat[r.item.id], head = '';
-            if (k !== last) { last = k; head = '<h4 class="svy-stat-h">' + esc(partName(r.part)) + ' › ' + esc(r.sec.title) + '</h4>'; }
-            var ent = function (e, bad) {
-                return '<li><b>' + esc(D.deptName(e.dept)) + (e.unit ? ' · ' + esc(e.unit) : '') + '</b> ' + esc(e.a.reason || '') + (bad && e.a.v === 'N' ? '<br><span class="svy-sub">조치계획: ' + esc(e.a.plan || '') + ' · 담당 ' + esc(e.a.owner || '') + ' · 기한 ' + esc(e.a.due || '') + '</span>' : '') + '</li>';
-            };
-            return head + '<div class="svy-stat"><button type="button" class="svy-stat-b" id="svy-st-' + r.item.id + '" aria-expanded="' + !!open + '" onclick="SVY.stat(\'' + r.item.id + '\')"><span>' + esc(r.item.text) + '</span>' +
-                '<span class="svy-stat-n"><span class="svy-meter" aria-hidden="true">' + a.map(function (v, i) { return '<i class="' + ['ok', 'bad', 'na'][g ? [0, 2, 1][i] : i] + '" style="flex-grow:' + r[v] + '"></i>'; }).join('') + '</span><span>' + a.map(function (v) { return D.ANS[v] + ' ' + r[v]; }).join(' · ') + ' <small>/ ' + r.n + '</small></span></span></button>' +
-                (open ? '<div class="lawinfo-inline">' + (r.bad.length ? '<b>' + (g ? '미흡' : '미이행') + '</b><ul>' + r.bad.map(function (e) { return ent(e, true); }).join('') + '</ul>' : '') + (r.na.length ? '<b>해당없음</b><ul>' + r.na.map(function (e) { return ent(e); }).join('') + '</ul>' : '') + (!r.bad.length && !r.na.length ? '미이행·해당없음으로 답한 부서가 없습니다' : '') + '</div>' : '') + '</div>';
-        }).join('') + '</div>';
+    function st(v) { go({ form: Q.form, tab: 'answers', by: 'dept', st: v }, true); }
+    function by(v) { S.missOnly = false; go({ form: Q.form, tab: 'answers', by: v }, true); }
+    /* 문항별 — 지금 고른 서식·구역의 문항(part=all 이면 전부) */
+    function itemScope(f) {
+        var ps = D.liveParts(f, 'dept'), p = Q.part === 'all' ? null : ps.filter(function (x) { return x.code === Q.part; })[0] || ps[0];
+        var sec = p && p.sections.filter(function (x) { return x.sid === Q.sec; })[0];
+        return { parts: ps, part: p, sec: sec };
     }
-    function stat(id) { S.stat[id] = !S.stat[id]; render(); }
+    function statRows(f) {
+        var c = itemScope(f);
+        return D.itemStats(f).filter(function (r) { return (!c.part || r.part.code === c.part.code) && (!c.sec || r.sec.sid === c.sec.sid) && (!S.missOnly || r.bad.length); });
+    }
+    function itemView(f) {
+        var c = itemScope(f), rows = statRows(f), secs = D.sectionStats(f), last = '', base0 = { form: f.id, tab: 'answers', by: 'item' };
+        var sideI = function (o, label, n, on, cls) { return link(o, '<span>' + label + '</span><em>' + (n ? '<b class="is-bad">' + n + '</b>' : '') + '</em>', 'svy-side-i ' + (cls || '') + (on ? ' is-on' : ''), (on ? 'aria-current="true" ' : '') + 'data-keep'); };
+        var tot = function (p) { return secs.filter(function (x) { return !p || x.part.code === p.code; }).reduce(function (n, x) { return n + bad(x); }, 0); };
+        var side = sideI(Object.assign({}, base0, { part: 'all' }), '전체 문항', tot(), !c.part, 'is-part') + c.parts.map(function (p) {
+            var on = c.part && c.part.code === p.code;
+            return sideI(Object.assign({}, base0, { part: p.code }), esc(partName(p)), tot(p), on && !c.sec, 'is-part') + (on ? p.sections.map(function (x) { var t = secs.filter(function (y) { return y.part.code === p.code && y.sec.sid === x.sid; })[0]; return sideI(Object.assign({}, base0, { part: p.code, sec: x.sid }), esc(x.title), t ? bad(t) : 0, c.sec && c.sec.sid === x.sid, 'is-sec'); }).join('') : '');
+        }).join('');
+        var now = c.part ? partName(c.part) + (c.sec ? ' › ' + c.sec.title : '') : '전체 문항';
+        return '<div class="svy-split"><nav class="svy-side" aria-label="서식과 구역"><details class="svy-order"' + (V.below('lg') ? '' : ' open') + '><summary>' + esc(now) + '</summary>' + side + '<p class="svy-sub svy-side-note">빨간 숫자는 미이행·미흡 수</p></details></nav><div class="svy-main">' +
+            '<div class="svy-bar"><label class="svy-ck"><input type="checkbox" id="svy-missonly"' + (S.missOnly ? ' checked' : '') + ' onchange="SVY.missOnly(this.checked)"> 미이행 있는 문항만</label><span class="svy-sub">문항 ' + rows.length + '개 · 응답 수는 제출한 작성 단위(부서·사업장·계약)입니다</span></div>' +
+            (rows.length ? rows.map(function (r) { var k = r.part.code + '|' + r.sec.sid, h = k !== last && !c.sec ? '<h4 class="svy-stat-h">' + esc(partName(r.part)) + ' › ' + esc(r.sec.title) + '</h4>' : ''; last = k; return h + qCard(f, r); }).join('') : '<div class="v2-empty">조건에 맞는 문항이 없습니다</div>') + '</div></div>';
+    }
+    /* 문항 카드 — 답마다 막대 한 줄. 줄을 누르면 그렇게 답한 부서가 펼쳐진다. 미이행·미흡은 늘 펼쳐 둔다 */
+    function qCard(f, r) {
+        var vs = D.scaleOf(r.sec), no = r.sec.items.indexOf(r.item) + 1 || 1, id = r.item.id;
+        return '<section class="card svy-qc' + (Q.q === id ? ' is-hit' : '') + '" id="svy-qc-' + id + '"><div class="svy-q-t"><span class="svy-no">' + no + '</span><span>' + esc(r.item.text) + '</span></div><p class="svy-sub svy-qc-s">' + esc([r.item.cycle].concat(r.item.basis).filter(Boolean).join(' · ')) + ' · <b>응답 ' + r.n + '개</b></p>' +
+            (r.n ? '<div class="svy-bars">' + vs.map(function (v) {
+                var n = r[v], key = id + '|' + v, open = n && (S.stat[key] === undefined ? !!BADV[v] : S.stat[key]);
+                return '<button type="button" class="svy-bar1" id="svy-b1-' + id + '-' + v + '" aria-expanded="' + !!open + '"' + (n ? '' : ' disabled') + ' onclick="SVY.stat(\'' + id + '\',\'' + v + '\')" aria-label="' + D.ANS[v] + ' ' + n + '개, 응답 ' + r.n + '개 가운데"' + '><span class="svy-bar1-l">' + D.ANS[v] + '</span><span class="svy-bar1-t"><i class="v-' + v + '" style="width:' + (n / r.n * 100) + '%"></i></span><b class="' + (BADV[v] && n ? 'is-bad' : '') + '">' + n + '</b><span class="svy-bar1-c" aria-hidden="true">' + (n ? (open ? '▴' : '▾') : '') + '</span></button>' + (open ? whoList(f, r, v) : '');
+            }).join('') + '</div>' : '<p class="svy-sub svy-qc-s">아직 응답이 없습니다</p>') + '</section>';
+    }
+    function whoList(f, r, v) {
+        return '<ul class="svy-who' + (BADV[v] ? ' is-bad' : '') + '">' + r.who[v].map(function (e) {
+            var a = e.a;
+            return '<li>' + link({ form: f.id, dept: e.dept, at: r.part.code + '.' + r.sec.sid }, esc(D.deptName(e.dept) + (e.unit ? ' · ' + e.unit : ''))) + (a.reason ? '<p>' + esc(a.reason) + '</p>' : a.note ? '<p>' + esc(a.note) + '</p>' : '') + (v === 'N' ? '<p class="svy-sub">조치계획 ' + esc(a.plan || '') + '</p><p class="svy-sub">담당 ' + esc(a.owner || '') + ' · 기한 ' + esc(a.due || '') + (a.due && a.due < V.today() ? ' ' + chip('기한 경과') : '') + '</p>' : '') + (a.files || []).map(fileBtn).join(' ') + '</li>';
+        }).join('') + '</ul>';
+    }
+    function stat(id, v) { var k = id + '|' + v; S.stat[k] = !(S.stat[k] === undefined ? !!BADV[v] : S.stat[k]); render(); }
     function missOnly(v) { S.missOnly = v; render(); }
     function excel() {
-        var f = F(), note = [['점검표', f.title], ['기준일', V.today()], ['조건', ST[Q.st] && Q.by !== 'item' ? ST[Q.st] : Q.by === 'item' && S.missOnly ? '미이행 있는 문항만' : '전체']];
-        if (Q.by === 'item') V.tableFile(['온라인이행점검', '문항별'], ['서식', '구역', '문항', '이행(양호)', '보통', '미이행(미흡)', '해당없음', '작성 단위 수'], statRows(f).map(function (r) { return [partName(r.part), r.sec.title, r.item.text, r.Y + r.G, r.M, r.N + r.B, r.NA, r.n]; }), note);
-        else V.tableFile(['온라인이행점검', '부서별'], ['부서', '진행', '결과', '답한 문항', '전체 문항', '미이행', '해당없음', '사업장', '계약', '제출일', '독촉'], deptRows(f).map(function (d) {
-            var c = D.counts(f, d), p = D.progressOf(f, d), r = D.resp(f.id, d), sub = p !== '미제출';
-            return [D.deptName(d), p, D.resultOf(f, d) || (c.started ? '작성 중' : ''), c.answered, c.total == null ? '' : c.total, sub ? c.N + c.B : '', sub ? c.NA : '', c.started ? c.sites : '', c.started ? c.contracts : '', sub ? r.submittedAt.slice(0, 10) : '', D.reminds(f, d).length];
+        var f = F(), b = byNow(), c = itemScope(f), note = [['점검표', f.title], ['기준일', V.today()]];
+        if (b === 'item') { note.push(['조건', (c.part ? partName(c.part) + (c.sec ? ' › ' + c.sec.title : '') : '전체 문항') + (S.missOnly ? ' · 미이행 있는 문항만' : '')]); V.tableFile(['온라인이행점검', '문항별'], ['서식', '구역', '문항', '이행(양호)', '보통', '미이행(미흡)', '해당없음', '응답 수'], statRows(f).map(function (r) { return [partName(r.part), r.sec.title, r.item.text, r.Y + r.G, r.M, bad(r), r.NA, r.n]; }), note); return; }
+        if (!b) { note.push(['보기', '요약 — 구역별 답']); V.tableFile(['온라인이행점검', '구역별'], ['서식', '구역', '문항 수', '이행(양호)', '보통', '미이행(미흡)', '해당없음', '답의 수'], D.sectionStats(f).map(function (r) { return [partName(r.part), r.sec.title, r.items, r.Y + r.G, r.M, bad(r), r.NA, r.n]; }), note); return; }
+        note.push(['조건', ST[Q.st] || '전체']);
+        V.tableFile(['온라인이행점검', '부서별'], ['부서', '진행', '결과', '답한 문항', '전체 문항', '미이행', '해당없음', '사업장', '계약', '제출일', '독촉'], deptRows(f).map(function (d) {
+            var n = D.counts(f, d), p = D.progressOf(f, d), r = D.resp(f.id, d), sub = p !== '미제출';
+            return [D.deptName(d), p, D.resultOf(f, d) || (n.started ? '작성 중' : ''), n.answered, n.total == null ? '' : n.total, sub ? n.N + n.B : '', sub ? n.NA : '', n.started ? n.sites : '', n.started ? n.contracts : '', sub ? r.submittedAt.slice(0, 10) : '', D.reminds(f, d).length];
         }), note);
     }
     function remindList(f, d) { return d ? [d] : f.dist.targets.filter(function (x) { return D.progressOf(f, x) === '미제출' && D.canRemind(f, x); }); }
@@ -773,11 +883,11 @@
         X = ctxDept(f, d); X.ro = true;
         var rev = C.canReviewer();
         return hd + (p === '반려' ? '<div class="svy-warn"><b>반려</b> ' + md(r.confirm.at) + ' ' + esc(r.confirm.by) + ' — ' + esc(r.confirm.reason) + '</div>' : '') + (D.lockOf(f) ? '<div class="check-notice">' + esc(D.LOCK_MSG) + '</div>' : '') +
-            (rev || isSafety() || me().tier === 'head' ? reviewTop(f, d, r) : '') +
+            pagerHtml(f, d) + reviewTop(f, d, r) +
             '<div class="svy-row svy-bar">' + btn('PDF 저장 / 인쇄', 'SVY.print()', 'btn-sm btn-outline') +
                 (mine && p === '확인 대기' && !D.lockOf(f) ? btn('제출 고치기', 'SVY.beginEdit()', 'btn-sm btn-outline') + btn('제출 취소', 'SVY.unsubmitAsk()', 'btn-sm btn-outline') : '') +
                 (mine && p === '확인 완료' && !D.lockOf(f) ? '<span class="file-hint">고치려면 재난안전과에 확인 취소를 요청하세요.</span>' : '') + '</div>' +
-            '<div id="svy-sheet">' + paper(f, d, { fold: rev }) + '</div>' + logHtml(r) + (rev ? reviewFoot(f, d, p) : '');
+            '<div id="svy-sheet">' + paper(f, d, { fold: true }) + '</div>' + logHtml(r) + (rev ? reviewFoot(f, d, p) : '');
     }
     function logHtml(r) { return r && r.log.length ? '<details class="svy-past"><summary>처리 기록 ' + r.log.length + '건</summary><ul class="svy-log">' + r.log.map(function (x) { return '<li>' + esc(x.at) + ' · ' + esc(x.by) + ' · <b>' + esc(x.what) + '</b>' + (x.note ? ' — ' + esc(x.note) : '') + '</li>'; }).join('') + '</ul></details>' : ''; }
     function beginEdit() { if (said(D.beginEdit(Q.form, Q.dept))) go({ form: Q.form, dept: Q.dept }); }
@@ -786,13 +896,49 @@
     function unsubmitGo() { V.closeModal(); if (said(D.unsubmit(Q.form, Q.dept), '제출을 취소했습니다 — 답은 남아 있습니다')) go({ form: Q.form, dept: Q.dept }); }
 
     /* ── 검토 ── */
-    function reviewTop(f, d, r) {
-        var c = D.counts(f, d), ns = D.nones(f, d), bad = D.pick(f, d, ['N', 'B']), na = D.pick(f, d, ['NA']), res = D.resultOf(f, d);
-        return '<section class="card svy-card"><div class="svy-card-h"><h3>요약</h3>' + (res ? chip(res) : '') + (D.isLate(f, d) ? ' ' + chip('지연 제출') : '') + '</div><p class="svy-sub">' + esc(r.submittedBy) + ' ' + esc(r.submittedAt) + ' 제출' + (r.round > 1 ? ' (' + r.round + '차)' : '') + ' · 점검일 ' + esc(r.checkDate) + ' · 사업장 ' + c.sites + '곳 · 계약 ' + c.contracts + '건 · 답한 문항 ' + c.answered + '</p>' +
-            (r.draft ? '<p class="svy-warn">부서가 제출 내용을 고치는 중입니다. 아래는 제출된 내용이고, 지금 승인하면 고치던 내용은 버려집니다.</p>' : '') +
-            ns.map(function (x) { return '<p><b>' + esc(partName(x.part)) + '</b> 작성 대상 없음 — ' + esc(x.reason) + (x.contracts ? '<br><span class="svy-warn">도급관리에 이 부서 계약 ' + x.contracts + '건이 있습니다</span>' : '') + '</p>'; }).join('') + '</section>' +
-            '<section class="card svy-card"><h3>꼭 볼 것</h3>' + badList(bad) + (na.length ? '<h4 class="svy-h4">해당없음 ' + na.length + '개</h4><ul class="svy-bad">' + na.map(function (x) { return '<li><b>' + esc((x.unit ? x.unit + ' · ' : '') + x.item.text) + '</b><br>' + esc(x.a.reason || '') + '</li>'; }).join('') + '</ul>' : '') + (!bad.length && !na.length ? '<p class="svy-sub">미이행·미흡·해당없음 문항이 없습니다.</p>' : '') + '</section>';
+    /* 개별 응답 — 이전·다음 제출 부서 */
+    function pagerHtml(f, d) {
+        if (!isSafety() && me().tier !== 'head') return '';
+        var l = f.dist.targets.filter(function (x) { return D.progressOf(f, x) !== '미제출' && R().inScope(x); }), i = l.indexOf(d), p = l[i - 1], n = l[i + 1];
+        var b = function (x, t) { return x ? link({ form: f.id, dept: x }, t, 'btn btn-sm btn-outline') : '<span class="btn btn-sm btn-outline" aria-disabled="true">' + t + '</span>'; };
+        return '<nav class="svy-pager pdf-noprint" aria-label="제출한 부서 넘기기">' + b(p, '‹ ' + (p ? esc(D.deptName(p)) : '이전')) + '<span class="svy-sub">제출한 부서 ' + (i + 1) + ' / ' + l.length + '</span>' + b(n, (n ? esc(D.deptName(n)) : '다음') + ' ›') + '</nav>';
     }
+    function glance(f, d) {
+        var m = D.answerMap(f, d), g = m.some(function (x) { return x.rows.some(function (r) { return r.M || r.B; }); });
+        return panel('한눈에 보기', '칸 하나가 문항 하나 · 구역을 누르면 점검표의 그 자리로 갑니다', '<div class="svy-legend"><span><i class="c-Y">○</i>이행·양호</span>' + (g ? '<span><i class="c-M">△</i>보통</span>' : '') + '<span><i class="c-N">×</i>미이행·미흡</span><span><i class="c-NA">–</i>해당없음</span></div>' + m.map(function (b) {
+            var h = '<h4 class="svy-stat-h">' + esc(partName(b.part) + (b.unit ? ' · ' + b.unit : '')) + '</h4>';
+            if (b.none != null) return h + '<p class="svy-sub">작성 대상 없음 — ' + esc(b.none) + '</p>';
+            return h + b.rows.map(function (r) {
+                var lab = r.sec.title + ' — ' + distText(r);
+                return '<button type="button" class="svy-wf" onclick="SVY.jump(\'' + [b.part.code, r.sec.sid, b.uid].join("','") + '\')" aria-label="' + esc(lab) + '"><span class="svy-wf-t">' + esc(r.sec.title) + '</span><span class="svy-wf-c" aria-hidden="true">' + r.cells.map(function (c) { return '<i class="c-' + c.v + '"' + tipAttr(c.item.text + ' — ' + (D.ANS[c.v] || '미답')) + '>' + MARK[c.v] + '</i>'; }).join('') + '</span><span class="svy-wf-n">' + (bad(r) ? '<b class="is-bad">' + (D.scaleKind(r.sec) === 'G' ? '미흡 ' : '미이행 ') + bad(r) + '</b>' : '') + '</span></button>';
+            }).join('');
+        }).join(''));
+    }
+    /* 점검표 지면의 그 구역으로 — 접힌 서식을 펼치고 옮긴다 */
+    function jump(code, sid, uid) {
+        var el = [].filter.call(doc.querySelectorAll('#svy-sheet [data-at]'), function (x) { return x.getAttribute('data-at') === code + '.' + sid && (!uid || x.getAttribute('data-u') === uid); })[0];
+        if (!el) return;
+        var det = el.closest('details'); if (det) det.open = true;
+        el.setAttribute('tabindex', '-1'); el.focus({ preventScroll: true }); el.scrollIntoView({ block: 'start' });
+        [].forEach.call(doc.querySelectorAll('.svy-at'), function (x) { x.classList.remove('svy-at'); }); el.classList.add('svy-at');
+    }
+    function answerSum(f, d, r) {
+        var c = D.counts(f, d), ns = D.nones(f, d), res = D.resultOf(f, d), o = Object.assign({}, c, { n: c.answered });
+        return panel('요약', esc(r.submittedBy) + ' ' + esc(r.submittedAt) + ' 제출' + (r.round > 1 ? ' (' + r.round + '차)' : '') + ' · 점검일 ' + esc(r.checkDate) + (D.isLate(f, d) ? ' ' + chip('지연 제출') : ''),
+            '<div class="svy-figs"><p class="svy-fig"><b class="' + (c.N + c.B ? 'is-bad' : '') + '">' + (c.N + c.B) + '</b><span>미이행·미흡</span></p><p class="svy-fig"><b>' + (c.Y + c.G) + '</b><span>이행·양호</span></p><p class="svy-fig"><b>' + c.NA + '</b><span>해당없음</span></p>' + (c.M ? '<p class="svy-fig"><b>' + c.M + '</b><span>보통</span></p>' : '') + '<p class="svy-fig"><b>' + c.sites + '</b><span>사업장</span></p><p class="svy-fig"><b>' + c.contracts + '</b><span>계약</span></p></div>' +
+            strip(o, D.deptName(d)).replace('svy-strip', 'svy-strip is-tall') + legend(!!c.M) +
+            (r.draft && C.canReviewer() ? '<p class="svy-warn">부서가 제출 내용을 고치는 중입니다. 아래는 제출된 내용이고, 지금 승인하면 고치던 내용은 버려집니다.</p>' : '') +
+            (isSafety() || me().tier === 'head' ? ns.map(function (x) { return x.contracts ? '<p class="svy-warn"><b>' + esc(partName(x.part)) + '</b> 작성 대상 없음 — ' + esc(x.reason) + '<br>도급관리에 이 부서 계약 ' + x.contracts + '건이 있습니다</p>' : ''; }).join('') : ''), res ? chip(res) : '');
+    }
+    function mustSee(f, d) {
+        var b = D.pick(f, d, ['N', 'B']), na = D.pick(f, d, ['NA']);
+        var one = function (x, k) { return '<li class="' + (k ? 'is-bad' : '') + '"><p><b>' + esc(x.item.text) + '</b></p><p class="svy-sub">' + esc([partName(x.part), x.unit, x.sec.title].filter(Boolean).join(' › ')) + '</p><p>' + chip(D.ANS[x.a.v]) + ' ' + esc(x.a.reason || '') + '</p>' + (x.a.v === 'N' ? '<dl class="svy-plan"><dt>조치계획</dt><dd>' + esc(x.a.plan || '') + '</dd><dt>담당</dt><dd>' + esc(x.a.owner || '') + '</dd><dt>기한</dt><dd>' + esc(x.a.due || '') + '</dd></dl>' : '') + '</li>'; };
+        /* 같은 사유의 해당없음은 한 덩어리로 — 줄줄이 같은 말을 읽지 않게 */
+        var g = []; na.forEach(function (x) { var k = (x.unit || '') + '|' + x.a.reason, h = g.filter(function (y) { return y.k === k; })[0]; if (h) h.l.push(x); else g.push({ k: k, u: x.unit, r: x.a.reason, l: [x] }); });
+        return panel('꼭 볼 것', '', (b.length ? '<h4 class="svy-h4">미이행 · 미흡 ' + b.length + '개</h4><ul class="svy-must">' + b.map(function (x) { return one(x, 1); }).join('') + '</ul>' : '<p class="svy-sub">미이행·미흡 문항이 없습니다.</p>') +
+            (na.length ? '<h4 class="svy-h4">해당없음 ' + na.length + '개 — 사유 ' + g.length + '가지</h4>' + g.map(function (x) { return '<details class="svy-nag"><summary><b>' + esc(x.r || '사유 없음') + '</b> <span class="svy-sub">' + esc(x.u || '') + ' · ' + x.l.length + '문항</span></summary><ul class="svy-bad">' + x.l.map(function (y) { return '<li>' + esc(y.item.text) + '</li>'; }).join('') + '</ul></details>'; }).join('') : ''));
+    }
+    function reviewTop(f, d, r) { return answerSum(f, d, r) + (isSafety() || me().tier === 'head' ? mustSee(f, d) : '') + glance(f, d); }
     function reviewFoot(f, d, p) {
         var g = D.reviewGate(f, d);
         if (p !== '확인 대기' && p !== '확인 완료') return '';
@@ -845,7 +991,7 @@
             : p.unit === 'contract' ? tbl(['구 분', '수급업체명', '사업명', '사업기간', '사업장위치'], [[i.kind, i.co, i.name, i.term, i.place].map(function (x) { return esc(x || ''); })]) : '';
         var lastParent = null, body = p.sections.map(function (s) {
             var h = s.parent && s.parent !== lastParent && s.parent !== p.title ? '<h4 class="pdf-sec">' + esc(s.parent) + '</h4>' : ''; lastParent = s.parent;
-            return h + '<p class="pdf-subsec">' + esc(s.title) + '</p>' + guide(s) + qTable(s, u && u.answers);
+            return h + '<p class="pdf-subsec" data-at="' + esc(p.code + '.' + s.sid) + '" data-u="' + esc(u ? u.uid : '') + '">' + esc(s.title) + '</p>' + guide(s) + qTable(s, u && u.answers);
         }).join('');
         var okd = r && r.confirm && r.confirm.state === 'OK', ap = f.closed && f.closed.status === '결재완료' ? f.closed.apprDate : '';
         var rows = [[blank ? '' : D.deptName(d), who, who ? dots(r.submittedAt) : ''], [blank ? '' : D.deptName(d), lead ? lead.name : '', ''], ['재난안전과', okd ? r.confirm.by : '', okd ? dots(r.confirm.at) : ''], ['', '', dots(ap)]];
@@ -889,7 +1035,7 @@
         part: part, itemOpen: itemOpen, itemText: itemText, setItem: setItem, addItem: addItem, delItem: delItem, moveItem: moveItem,
         secOpen: secOpen, secText: secText, setSec: setSec, addSec: addSec, delSec: delSec, moveSec: moveSec, partTitle: partTitle, partText: partText, setPart: setPart, addPart: addPart, delPart: delPart,
         distSel: distSel, distTog: distTog, distCap: distCap, distEdit: distEdit, distSave: distSave, draftStart: draftStart, draft: draft, dropDraft: dropDraft,
-        st: st, by: by, stat: stat, missOnly: missOnly, excel: excel, remindAsk: remindAsk, remindGo: remindGo, closeOpen: closeOpen, closeAsk: closeAsk, closeGo: closeGo,
+        st: st, by: by, stat: stat, missOnly: missOnly, allMiss: allMiss, jump: jump, excel: excel, remindAsk: remindAsk, remindGo: remindGo, closeOpen: closeOpen, closeAsk: closeAsk, closeGo: closeGo,
         ans: ans, txt: txt, same: same, delFile: delFile, unitEdit: unitEdit, unitSave: unitSave, unitDel: unitDel, unitDelGo: unitDelGo, con: con, none: none, noneText: noneText, copyAsk: copyAsk, copyGo: copyGo,
         submitAsk: submitAsk, submitGo: submitGo, beginEdit: beginEdit, dropEdit: dropEdit, unsubmitAsk: unsubmitAsk, unsubmitGo: unsubmitGo,
         ret: ret, retGo: retGo, approve: approve, ownerDone: ownerDone, ownerReopen: ownerReopen, paperOpen: paperOpen, print: print, resetDemo: resetDemo, doReset: doReset
