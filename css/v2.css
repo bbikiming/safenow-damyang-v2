@@ -5628,3 +5628,7 @@ button.svy-b-h:focus-visible, .svy-typeb:focus-visible, .svy-menu-i:focus-visibl
 .svy-bun { display: grid; gap: var(--sp-1); margin-top: var(--sp-3); }
 .svy-bun label { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--ctl-md); cursor: pointer; }
 .svy-actl { margin-top: var(--sp-1); padding-left: var(--sp-4); list-style: disc; }
+
+/* 시민재해 · 지난 회차 조치 결과 (2026-12-01) */
+.svy-as-n { display: inline-flex; align-items: center; min-height: var(--ctl-md); padding: 0 var(--sp-2); }
+.svy-cra { padding-left: 0; }

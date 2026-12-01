@@ -27,9 +27,9 @@
     function btn(label, act, cls, attr) { return '<button type="button" class="btn ' + (cls || 'btn-outline') + '" onclick="' + act + '"' + (attr ? ' ' + attr : '') + '>' + label + '</button>'; }
     function said(r, okMsg) { if (!r.ok) { toast(r.why); return false; } if (okMsg) toast(okMsg); return true; }
     function partName(p) { return (p.label ? p.label + ' ' : '') + shortTitle(p); }
-    var SHORT = { IND0: '총괄 점검표', IND1: '일반업무', IND2: '시설물·현업근로자', IND3: '도급·용역·위탁' };
+    var SHORT = { IND0: '총괄 점검표', IND1: '일반업무', IND2: '시설물·현업근로자', IND3: '도급·용역·위탁', CIV1: '공중이용시설', CIV2: '원료·제조물' };
     function shortTitle(p) { var t = global.DYSVT.parts.filter(function (x) { return x.code === p.code; })[0]; return t && t.title === p.title && SHORT[p.code] ? SHORT[p.code] : p.title; }
-    function unitLabel(p) { return p.audience === 'owner' ? '재난안전과 1부' : p.unit === 'site' ? '현업업무(사업장)별 1부' : p.unit === 'contract' ? '발주 건별 1부' : '부서 1부'; }
+    function unitLabel(p) { return p.audience === 'owner' ? '재난안전과 1부' : D.unitOf(p) ? D.unitOf(p).per + ' 1부' : '부서 1부'; }
     function josa(w, a, b) { return V.josa(w, a, b); }
 
     /* 선 아이콘 한 벌 — 문항 유형과 속성 줄 */
@@ -173,7 +173,7 @@
             var p = D.progressOf(f, d), r = D.resp(f.id, d), c = D.counts(f, d, true);
             return '<section class="card svy-card"><div class="svy-card-h"><h2>' + esc(f.title) + sample(f) + '</h2>' + chip(p) + (p === '미제출' && c.started ? ' ' + chip('작성 중') : '') + '</div>' +
                 '<p class="svy-sub">기한 ' + dueText(f) + (D.stateOf(f) === '기한 경과' ? ' ' + chip('기한 경과') : '') + ' · 재난안전과 ' + md(f.dist.at) + ' 배포 · ' + esc(progText(f, d)) + '</p>' +
-                '<p class="svy-sub">작성할 점검표 — ' + D.partsFor(f, d, true).map(function (x) { return esc(shortTitle(x)) + (x.unit === 'site' ? '(사업장별) ' : x.unit === 'contract' ? '(계약별) ' : ' ') + D.partCount(x) + '문항'; }).join(' · ') + '</p>' +
+                '<p class="svy-sub">작성할 점검표 — ' + D.partsFor(f, d, true).map(function (x) { return esc(shortTitle(x)) + (D.unitOf(x) ? '(' + D.unitOf(x).label + '별) ' : ' ') + D.partCount(x) + '문항'; }).join(' · ') + '</p>' +
                 (p === '반려' ? '<div class="svy-warn"><b>반려</b> — ' + esc(r.confirm.reason) + '</div>' : '') +
                 (D.canRemind(f, d) && me().tier !== 'staff' ? '<p class="svy-sub">' + remindText(f, d) + '</p>' : '') +
                 '<div class="svy-card-f">' + (D.canRemind(f, d) ? btn('독촉', "SVY.remindAsk('" + f.id + "','" + d + "')") : '') + mainAct(f, d) + '</div></section>';
@@ -191,22 +191,24 @@
         var fs = D.forms();
         V.openModal('점검표 만들기',
             '<div class="svy-form"><label class="form-label" for="svy-c-per">회차</label><select class="form-select" id="svy-c-per" onchange="SVY.createSync(true)">' + ps.map(function (p) { return opt(p, D.periodLabel(p), p === cur); }).join('') + '</select>' +
-            '<div class="form-label">축</div><p class="svy-static">중대산업재해</p>' +
+            '<label class="form-label" for="svy-c-axis">점검 종류</label><select class="form-select" id="svy-c-axis" onchange="SVY.createSync(true)">' + Object.keys(D.AXIS).map(function (k) { return opt(k, D.AXIS[k]); }).join('') + '</select>' +
             '<fieldset class="svy-fs"><legend class="form-label">시작 방법</legend>' +
-                '<label><input type="radio" name="svy-c-start" value="template" checked onchange="SVY.createSync()"> 전달 양식에서 시작 <span class="svy-sub">서식 4개 · 107문항</span></label>' +
+                '<label><input type="radio" name="svy-c-start" value="template" checked onchange="SVY.createSync()"> 전달 양식에서 시작 <span class="svy-sub" id="svy-c-n"></span></label>' +
                 '<label><input type="radio" name="svy-c-start" value="copy"' + (fs.length ? '' : ' disabled') + ' onchange="SVY.createSync()"> 지난 점검표 복사</label>' +
                 '<select class="form-select" id="svy-c-from" aria-label="복사할 점검표" hidden>' + fs.map(function (f) { return opt(f.id, f.title); }).join('') + '</select>' +
                 '<label><input type="radio" name="svy-c-start" value="blank" onchange="SVY.createSync()"> 빈 점검표</label></fieldset>' +
             '<label class="form-label" for="svy-c-title">제목</label><input class="form-input" id="svy-c-title" value="' + esc(D.defaultTitle(cur, 'industrial')) + '">' +
             '<div id="svy-c-dup" aria-live="polite"></div></div>',
             btn('취소', 'DYV2.closeModal()', 'btn-secondary') + btn('만들기', 'SVY.createGo()', 'btn-primary', 'id="svy-c-go"'));
-        createSync();
+        createSync(true);
     }
-    function createVal() { var r = doc.querySelector('input[name="svy-c-start"]:checked'); return { period: $('svy-c-per').value, start: r ? r.value : '', from: $('svy-c-from').value, title: $('svy-c-title').value }; }
+    function createVal() { var r = doc.querySelector('input[name="svy-c-start"]:checked'); return { axis: $('svy-c-axis').value, period: $('svy-c-per').value, start: r ? r.value : '', from: $('svy-c-from').value, title: $('svy-c-title').value }; }
     function createSync(title) {
-        var v = createVal(), f = D.form('SV-' + v.period + '-IND');
+        var v = createVal(), f = D.form('SV-' + v.period + '-' + (v.axis === 'citizen' ? 'CIV' : 'IND')), tp = global.DYSVT.parts.filter(function (p) { return p.axis === v.axis; }), fr = D.forms().filter(function (x) { return x.axis === v.axis; }), cp = doc.querySelector('input[name="svy-c-start"][value="copy"]');
+        $('svy-c-n').textContent = '서식 ' + tp.length + '개 · ' + tp.reduce(function (n, p) { return n + p.sections.reduce(function (m, x) { return m + x.items.length; }, 0); }, 0) + '문항';
+        if (title) { $('svy-c-from').innerHTML = fr.map(function (x) { return '<option value="' + x.id + '">' + esc(x.title) + '</option>'; }).join(''); cp.disabled = !fr.length; if (cp.checked && !fr.length) { doc.querySelector('input[name="svy-c-start"][value="template"]').checked = true; v = createVal(); } }
         $('svy-c-from').hidden = v.start !== 'copy';
-        if (title) $('svy-c-title').value = D.defaultTitle(v.period, 'industrial');
+        if (title) $('svy-c-title').value = D.defaultTitle(v.period, v.axis);
         $('svy-c-go').disabled = !!f;
         $('svy-c-dup').innerHTML = f ? '<p class="svy-warn">이미 있습니다 — ' + esc(f.title) + ' ' + btn('열기', "DYV2.closeModal();SVY.openForm('" + f.id + "')", 'btn-sm btn-outline') + '</p>' : '';
     }
@@ -229,7 +231,8 @@
             }).join('') + '</div><span class="svy-sub" id="svy-cnt">' + cntText(f, n) + '</span></div>' +
             (tab === 'items' ? itemsTab(f) : tab === 'dist' ? distTab(f) : answersTab(f));
     }
-    function cntText(f, n) { n = n || D.itemCounts(f); return '부서 문항 ' + n.dept + '개 · 사업장별 ' + n.site + '개 · 계약별 ' + n.contract + '개 · 총괄 ' + n.owner + '개' + (n.off ? ' · 뺀 문항 ' + n.off + '개' : '') + (f.savedAt && !f.dist ? ' · 저장됨 ' + esc(f.savedAt.slice(11)) : ''); }
+    function cntText(f, n) { return (n = n || D.itemCounts(f), D.countText(f, n)) + (n.owner ? ' · 총괄 ' + n.owner + '개' : '') + (n.off ? ' · 뺀 문항 ' + n.off + '개' : '') + (f.savedAt && !f.dist ? ' · 저장됨 ' + esc(f.savedAt.slice(11)) : ''); }
+    function unitNums(f, c) { return D.unitKinds(f).map(function (u) { return u.label + ' ' + c[u.cnt]; }).join(' · '); }
     function tab(t) { go({ form: Q.form, tab: t }); }
     function F() { return D.form(Q.form); }
     function syncCnt() { var u = $('svy-undo-w'); if (u) u.innerHTML = undoBar(); var el = $('svy-cnt'); if (el) el.innerHTML = cntText(F()); }
@@ -427,14 +430,15 @@
             '<label class="form-label" for="svy-d-note">안내</label><textarea class="form-textarea" id="svy-d-note" rows="3" oninput="SVY.distCap()">' + esc(T.note) + '</textarea>' + assignForm(f, T, after) + '</div>';
     }
     /* 점검표 지정 — 행은 부서, 열은 서식. 근거는 옆에 보이고 지정은 사람이 한다 */
-    function unitMul(p) { return D.partCount(p) + '문항' + (p.unit === 'site' ? ' × 사업장' : p.unit === 'contract' ? ' × 계약' : ''); }
+    function unitMul(p) { return D.partCount(p) + '문항' + (D.unitOf(p) ? ' × ' + D.unitOf(p).label : ''); }
     function partHead(p) { return '<b>' + esc(p.label || '') + '</b><span>' + esc(shortTitle(p)) + '</span><small>' + (D.fixedPart(p) ? '전 부서 · ' : '') + unitMul(p) + '</small>'; }
     function assignForm(f, T, after) {
         var ps = D.liveParts(f, 'dept'), ds = C.depts(), on = function (d, p) { return (T.assign[d] || []).indexOf(p.code) !== -1; }, warn = [];
+        var fx = ps.some(D.fixedPart);
         var rows = ds.map(function (d0) {
             var d = d0.id, tg = (T.assign[d] || []).length > 0, st = after && D.isTarget(f, d) ? D.progressOf(f, d) : '', busy = st && (st !== '미제출' || D.assigned(f, d).some(function (c) { return D.partStarted(f, d, c); }));
-            return '<tr' + (tg ? '' : ' class="is-off"') + '><th scope="row"><label><input type="checkbox" id="svy-as-' + d + '"' + (tg ? ' checked' : '') + (busy ? ' disabled' : '') + ' onchange="SVY.asRow(\'' + d + '\',this.checked)"> ' + esc(d0.name) + '</label>' + (st ? ' ' + chip(st) : '') + (T.fresh.indexOf(d) !== -1 ? ' <span class="svy-as-w">새 부서 — 지정을 확인하세요</span>' : '') + '</th>' +
-                (tg ? ps.map(function (p) {
+            return '<tr' + (tg ? '' : ' class="is-off"') + '><th scope="row">' + (fx ? '<label><input type="checkbox" id="svy-as-' + d + '"' + (tg ? ' checked' : '') + (busy ? ' disabled' : '') + ' onchange="SVY.asRow(\'' + d + '\',this.checked)"> ' + esc(d0.name) + '</label>' : '<span class="svy-as-n">' + esc(d0.name) + '</span>') + (st ? ' ' + chip(st) : '') + (T.fresh.indexOf(d) !== -1 ? ' <span class="svy-as-w">새 부서 — 지정을 확인하세요</span>' : '') + '</th>' +
+                (tg || !fx ? ps.map(function (p) {
                     var o = on(d, p), e = D.evidence(f, d, p, o), lockCell = after && st && (o && D.assigned(f, d).indexOf(p.code) !== -1 ? st !== '미제출' || D.partStarted(f, d, p.code) : st !== '미제출' && st !== '반려');
                     if (e.warn) warn.push('<b>' + esc(d0.name) + ' · ' + esc(p.label || p.title) + '</b> — ' + esc(e.warn));
                     if (D.fixedPart(p)) return '<td class="c"><span class="svy-as-fix">' + ic('check') + '<span class="sr-only">지정됨</span></span></td>';
@@ -457,7 +461,7 @@
         render(); if (!on && $('svy-sk-' + d)) $('svy-sk-' + d).focus();
     }
     function asCell(d, code, on) { distCap(); var l = (S.dist.assign[d] || []).filter(function (c) { return c !== code; }); S.dist.assign[d] = on ? l.concat([code]) : l; render(); }
-    function asCol(code, on) { distCap(); C.depts().forEach(function (d) { var l = S.dist.assign[d.id] || []; if (!l.length && D.deptCodes(F()).length > 1 && on) return; S.dist.assign[d.id] = l.filter(function (c) { return c !== code; }).concat(on ? [code] : []); }); render(); }
+    function asCol(code, on) { distCap(); C.depts().forEach(function (d) { var l = S.dist.assign[d.id] || []; if (!l.length && D.liveParts(F(), 'dept').some(D.fixedPart) && on) return; S.dist.assign[d.id] = l.filter(function (c) { return c !== code; }).concat(on ? [code] : []); }); render(); }
     function asSkip(d, v) { S.dist.skip[d] = v; }
     function distVal() { return { due: S.dist.due, note: S.dist.note, assign: S.dist.assign, skip: S.dist.skip }; }
     function assignTable(f, src) {
@@ -531,7 +535,7 @@
                 var f = cur; if (!f) return '';
                 if (f.dist) return '반려·반송된 시달 공문을 다시 보냅니다. 배포와 문항은 그대로입니다.';
                 var n = D.itemCounts(f), p = f.pending || { targets: [], due: '' };
-                return '대상 ' + p.targets.length + '곳 · 부서 문항 ' + n.dept + '개(사업장별 ' + n.site + ' · 계약별 ' + n.contract + ') · 기한 ' + md(p.due) + '. 보내는 순간 배포되고 문항은 더 고칠 수 없습니다.';
+                return '대상 ' + p.targets.length + '곳 · ' + D.countText(f, n) + ' · 기한 ' + md(p.due) + '. 보내는 순간 배포되고 문항은 더 고칠 수 없습니다.';
             },
             sentNote: '시달 공문을 온나라 연계기안함에 보냈습니다.',
             nextNo: function () { return '재난안전과-' + nextSeq('dy-svydoc-seq', 4620); },
@@ -596,7 +600,11 @@
         var top = '<div class="svy-grid2">' + panel('제출 현황', '', '<p class="svy-fig"><b>' + s.submitted + '</b><span>/ ' + s.total + '곳 제출</span></p>' + progBar(f) + '<p class="svy-sub">점검표별 제출 — ' + D.partSummary(f).map(function (x) { return esc(x.part.label || shortTitle(x.part)) + ' ' + x.submitted + ' / ' + x.total + '곳'; }).join(' · ') + '</p>') +
             panel('전체 답', '제출한 부서 ' + s.submitted + '곳 · 답 ' + all.n + '개', all.n ? '<p class="svy-fig"><b class="is-bad">' + bad(all) + '</b><span>미이행·미흡 · ' + s.miss + '개 부서</span></p>' + '<div class="svy-prog2">' + strip(all, '전체 답').replace('svy-strip', 'svy-strip is-tall') + '<div class="svy-pk is-static">' +
                 [['Y', '이행·양호', all.Y + all.G], ['M', '보통', all.M], ['N', '미이행·미흡', bad(all)], ['NA', '해당없음', all.NA]].map(function (x) { return '<span class="svy-pk-b"><i class="v-' + x[0] + '"></i><span>' + x[1] + '</span><b>' + x[2] + '</b></span>'; }).join('') + '</div></div>' : '<div class="v2-empty">아직 제출한 부서가 없습니다 — 제출하면 답이 모입니다</div>') + '</div>';
-        return top + (all.n ? hotPanel(f, st0) + heatPanel(f, secs) + secPanel(f, secs, all.M) : '') + ownerLine(f);
+        return top + (all.n ? hotPanel(f, st0) + heatPanel(f, secs) + secPanel(f, secs, all.M) : '') + carryPanel(f) + ownerLine(f);
+    }
+    function carryPanel(f) {
+        var c = D.carrySummary(f); if (!c.total) return '';
+        return panel('지난 회차 미이행 조치 결과', c.depts + '개 부서 ' + c.total + '건 · 조치 완료 ' + c.DONE + ' · 조치 중 ' + c.DOING + ' · 미조치 ' + c.NONE + ' · 미보고 ' + c.un, carryTbl(c.rows, true));
     }
     /* 먼저 볼 문항 — 미이행·미흡이 많은 차례, 다섯 개 */
     function hotPanel(f, st0) {
@@ -636,11 +644,11 @@
     function deptTable(f) {
         var rows = deptRows(f);
         if (!rows.length) return '<div class="v2-empty">조건에 맞는 부서가 없습니다</div>';
-        return '<div class="svy-scroll"><table class="table-figma svy-depts"><thead><tr><th>부서</th><th>진행</th><th>결과</th><th>답 분포</th><th>미이행</th><th>해당없음</th><th>사업장</th><th>계약</th><th>제출일</th><th></th></tr></thead><tbody>' + rows.map(function (d) {
+        return '<div class="svy-scroll"><table class="table-figma svy-depts"><thead><tr><th>부서</th><th>진행</th><th>결과</th><th>답 분포</th><th>미이행</th><th>해당없음</th>' + D.unitKinds(f).map(function (u) { return '<th>' + u.label + '</th>'; }).join('') + '<th>제출일</th><th></th></tr></thead><tbody>' + rows.map(function (d) {
             var p = D.progressOf(f, d), r = D.resp(f.id, d), sub = p !== '미제출', c = D.counts(f, d), res = D.resultOf(f, d);
             var act = p === '확인 대기' && D.canReview(f, d) ? link({ form: f.id, dept: d }, '검토', 'btn btn-sm btn-primary') : D.canRemind(f, d) && !sub ? btn('독촉', "SVY.remindAsk('" + f.id + "','" + d + "')", 'btn-sm btn-outline') : link({ form: f.id, dept: d }, '응답 보기', 'btn btn-sm btn-outline');
             return '<tr><td>' + link({ form: f.id, dept: d }, esc(D.deptName(d))) + (r && r.sample ? ' ' + V.sampleChip('예시 응답입니다.') : '') + '</td><td>' + chip(p) + (p === '확인 대기' && r.draft ? '<div class="svy-sub">부서가 고치는 중</div>' : '') + (remindText(f, d) ? '<div class="svy-sub">' + remindText(f, d) + '</div>' : '') + '</td>' +
-                '<td>' + (res ? chip(res) : c.started ? chip('작성 중') : '—') + '</td><td class="svy-dist">' + (c.answered ? strip(Object.assign({ n: c.answered }, c, { n: c.answered }), D.deptName(d), c.total || 0) : '') + '<small>' + c.answered + ' / ' + (c.total == null ? '—' : c.total) + '</small></td><td>' + (sub ? c.N + c.B : '—') + '</td><td>' + (sub ? c.NA : '—') + '</td><td>' + (c.started ? c.sites : '—') + '</td><td>' + (c.started ? c.contracts : '—') + '</td>' +
+                '<td>' + (res ? chip(res) : c.started ? chip('작성 중') : '—') + '</td><td class="svy-dist">' + (c.answered ? strip(Object.assign({ n: c.answered }, c, { n: c.answered }), D.deptName(d), c.total || 0) : '') + '<small>' + c.answered + ' / ' + (c.total == null ? '—' : c.total) + '</small></td><td>' + (sub ? c.N + c.B : '—') + '</td><td>' + (sub ? c.NA : '—') + '</td>' + D.unitKinds(f).map(function (u) { return '<td>' + (c.started ? c[u.cnt] : '—') + '</td>'; }).join('') +
                 '<td>' + (sub ? md(r.submittedAt) + (D.isLate(f, d) ? ' ' + chip('지연 제출') : '') : '—') + '</td><td><span class="svy-acts">' + act + (p === '반려' && D.canRemind(f, d) ? btn('독촉', "SVY.remindAsk('" + f.id + "','" + d + "')", 'btn-sm btn-outline') : '') + '</span></td></tr>';
         }).join('') + '</tbody></table></div>';
     }
@@ -712,9 +720,9 @@
         if (b === 'item') { note.push(['조건', (c.part ? partName(c.part) + (c.sec ? ' › ' + c.sec.title : '') : '전체 문항') + (S.missOnly ? ' · 미이행 있는 문항만' : '')]); V.tableFile(['온라인이행점검', '문항별'], ['서식', '구역', '문항', '이행(양호)', '보통', '미이행(미흡)', '해당없음', '응답 수', '유형'], statRows(f).map(function (r) { return [partName(r.part), r.sec.title, r.item.text, r.Y + r.G, r.M, bad(r), r.NA, r.n || r.vals.length, typeName(r.sec, r.item)]; }), note); return; }
         if (!b) { note.push(['보기', '요약 — 구역별 답']); V.tableFile(['온라인이행점검', '구역별'], ['서식', '구역', '문항 수', '이행(양호)', '보통', '미이행(미흡)', '해당없음', '답의 수'], D.sectionStats(f).map(function (r) { return [partName(r.part), r.sec.title, r.items, r.Y + r.G, r.M, bad(r), r.NA, r.n]; }), note); return; }
         note.push(['조건', ST[Q.st] || '전체']);
-        V.tableFile(['온라인이행점검', '부서별'], ['부서', '진행', '결과', '답한 문항', '전체 문항', '미이행', '해당없음', '사업장', '계약', '제출일', '독촉'], deptRows(f).map(function (d) {
+        V.tableFile(['온라인이행점검', '부서별'], ['부서', '진행', '결과', '답한 문항', '전체 문항', '미이행', '해당없음'].concat(D.unitKinds(f).map(function (u) { return u.label; }), ['제출일', '독촉']), deptRows(f).map(function (d) {
             var n = D.counts(f, d), p = D.progressOf(f, d), r = D.resp(f.id, d), sub = p !== '미제출';
-            return [D.deptName(d), p, D.resultOf(f, d) || (n.started ? '작성 중' : ''), n.answered, n.total == null ? '' : n.total, sub ? n.N + n.B : '', sub ? n.NA : '', n.started ? n.sites : '', n.started ? n.contracts : '', sub ? r.submittedAt.slice(0, 10) : '', D.reminds(f, d).length];
+            return [D.deptName(d), p, D.resultOf(f, d) || (n.started ? '작성 중' : ''), n.answered, n.total == null ? '' : n.total, sub ? n.N + n.B : '', sub ? n.NA : ''].concat(D.unitKinds(f).map(function (u) { return n.started ? n[u.cnt] : ''; }), [sub ? r.submittedAt.slice(0, 10) : '', D.reminds(f, d).length]);
         }), note);
     }
     function remindList(f, d) { return d ? [d] : f.dist.targets.filter(function (x) { return D.progressOf(f, x) === '미제출' && D.canRemind(f, x); }); }
@@ -754,7 +762,7 @@
     function goneGo() { if (!GONE || !said(D.docGone(Q.form, GONE[0], GONE[1], $('svy-gone').value), '지운 공문으로 기록했습니다')) return; V.closeModal(); render(); }
     function planExcel() {
         var f = F(); if (!D.isOwner() || !f) return;
-        V.tableFile(['온라인이행점검', '조치계획'], ['부서', '확인', '점검표', '사업장(계약)', '구역', '문항', '답', '사유', '조치 내용', '담당', '기한'], badRows(f).map(function (x) { return [D.deptName(x.dept), x.pg, x.part.label || shortTitle(x.part), x.unit || '', x.sec.title, x.item.text, D.ANS[x.a.v], x.a.reason || '', x.a.plan || '', x.a.owner || '', x.a.due || '']; }), [['점검표', f.title], ['기준일', V.today()]]);
+        V.tableFile(['온라인이행점검', '조치계획'], ['부서', '확인', '점검표', '작성 대상', '구역', '문항', '답', '사유', '조치 내용', '담당', '기한'], badRows(f).map(function (x) { return [D.deptName(x.dept), x.pg, x.part.label || shortTitle(x.part), x.unit || '', x.sec.title, x.item.text, D.ANS[x.a.v], x.a.reason || '', x.a.plan || '', x.a.owner || '', x.a.due || '']; }), [['점검표', f.title], ['기준일', V.today()]]);
     }
     /* 부서 점검표 저장 — 고른 부서의 지면을 한 번에 찍는다. 한 곳만 고르면 그 부서의 PDF 가 된다 */
     var BUN = {};
@@ -762,7 +770,7 @@
         var f = F(); if (!D.isOwner() || !f || !f.dist) { toast('부서 점검표 저장은 재난안전과 담당자가 합니다.'); return; }
         var ds = f.dist.targets.filter(function (d) { return D.progressOf(f, d) !== '미제출'; }); if (!ds.length) { toast('제출한 부서가 없습니다.'); return; }
         BUN = {}; ds.forEach(function (d) { BUN[d] = true; });
-        V.openModal('부서 점검표 저장', '<p>인쇄 창에서 «PDF로 저장»을 고릅니다. 부서마다 파일을 나누려면 한 곳씩 고르세요. 증빙 파일은 부서 응답에서 내려받습니다.</p><div class="svy-bun"><label><input type="checkbox" id="svy-bn-all" checked onchange="SVY.bunAll(this.checked)"> <b>제출한 부서 ' + ds.length + '곳 모두</b></label>' + ds.map(function (d) { var c = D.counts(f, d); return '<label><input type="checkbox" class="svy-bn" id="svy-bn-' + d + '" value="' + d + '" checked onchange="SVY.bunSync()"> ' + esc(D.deptName(d)) + ' ' + chip(D.progressOf(f, d)) + ' <span class="svy-sub">사업장 ' + c.sites + ' · 계약 ' + c.contracts + '</span></label>'; }).join('') + '</div>', btn('취소', 'DYV2.closeModal()', 'btn-secondary') + btn('PDF 저장 / 인쇄', 'SVY.bunGo()', 'btn-primary', 'id="svy-bn-go"'));
+        V.openModal('부서 점검표 저장', '<p>인쇄 창에서 «PDF로 저장»을 고릅니다. 부서마다 파일을 나누려면 한 곳씩 고르세요. 증빙 파일은 부서 응답에서 내려받습니다.</p><div class="svy-bun"><label><input type="checkbox" id="svy-bn-all" checked onchange="SVY.bunAll(this.checked)"> <b>제출한 부서 ' + ds.length + '곳 모두</b></label>' + ds.map(function (d) { var c = D.counts(f, d); return '<label><input type="checkbox" class="svy-bn" id="svy-bn-' + d + '" value="' + d + '" checked onchange="SVY.bunSync()"> ' + esc(D.deptName(d)) + ' ' + chip(D.progressOf(f, d)) + ' <span class="svy-sub">' + unitNums(f, c) + '</span></label>'; }).join('') + '</div>', btn('취소', 'DYV2.closeModal()', 'btn-secondary') + btn('PDF 저장 / 인쇄', 'SVY.bunGo()', 'btn-primary', 'id="svy-bn-go"'));
     }
     function bunList() { return [].filter.call(doc.querySelectorAll('.svy-bn'), function (x) { return x.checked; }).map(function (x) { return x.value; }); }
     function bunSync() { var n = bunList().length, t = doc.querySelectorAll('.svy-bn').length; $('svy-bn-all').checked = n === t; $('svy-bn-go').disabled = !n; }
@@ -790,7 +798,7 @@
     function closeDraft() { var f = F(), g = D.closeGate(f); if (!said(g)) return; D.flush(); global.SVYEND.open(f.id); }
     var ENDF = null, ACTF = null;
     /* 여러 부서가 함께 받는 붙임이라 사유와 담당자 이름은 싣지 않는다 — 조치에 필요한 것만 */
-    function actTable(f, ids) { return tbl(['부서', '사업장(계약)', '점검 항목', '조치 내용', '기한'], badRows(f).filter(function (x) { return ids.indexOf(x.dept) !== -1; }).sort(function (a, b) { return ids.indexOf(a.dept) - ids.indexOf(b.dept); }).map(function (x) { return [esc(D.deptName(x.dept)), esc(x.unit || '-'), esc((x.part.label || '') + ' ' + secNo(x.sec) + ' ' + x.item.text), esc(x.a.plan || x.a.reason || ''), esc(x.a.due || '-')]; })); }
+    function actTable(f, ids) { return tbl(['부서', '작성 대상', '점검 항목', '조치 내용', '기한'], badRows(f).filter(function (x) { return ids.indexOf(x.dept) !== -1; }).sort(function (a, b) { return ids.indexOf(a.dept) - ids.indexOf(b.dept); }).map(function (x) { return [esc(D.deptName(x.dept)), esc(x.unit || '-'), esc((x.part.label || '') + ' ' + secNo(x.sec) + ' ' + x.item.text), esc(x.a.plan || x.a.reason || ''), esc(x.a.due || '-')]; })); }
     function defineEnd() {
         global.DYDOC.define({
             ns: 'SVYEND', lkey: 'dy-svyend-apprline-v1', simple: true, publicity: '부분공개(제6호)',
@@ -844,7 +852,7 @@
             ready: function (t) { var g = D.actGate(t.f); if (!g.ok) return g; var sel = global.SVYACT && Object.keys(global.SVYACT.rcSel()); return ACTF === t.f.id && sel && sel.length && !sel.some(function (d) { return cand(t).indexOf(d) !== -1; }) ? { ok: false, why: '미이행이 있는 부서를 1곳 이상 수신처에 넣으세요.' } : g; },
             chips: function (t) {
                 var f = t.f, doc0 = f.closed;
-                return [{ label: '관련 근거', text: '1. 관련: 중대재해 처벌 등에 관한 법률 시행령 제5조제2항' + (doc0.prodNo ? ', ' + doc0.prodNo + '(' + doc0.apprDate + ')' : '') },
+                return [{ label: '관련 근거', text: '1. 관련: ' + lawText(f) + (doc0.prodNo ? ', ' + doc0.prodNo + '(' + doc0.apprDate + ')' : '') },
                     { label: '조치 요청', text: '2. ' + D.periodLabel(f.period) + ' ' + D.AXIS[f.axis] + ' 의무이행 점검에서 확인된 미이행 사항을 붙임과 같이 알려 드리니, 조치계획을 기한까지 이행하여 주시기 바랍니다.' },
                     { label: '결과 확인', text: '3. 조치 결과는 다음 반기 점검 때 확인합니다.' }]
                     .concat(String(f.ask || '').trim() ? [{ label: '군수님 결정 사항', text: '4. 결정 사항: ' + f.ask.trim() }] : []);
@@ -861,11 +869,12 @@
     function closeChips(f) {
         var s = D.summary(f), k = badRows(f).length, doc0 = D.lastDoc(f);
         return [
-            { label: '관련 근거', text: '1. 관련: 중대재해 처벌 등에 관한 법률 시행령 제5조제2항' + (doc0 && doc0.prodNo ? ', ' + doc0.prodNo + '(' + doc0.apprDate + ')' : '') },
+            { label: '관련 근거', text: '1. 관련: ' + lawText(f) + (doc0 && doc0.prodNo ? ', ' + doc0.prodNo + '(' + doc0.apprDate + ')' : '') },
             { label: '점검 개요', text: '2. ' + D.periodLabel(f.period) + ' ' + D.AXIS[f.axis] + ' 예방을 위한 안전·보건 확보의무 이행 점검 결과를 보고합니다.\n  가. 점검 대상: ' + s.total + '개 부서\n  나. 점검 방법: 부서 자체점검 후 재난안전과 확인' },
             { label: '결과 요약', text: '  다. 점검 결과: 제출 ' + s.submitted + '개 부서(확인 완료 ' + s.ok + '), 미제출 ' + s.none + '개 부서, 미이행·미흡 ' + k + '건(' + s.miss + '개 부서)' }
         ].concat(k ? [{ label: '결정 사항', text: '3. 미이행·미흡 ' + k + '건에 대한 조치 이행 지시를 요청드립니다.' }] : []);
     }
+    function lawText(f) { return '중대재해 처벌 등에 관한 법률 시행령 ' + (f.axis === 'citizen' ? '제9조제2항, 제10조, 제11조제2항' : '제5조제2항'); }
     function unconf(p) { return p === '확인 대기' || p === '반려' ? ' — 부서 제출값(미확인)' : ''; }
     function badRows(f) {
         var l = [];
@@ -873,7 +882,7 @@
         return l.sort(function (a, b) { return (a.a.due || '9') < (b.a.due || '9') ? -1 : (a.a.due || '9') > (b.a.due || '9') ? 1 : 0; });
     }
     function badTr(x) { return [esc(D.deptName(x.dept)) + (unconf(x.pg) ? '<br><small>미확인</small>' : ''), esc(x.unit || '-'), esc((x.part.label || '') + ' ' + secNo(x.sec) + ' ' + x.item.text) + ' (' + D.ANS[x.a.v] + ')', esc(x.a.reason || ''), esc(x.a.plan || ''), esc(x.a.owner || ''), esc(x.a.due || '')]; }
-    var BADH = ['부서', '사업장(계약)', '문항', '사유', '조치 내용', '담당', '기한'];
+    var BADH = ['부서', '작성 대상', '문항', '사유', '조치 내용', '담당', '기한'];
     function endAnnexes(f) { var st0 = D.itemStats(f); return [{ title: '점검 결과 보고서', html: repMain(f, st0) }].concat(D.liveParts(f, 'owner').length ? [{ title: '총괄 점검표', html: repOwner(f) }] : [], [{ title: '부서별 점검 결과 취합표', html: repAll(f, st0) }]); }
     /* 붙임 1 — 군수가 읽는 자료 */
     function repMain(f, st0) {
@@ -884,13 +893,16 @@
             roll.push([esc(it.text), a.v ? D.ANS[a.v] : '-', o.items ? o.submitted + ' / ' + o.depts : '취합할 문항 없음', o.n || '-', o.n ? bad(o) + (o.badDepts.length ? '(' + o.badDepts.length + '개 부서)' : '') : '-']);
         }); }); });
         var none = d.targets.filter(function (x) { return D.progressOf(f, x) === '미제출'; }), un = d.targets.filter(function (x) { return unconf(D.progressOf(f, x)); }), L = function (a) { return a.map(function (x) { return esc(D.deptName(x)); }).join(', '); };
+        var own1 = D.liveParts(f, 'owner').length > 0, cs = D.carrySummary(f);
+        if (!own1) roll = D.sectionStats(f, st0).map(function (x) { var k = Object.keys(x.deptN), b = k.filter(function (y) { return bad(x.deptN[y]); }); return [esc((x.part.label || '') + ' ' + x.sec.title), k.length, x.n, bad(x) ? bad(x) + '(' + b.length + '개 부서)' : 0]; });
         return '<div class="pdf-title">' + esc(D.periodLabel(f.period) + ' ' + D.AXIS[f.axis]) + ' 의무이행 점검 결과 보고서</div>' +
             '<h4 class="pdf-sec">1. 점검 개요</h4>' + tbl(['구분', '내용'], [['점검 기간', dots(D.periodStart(f.period)) + ' ~ ' + dots(D.periodEnd(f.period))], ['점검 대상', s.total + '개 부서 — ' + ps.map(function (x) { return esc((x.part.label || shortTitle(x.part)) + ' ' + x.total + '곳'); }).join(', ')], ['점검 방법', '부서 자체점검 → 재난안전과 확인'], ['시달 공문', doc0 ? esc(doc0.prodNo || '연계 번호 ' + doc0.no) + ' · ' + esc(d.at) : '-'], ['제출 기한', esc(d.due)]]) +
             '<h4 class="pdf-sec">2. 결과 한눈에</h4>' + tbl(['대상', '제출', '확인 완료', '확인 대기', '반려', '미제출', '미이행이 있는 부서', '미이행·미흡'], [[s.total, s.submitted, s.ok, s.wait, s.returned, s.none, s.miss, bads.length + '건']]) +
-            '<h4 class="pdf-sec">3. 의무별 결과</h4>' + tbl(['총괄 점검 항목', '재난안전과', '제출 부서', '부서 답', '미이행·미흡'], roll) + (rest.n ? '<p>그 밖의 총괄 문항 ' + rest.n + '개 — ' + distText(rest) + ' (붙임 총괄 점검표)</p>' : '') +
+            '<h4 class="pdf-sec">3. 의무별 결과</h4>' + tbl(own1 ? ['총괄 점검 항목', '재난안전과', '제출 부서', '부서 답', '미이행·미흡'] : ['점검 구역', '답한 부서', '부서 답', '미이행·미흡'], roll) + (rest.n ? '<p>그 밖의 총괄 문항 ' + rest.n + '개 — ' + distText(rest) + ' (붙임 총괄 점검표)</p>' : '') +
             '<h4 class="pdf-sec">4. 군수님 결정 사항</h4><p>' + (String(f.ask || '').trim() ? esc(f.ask).replace(/\n/g, '<br>') : '없음') + '</p>' +
             '<h4 class="pdf-sec">5. 미이행과 조치계획</h4>' + tbl(BADH, bads.slice(0, 10).map(badTr)) + (bads.length > 10 ? '<p>기한이 빠른 10건입니다. 나머지 ' + (bads.length - 10) + '건은 붙임 취합표에 있습니다.</p>' : '') +
             '<h4 class="pdf-sec">6. 확인하지 못한 것</h4><p>미제출 ' + none.length + '개 부서' + (none.length ? ' — ' + none.map(function (x) { return esc(D.deptName(x)) + '(독촉 ' + D.reminds(f, x).length + '회)'; }).join(', ') : '') + '<br>부서 제출값(미확인) ' + un.length + '개 부서' + (un.length ? ' — ' + L(un) : '') + '</p>' +
+            (cs.total ? '<h4 class="pdf-sec">7. 지난 회차 미이행 조치 결과</h4><p>' + cs.total + '건 — 조치 완료 ' + cs.DONE + ' · 조치 중 ' + cs.DOING + ' · 미조치 ' + cs.NONE + ' · 미보고 ' + cs.un + '</p>' + carryTbl(cs.rows.filter(function (x) { return !x.v || x.v.state !== 'DONE'; }), true) : '') +
             '<p class="pdf-doc-sub">자료 기준 ' + esc(V.today()) + ' · ' + ((f.closedLog || []).length + (f.closed ? 2 : 1)) + '판</p>';
     }
     /* 붙임 2 — 전달 양식 모양. 서명·군수 보고일은 비운다(결재는 온나라에서) */
@@ -913,17 +925,17 @@
             })) + '</div>';
         }).join('');
         var na = [];
-        ds.filter(sub).forEach(function (d) { var g = {}; D.pick(f, d, ['NA']).forEach(function (x) { var k = x.part.code + '|' + x.a.reason; (g[k] = g[k] || { p: x.part, r: x.a.reason, n: 0 }).n++; }); Object.keys(g).forEach(function (k) { na.push([esc(D.deptName(d)), lab(g[k].p), esc(g[k].r || ''), g[k].n]); }); D.nones(f, d).forEach(function (x) { na.push([esc(D.deptName(d)), lab(x.part), '작성 대상 없음 — ' + esc(x.reason), x.contracts ? '도급관리 계약 ' + x.contracts + '건' : '-']); }); });
-        return '<h4 class="pdf-sec">1. 제출 현황</h4>' + tbl(['부서', '작성할 점검표', '진행', '사업장', '계약', '제출자', '제출일', '승인자', '승인일'], ds.map(function (d) {
+        ds.filter(sub).forEach(function (d) { var g = {}; D.pick(f, d, ['NA']).forEach(function (x) { var k = x.part.code + '|' + x.a.reason; (g[k] = g[k] || { p: x.part, r: x.a.reason, n: 0 }).n++; }); Object.keys(g).forEach(function (k) { na.push([esc(D.deptName(d)), lab(g[k].p), esc(g[k].r || ''), g[k].n]); }); D.nones(f, d).forEach(function (x) { na.push([esc(D.deptName(d)), lab(x.part), '작성 대상 없음 — ' + esc(x.reason), x.contracts ? x.unit.src.replace('우리 부서 ', '') + ' ' + x.contracts + '건' : '-']); }); });
+        return '<h4 class="pdf-sec">1. 제출 현황</h4>' + tbl(['부서', '작성할 점검표', '진행'].concat(D.unitKinds(f).map(function (u) { return u.label; }), ['제출자', '제출일', '승인자', '승인일']), ds.map(function (d) {
                 var r = D.resp(f.id, d), c = D.counts(f, d), pg = D.progressOf(f, d), z = sub(d), ok = pg === '확인 완료';
-                return [esc(D.deptName(d)), D.partsFor(f, d).map(lab).join(', '), pg + (unconf(pg) ? '(미확인)' : ''), z ? c.sites : '-', z ? c.contracts : '-', z ? esc(r.submittedBy) : '-', z ? r.submittedAt.slice(0, 10) + (D.isLate(f, d) ? '(지연)' : '') : '-', ok ? esc(r.confirm.by) : '-', ok ? r.confirm.at.slice(0, 10) : '-'];
+                return [esc(D.deptName(d)), D.partsFor(f, d).map(lab).join(', '), pg + (unconf(pg) ? '(미확인)' : '')].concat(D.unitKinds(f).map(function (u) { return z ? c[u.cnt] : '-'; }), [z ? esc(r.submittedBy) : '-', z ? r.submittedAt.slice(0, 10) + (D.isLate(f, d) ? '(지연)' : '') : '-', ok ? esc(r.confirm.by) : '-', ok ? r.confirm.at.slice(0, 10) : '-']);
             })) + (!only && Object.keys(f.dist.skip || {}).length ? '<p>점검표를 지정하지 않은 부서 — ' + Object.keys(f.dist.skip).map(function (d) { return esc(D.deptName(d) + '(' + f.dist.skip[d] + ')'); }).join(', ') + '</p>' : '') +
             '<h4 class="pdf-sec">2. 부서 × 구역</h4><p>숫자는 미이행·미흡 수 · – 지정하지 않음 · 없음 작성 대상 없음</p>' + mat +
             '<h4 class="pdf-sec">3. 미이행 · 미흡</h4>' + tbl(BADH, badRows(f).filter(function (x) { return ds.indexOf(x.dept) !== -1; }).map(badTr)) +
             '<h4 class="pdf-sec">4. 해당없음 · 작성 대상 없음</h4>' + tbl(['부서', '점검표', '사유', '문항 수'], na) +
             '<h4 class="pdf-sec">5. 제출본 목록</h4>' + tbl(['부서', '점검표', '작성 대상', '답', '첨부', '차수'], [].concat.apply([], ds.filter(sub).map(function (d) {
                 var r = D.resp(f.id, d); return D.partsFor(f, d).filter(function (p) { return !D.box(r.parts, p.code).none; }).map(function (p) { var n = 0, fl = 0, us = D.unitsOf(p, r.parts); us.forEach(function (u) { Object.keys(u.answers || {}).forEach(function (k) { n++; fl += (u.answers[k].files || []).length; }); }); return [esc(D.deptName(d)), lab(p), p.unit === 'dept' ? '부서 1부' : us.map(function (u) { return esc(D.unitName(p, u)); }).join(', '), n, fl, (r.round || 1) + '차']; });
-            }))) + '<p>점검표 원본과 증빙 파일은 중대재해예방 통합관리시스템에 보관합니다.</p>';
+            }))) + (function () { var cr = [].concat.apply([], ds.map(function (d) { return carryRows(f, d); })); return cr.length ? '<h4 class="pdf-sec">6. 지난 회차 미이행 조치 결과</h4>' + carryTbl(cr, true) : ''; })() + '<p>점검표 원본과 증빙 파일은 중대재해예방 통합관리시스템에 보관합니다.</p>';
     }
 
     /* ================= 보기 C · 작성 =================
@@ -941,13 +953,14 @@
     }
     function ctxPreview(f) {
         return { kind: 'preview', f: f, ro: true, parts: D.liveParts(f, 'dept'), data: function () { return {}; },
-            unit: function (p) { return { uid: 'D', info: { name: p.unit === 'site' ? '(사업장)' : '(계약)' }, answers: {} }; }, set: function () { return { ok: false, why: '미리보기 — 답은 저장되지 않습니다' }; }, ref: V.today() };
+            unit: function (p) { return { uid: 'D', info: { name: D.unitOf(p) ? D.unitOf(p).ph : '' }, answers: {} }; }, set: function () { return { ok: false, why: '미리보기 — 답은 저장되지 않습니다' }; }, ref: V.today() };
     }
     function base() { return X.kind === 'dept' ? { form: X.f.id, dept: X.dept } : X.kind === 'owner' ? { form: X.f.id, owner: 1 } : { form: X.f.id, tab: 'items', preview: 1 }; }
     function unitsX(p) { return X.kind === 'dept' ? D.unitsOf(p, X.data()) : [X.unit(p)]; }
     /* 화면 순서를 한 줄로 편다 — [이전]·[다음]과 순서 목록이 같은 것을 본다 */
     function steps() {
         var out = [];
+        if (X.kind === 'dept' && carryX().length) out.push({ step: 'carry' });
         X.parts.forEach(function (p) {
             if (p.unit !== 'dept' && X.kind === 'dept') out.push({ p: p, step: 'target' });
             unitsX(p).forEach(function (u) { p.sections.forEach(function (s) { out.push({ p: p, u: u, s: s }); }); });
@@ -955,7 +968,7 @@
         if (X.kind !== 'preview') out.push({ step: 'submit' });
         return out;
     }
-    function keyOf(s) { return s.step === 'submit' ? { part: 'submit' } : s.step === 'target' ? { part: s.p.code, unit: 'target' } : { part: s.p.code, unit: s.u.uid, sec: s.s.sid }; }
+    function keyOf(s) { return s.step === 'submit' ? { part: 'submit' } : s.step === 'carry' ? { part: 'carry' } : s.step === 'target' ? { part: s.p.code, unit: 'target' } : { part: s.p.code, unit: s.u.uid, sec: s.s.sid }; }
     function cur() {
         var a = steps(), i = -1, k = function (fn) { if (i < 0) a.some(function (s, n) { if (fn(s)) { i = n; return true; } }); };
         if (!Q.part && X.kind === 'dept' && !X.ro) { var w = null; try { w = JSON.parse(sessionStorage.getItem('dy-svy-pos|' + X.f.id + '|' + X.dept) || 'null'); } catch (e) {} if (w) { Q.part = w.part; Q.unit = w.unit; Q.sec = w.sec; } }
@@ -972,7 +985,8 @@
             var k = keyOf(s), on = (now === s && (cls !== 'is-part' || now.step)) || (now.p === s.p && now.u && s.u && now.u.uid === s.u.uid && cls === 'is-unit' && !now.step);
             return link(stepHref(s), '<span>' + label + '</span><em>' + right + '</em>', 'svy-side-i ' + (cls || '') + (on ? ' is-on' : ''), (on ? 'aria-current="step"' : '') + ' id="svy-n-' + esc([k.part, k.unit, cls === 'is-sec' ? k.sec : ''].join('_')) + '"');
         };
-        var h = X.parts.map(function (p) {
+        var cf = c.list[0].step === 'carry' ? c.list[0] : null, cu = cf ? carryX().filter(function (x) { return !D.carryOk(carryV(x.key)); }).length : 0;
+        var h = (cf ? item(cf, '지난 회차 조치 결과', cu ? (carryX().length - cu) + ' / ' + carryX().length : '<span class="svy-done">✓</span> ' + carryX().length, 'is-part') : '') + X.parts.map(function (p) {
             n++;
             var us = unitsX(p), first = c.list.filter(function (s) { return s.p === p; })[0], b = X.kind === 'dept' ? D.box(X.data(), p.code) : {};
             var secs = function (u) { return p.sections.map(function (s, i) { var st = c.list.filter(function (x) { return x.p === p && x.u === u && x.s === s; })[0]; return st ? item(st, esc(s.title), nOf(secTally(s, u)), 'is-sec') : ''; }).join(''); };
@@ -984,15 +998,40 @@
         var last = c.list[c.list.length - 1];
         return h + (last.step === 'submit' ? item(last, (n + 1) + ' ' + (X.kind === 'owner' ? '확인 · 작성 완료' : '확인 · 제출'), '', 'is-part') : '');
     }
-    function crumbText(s) { return s.step === 'submit' ? '확인' : (s.p ? partName(s.p) : '') + (s.step === 'target' ? ' › 작성 대상' : (s.p.unit !== 'dept' ? ' › ' + ((s.u.info || {}).name || '') : '') + ' › ' + s.s.title); }
+    function crumbText(s) { return s.step === 'submit' ? '확인' : s.step === 'carry' ? '지난 회차 조치 결과' : (s.p ? partName(s.p) : '') + (s.step === 'target' ? ' › 작성 대상' : (s.p.unit !== 'dept' ? ' › ' + ((s.u.info || {}).name || '') : '') + ' › ' + s.s.title); }
     function writeBody() {
         var c = cur(), s = c.list[c.i];
         if (X.kind === 'dept' && !X.ro) try { sessionStorage.setItem('dy-svy-pos|' + X.f.id + '|' + X.dept, JSON.stringify(keyOf(s))); } catch (e) {}
         var p = c.list[c.i - 1], n = c.list[c.i + 1];
         return '<div class="svy-split svy-write"><nav class="svy-side" aria-label="작성 순서"><details class="svy-order"' + (V.below('lg') ? '' : ' open') + '><summary>' + esc(crumbText(s)) + '</summary><div id="svy-order">' + sideHtml(c) + '</div></details></nav>' +
-            '<div class="svy-main" id="svy-step">' + (s.step === 'target' ? targetPane(s.p) : s.step === 'submit' ? (X.kind === 'owner' ? ownerSubmit() : submitPane()) : secPane(s)) +
+            '<div class="svy-main" id="svy-step">' + (s.step === 'carry' ? carryPane() : s.step === 'target' ? targetPane(s.p) : s.step === 'submit' ? (X.kind === 'owner' ? ownerSubmit() : submitPane()) : secPane(s)) +
             '<div class="svy-foot svy-row' + (X.ro ? '' : ' is-stick') + '">' + (X.ro ? '' : '<span class="svy-sub svy-foot-s" id="svy-foot-s" aria-live="polite">' + footText() + '</span>') + (p ? link(stepHref(p), '이전', 'btn btn-outline') : '<span></span>') + (X.ro || s.step === 'submit' ? '' : btn('다음 미답 문항', 'SVY.nextUn()', 'btn-outline svy-push')) + (n ? link(stepHref(n), n.step === 'submit' ? (X.kind === 'owner' ? '확인 · 작성 완료 ›' : '확인 · 제출 ›') : n.step === 'target' ? '다음 서식 ›' : s.p !== n.p ? '다음 서식 ›' : s.u !== n.u && s.u ? '다음 작성 대상 ›' : '다음 구역 ›', 'btn btn-primary') : '') + '</div></div></div>';
     }
+    /* ── 지난 회차 미이행 조치 결과 ── */
+    function carryX() { return X.kind === 'dept' ? D.carryOf(X.f, X.dept, !X.ro || D.progressOf(X.f, X.dept) === '미제출') : []; }
+    function carryV(key) { return D.carryVal(X.f, X.dept, key, true); }
+    function cid(key) { return key.replace(/[^\w]/g, '_'); }
+    function carryWhat(x) { return esc((x.label ? x.label + ' · ' : '') + (x.unit ? x.unit + ' · ' : '') + x.text); }
+    function carryPane() {
+        var l = carryX();
+        return '<div class="card svy-fh"><h3 data-h>지난 회차 미이행 조치 결과</h3><p>' + esc(l[0].from) + '에서 이행하지 못한 ' + l.length + '건입니다. 어떻게 되었는지 적어 주세요.</p></div>' + l.map(function (x) {
+            var v = carryV(x.key), i = cid(x.key), k = q(x.key);
+            return '<section class="card svy-q" id="svy-cr-' + i + '"><div class="svy-q-t"><span id="svy-cl-' + i + '">' + carryWhat(x) + ' <span class="roc-req" aria-label="필수">*</span></span><span class="svy-ok" id="svy-ck-' + i + '"' + (D.carryOk(v) ? '' : ' hidden') + '>' + ic('check') + '답함</span></div>' +
+                '<p class="svy-sub">' + esc([x.reason && '사유: ' + x.reason, x.plan && '조치계획: ' + x.plan, x.owner && '담당 ' + x.owner, x.due && '기한 ' + x.due, x.act && '조치 이행 요청 ' + x.act].filter(Boolean).join(' · ')) + '</p>' +
+                '<div class="svy-q-a svy-cra"><div class="svy-opts" role="radiogroup" aria-labelledby="svy-cl-' + i + '">' + Object.keys(D.CARRY).map(function (c) { return '<label class="svy-opt is-' + { DONE: 'Y', DOING: 'M', NONE: 'N' }[c] + '"><input type="radio" id="svy-cv-' + i + '-' + c + '" name="svy-cv-' + i + '"' + (v.state === c ? ' checked' : '') + (X.ro ? ' disabled' : '') + ' onchange="SVY.carry(\'' + k + '\',\'' + c + '\')"><span>' + D.CARRY[c] + '</span></label>'; }).join('') + '</div>' +
+                '<div class="svy-f" id="svy-cb-' + i + '"><label class="form-label" for="svy-ct-' + i + '">조치 내용 · 사유 <span class="roc-req">*</span></label><textarea class="form-textarea" rows="2" id="svy-ct-' + i + '"' + (X.ro ? ' disabled' : '') + ' oninput="SVY.carryText(\'' + k + '\',this.value)" onblur="SVY.carryBlur(\'' + k + '\')">' + esc(v.text || '') + '</textarea></div></div></section>';
+        }).join('');
+    }
+    function carry(key, c) { if (said(D.setCarry(X.f.id, X.dept, key, { state: c }))) carrySync(key); }
+    function carryText(key, v) { if (said(D.setCarry(X.f.id, X.dept, key, { text: v }))) carrySync(key); }
+    function carryBlur(key) { S.touched['carry|' + key] = 1; carrySync(key); }
+    function carrySync(key) {
+        var v = carryV(key), i = cid(key), k = $('svy-ck-' + i); if (!k) return;
+        k.hidden = !D.carryOk(v); $('svy-cb-' + i).classList.toggle('is-miss', !!S.touched['carry|' + key] && !String(v.text || '').trim());
+        var o = $('svy-order'); if (o) o.innerHTML = sideHtml(cur()); var ft = $('svy-foot-s'); if (ft) ft.innerHTML = footText(); sideShow();
+    }
+    function carryTbl(rows, dept) { return tbl((dept ? ['부서'] : []).concat(['점검 항목', '조치계획', '기한', '결과', '조치 내용 · 사유']), rows.map(function (r) { return (dept ? [esc(D.deptName(r.dept))] : []).concat([carryWhat(r.x), esc(r.x.plan || r.x.reason), esc(r.x.due || '-'), r.v ? D.CARRY[r.v.state] : '<b class="pdf-bad">미보고</b>', r.v ? esc(r.v.text) : '']); })); }
+    function carryRows(f, d, draft) { return D.carryOf(f, d, draft).map(function (x) { var v = D.carryVal(f, d, x.key, draft); return { dept: d, x: x, v: D.carryOk(v) ? v : null }; }); }
     function missOf(s, it) { return D.missing(s.s, it, (s.u.answers || {})[it.id], X.ref).length > 0; }
     function secPane(s) {
         var all = s.p.sections, i = all.indexOf(s.s), tb = (s.p.tables || []).filter(function (t) { return t.under === s.s.title; })[0];
@@ -1042,6 +1081,7 @@
         for (var k = 0; k < n; k++) {
             var s = c.list[(c.i + k) % n], it = null, b;
             if (s.step === 'submit') continue;
+            if (s.step === 'carry') { var cm = carryX().filter(function (x) { return !D.carryOk(carryV(x.key)); })[0]; if (cm) { if (s !== here) go(stepHref(s)); S.touched['carry|' + cm.key] = 1; carrySync(cm.key); var ci = $('svy-cr-' + cid(cm.key)); if (ci) { ci.scrollIntoView({ block: 'center' }); ci.querySelector('input').focus({ preventScroll: true }); } return; } continue; }
             if (s.step === 'target') { b = D.box(X.data(), s.p.code); if (!(b.units || []).length && !(b.none && String(b.none.reason || '').trim())) { if (s !== here) go(stepHref(s)); else toast('작성 대상을 정해 주세요'); return; } continue; }
             it = s.s.items.filter(function (i) { return missOf(s, i); })[0];
             if (it) { if (s !== here) go(stepHref(s), true); hit(it.id); toast((partName(s.p) + ' › ' + s.s.title) + ' — ' + (s.s.items.indexOf(it) + 1) + '번 문항'); return; }
@@ -1138,45 +1178,49 @@
     /* ── 작성 대상 ── */
     var SITE = [['name', '현업업무(사업장) 이름', 1], ['duty', '업무내용'], ['sup', '관리감독자']], SITEN = [['w1', '공무직'], ['w2', '기간제'], ['w3', '자활'], ['w4', '기타']], SITEA = [['a1', '산업재해 발생'], ['a2', '경위보고'], ['a3', '조사표 제출'], ['a4', '수시 위험성평가']];
     var CON = [['kind', '구분'], ['co', '수급업체명'], ['name', '사업명', 1], ['term', '사업기간'], ['place', '사업장위치']];
+    var FACI = [['name', '시설명', 1], ['place', '위치'], ['use', '용도'], ['detail', '세부현황'], ['trust', '위탁 여부'], ['note', '비고']];
+    var MATI = [['name', '원료·제조물명', 1], ['kind', '생산·제조·판매·유통 구분'], ['law', '적용 관계법령'], ['annex', '영 별표 5 해당'], ['note', '비고']];
+    var UF = { site: SITE, contract: CON, facility: FACI, material: MATI };
     function unitForm(p, u) {
         var i = u ? u.info : {}, id = u ? u.uid : 'new', site = p.unit === 'site', inp = function (x, num) { return '<div><label class="form-label" for="svy-u-' + x[0] + '">' + x[1] + (x[2] ? ' <span class="roc-req">*</span>' : '') + '</label><input class="form-input" id="svy-u-' + x[0] + '" ' + (num ? 'type="number" min="0" step="1" inputmode="numeric"' : '') + ' value="' + esc(i[x[0]] == null ? (num ? 0 : '') : i[x[0]]) + '"></div>'; };
-        return '<div class="svy-edit"><div class="svy-two">' + (site ? SITE : CON).map(function (x) { return inp(x); }).join('') + '</div>' + (site ? '<div class="form-label svy-gap">종사자수(명)</div><div class="svy-four">' + SITEN.map(function (x) { return inp(x, 1); }).join('') + '</div><div class="form-label svy-gap">산업재해(건)</div><div class="svy-four">' + SITEA.map(function (x) { return inp(x, 1); }).join('') + '</div>' : '') +
+        return '<div class="svy-edit"><div class="svy-two">' + UF[p.unit].map(function (x) { return inp(x); }).join('') + '</div>' + (site ? '<div class="form-label svy-gap">종사자수(명)</div><div class="svy-four">' + SITEN.map(function (x) { return inp(x, 1); }).join('') + '</div><div class="form-label svy-gap">산업재해(건)</div><div class="svy-four">' + SITEA.map(function (x) { return inp(x, 1); }).join('') + '</div>' : '') +
             '<div class="svy-row svy-gap">' + btn('취소', "SVY.unitEdit(null)", 'btn-secondary') + btn(u ? '저장' : '추가', "SVY.unitSave('" + p.code + "','" + id + "')", 'btn-primary') + '</div></div>';
     }
     function targetPane(p) {
-        var f = X.f, b = D.box(X.data(), p.code), site = p.unit === 'site', us = b.units || [], rows = site ? [] : D.contractRows(f, X.dept) || [], ro = X.ro;
+        var f = X.f, b = D.box(X.data(), p.code), site = p.unit === 'site', us = b.units || [], U = D.unitOf(p), rows = D.sourceRows(f, X.dept, p) || [], ro = X.ro;
         var refs = us.map(function (u) { return u.ref; }), pre = us.filter(function (u) { return u.auto; }).length;
-        var h = '<div class="svy-sec-top"><span data-h>' + esc(partName(p)) + ' › 작성 대상</span></div><p>' + (site ? '우리 부서의 현업업무(사업장)를 적어 주세요. 사업장마다 한 부씩 작성합니다.' : '이번 반기 우리 부서가 발주한 도급·용역·위탁을 골라 주세요. 계약마다 한 부씩 작성합니다.') + ' <span class="svy-sub">' + D.partCount(p) + '문항</span></p>';
-        if (pre && !ro) h += '<p class="check-notice">' + (site ? '지난 회차에 낸 사업장 ' + pre + '곳을 불러왔습니다 — 인원과 산업재해 건수를 적고, 바뀐 사업장만 더하거나 지웁니다.' : '도급관리의 이번 반기 계약 ' + pre + '건을 불러왔습니다 — 빠진 계약만 더합니다.') + '</p>';
+        var h = '<div class="svy-sec-top"><span data-h>' + esc(partName(p)) + ' › 작성 대상</span></div><p>' + U.ask + ' <span class="svy-sub">' + D.partCount(p) + '문항</span></p>';
+        if (pre && !ro) h += '<p class="check-notice">' + (p.unit === 'contract' ? '도급관리의 이번 반기 계약 ' + pre + '건을 불러왔습니다 — 빠진 계약만 더합니다.' : '지난 회차에 낸 ' + U.label + ' ' + pre + '건을 불러왔습니다 — ' + (site ? '인원과 산업재해 건수를 적고, ' : '') + '바뀐 것만 더하거나 지웁니다.') + '</p>';
         if (b.none) h += '<div class="svy-edit"><b>' + noneLabel(p) + '</b><label class="form-label" for="svy-none-' + p.code + '">사유 <span class="roc-req">*</span></label><textarea class="form-textarea" id="svy-none-' + p.code + '" rows="2"' + (ro ? ' disabled' : '') + ' oninput="SVY.noneText(\'' + p.code + '\',this)">' + esc(b.none.reason) + '</textarea>' +
-            (rows.length ? '<p class="svy-warn">도급관리에 우리 부서 계약 ' + rows.length + '건이 있습니다 — 그래도 없음으로 내면 재난안전과 검토 화면에 함께 표시됩니다.</p>' : '') + (ro ? '' : btn('작성 대상 정하기', "SVY.none('" + p.code + "',false)", 'btn-sm btn-outline')) + '</div>';
+            (rows.length ? '<p class="svy-warn">' + U.src + '이 ' + rows.length + '건 있습니다 — 그래도 없음으로 내면 재난안전과 검토 화면에 함께 표시됩니다.</p>' : '') + (ro ? '' : btn('작성 대상 정하기', "SVY.none('" + p.code + "',false)", 'btn-sm btn-outline')) + '</div>';
         else {
-            if (!site && rows.length) h += '<fieldset class="svy-fs svy-cons"><legend class="form-label">도급관리의 우리 부서 계약 ' + rows.length + '건</legend>' + rows.map(function (r) { var on = refs.indexOf(r.id) !== -1; return '<label><input type="checkbox" id="svy-con-' + esc(r.id) + '"' + (on ? ' checked' : '') + (ro ? ' disabled' : '') + ' onchange="SVY.con(\'' + p.code + '\',\'' + q(r.id) + '\',this.checked)"><span><b>' + esc(r.name) + '</b><small>' + esc([r.cat || r.kind, r.co, [r.start, r.end].filter(Boolean).join(' ~ ')].filter(Boolean).join(' · ')) + '</small></span></label>'; }).join('') + '</fieldset>';
-            else if (!site) h += '<p class="svy-sub">도급관리에 이번 반기 우리 부서 계약이 없습니다.</p>';
+            if (rows.length) h += '<fieldset class="svy-fs svy-cons"><legend class="form-label">' + U.src + ' ' + rows.length + '건</legend>' + rows.map(function (r) { var on = refs.indexOf(r.id) !== -1; return '<label><input type="checkbox" id="svy-con-' + esc(r.id) + '"' + (on ? ' checked' : '') + (ro ? ' disabled' : '') + ' onchange="SVY.con(\'' + p.code + '\',\'' + q(r.id) + '\',this.checked)"><span><b>' + esc(r.name) + '</b><small>' + esc(r.sub) + '</small></span></label>'; }).join('') + '</fieldset>';
+            else if (U.src) h += '<p class="svy-sub">' + U.src + '이 없습니다 — 있으면 직접 더합니다.</p>';
+            if (p.unit === 'facility') h += '<p class="svy-sub">시설물 대장에 있다고 모두 공중이용시설은 아닙니다 — 법 제2조제4호와 영 별표 2·3에 해당하는 시설만 고릅니다.</p>';
             h += us.map(function (u, n) {
                 var t = tallyX(p, u), i = u.info || {};
-                return '<div class="svy-unit"><div class="svy-unit-h"><div><b>' + esc(i.name) + '</b> <span class="svy-sub">' + esc((site ? [i.duty, i.sup ? '관리감독자 ' + i.sup : '', '종사자 ' + SITEN.reduce(function (s, x) { return s + (+i[x[0]] || 0); }, 0) + '명'] : [i.kind, i.co, i.term, i.place || '사업장위치 미입력']).filter(Boolean).join(' · ')) + ' · 답한 문항 ' + t.answered + ' / ' + t.total + '</span></div><span class="svy-acts">' +
+                return '<div class="svy-unit"><div class="svy-unit-h"><div><b>' + esc(i.name) + '</b> <span class="svy-sub">' + esc((site ? [i.duty, i.sup ? '관리감독자 ' + i.sup : '', '종사자 ' + SITEN.reduce(function (s, x) { return s + (+i[x[0]] || 0); }, 0) + '명'] : p.unit === 'contract' ? [i.kind, i.co, i.term, i.place || '사업장위치 미입력'] : UF[p.unit].slice(1).map(function (x) { return i[x[0]]; })).filter(Boolean).join(' · ')) + ' · 답한 문항 ' + t.answered + ' / ' + t.total + '</span></div><span class="svy-acts">' +
                     link(Object.assign(base(), { part: p.code, unit: u.uid }), ro ? '보기' : '작성하기', 'btn btn-sm btn-outline') + (ro ? '' : btn('고치기', "SVY.unitEdit('" + p.code + '|' + u.uid + "')", 'btn-sm btn-outline') + btn('지우기', "SVY.unitDel('" + p.code + "','" + u.uid + "')", 'btn-sm btn-outline')) + '</span></div>' +
-                    (!ro && us.length > 1 ? '<div class="svy-copy"><label for="svy-cp-' + u.uid + '">' + (site ? '다른 사업장의 답 복사' : '다른 계약의 답 복사') + '</label><select class="form-select" id="svy-cp-' + u.uid + '">' + us.filter(function (x) { return x !== u; }).map(function (x) { return '<option value="' + x.uid + '">' + esc((x.info || {}).name) + '</option>'; }).join('') + '</select>' + btn('복사', "SVY.copyAsk('" + p.code + "','" + u.uid + "')", 'btn-sm btn-outline') + '</div>' : '') +
+                    (!ro && us.length > 1 ? '<div class="svy-copy"><label for="svy-cp-' + u.uid + '">' + '다른 ' + U.label + '의 답 복사' + '</label><select class="form-select" id="svy-cp-' + u.uid + '">' + us.filter(function (x) { return x !== u; }).map(function (x) { return '<option value="' + x.uid + '">' + esc((x.info || {}).name) + '</option>'; }).join('') + '</select>' + btn('복사', "SVY.copyAsk('" + p.code + "','" + u.uid + "')", 'btn-sm btn-outline') + '</div>' : '') +
                     (S.unitEdit === p.code + '|' + u.uid ? unitForm(p, u) : '') + '</div>';
             }).join('');
-            if (!ro) h += S.unitEdit === p.code + '|new' ? unitForm(p, null) : '<div class="svy-row svy-gap">' + btn(site ? '＋ 사업장 추가' : '＋ 계약 직접 추가', "SVY.unitEdit('" + p.code + "|new')", us.length ? 'btn-outline' : 'btn-primary') + (us.some(function (u) { return !u.auto || D.answeredUnit(u); }) ? '' : btn(noneLabel(p), "SVY.none('" + p.code + "',true)", 'btn-outline')) + '</div>';
+            if (!ro) h += S.unitEdit === p.code + '|new' ? unitForm(p, null) : '<div class="svy-row svy-gap">' + btn(site ? '＋ 사업장 추가' : '＋ ' + U.label + ' 직접 추가', "SVY.unitEdit('" + p.code + "|new')", us.length ? 'btn-outline' : 'btn-primary') + (us.some(function (u) { return !u.auto || D.answeredUnit(u); }) ? '' : btn(noneLabel(p), "SVY.none('" + p.code + "',true)", 'btn-outline')) + '</div>';
             else if (!us.length) h += '<div class="v2-empty">작성 대상을 아직 정하지 않았습니다</div>';
         }
         return h;
     }
-    function noneLabel(p) { return p.unit === 'site' ? '우리 부서는 현업업무(사업장)가 없습니다' : '이번 반기 발주한 도급·용역·위탁이 없습니다'; }
+    function noneLabel(p) { return D.unitOf(p).none; }
     function unitEdit(k) { S.unitEdit = k; render(); if (k && $('svy-u-name')) $(k.indexOf('new') > 0 && $('svy-u-kind') ? 'svy-u-kind' : 'svy-u-name').focus(); }
     function unitSave(code, uid) {
         var p = X.parts.filter(function (x) { return x.code === code; })[0], i = {};
-        (p.unit === 'site' ? SITE : CON).forEach(function (x) { i[x[0]] = $('svy-u-' + x[0]).value.trim(); });
+        UF[p.unit].forEach(function (x) { i[x[0]] = $('svy-u-' + x[0]).value.trim(); });
         if (p.unit === 'site') SITEN.concat(SITEA).forEach(function (x) { i[x[0]] = Math.max(0, Math.floor(+$('svy-u-' + x[0]).value || 0)); });
         if (!said(uid === 'new' ? D.addUnit(X.f.id, X.dept, code, { src: 'manual', info: i }) : D.setUnit(X.f.id, X.dept, code, uid, i))) return;
         S.unitEdit = null; render();
     }
     function con(code, ref, on) {
         var b = D.box(X.data(), code), u = (b.units || []).filter(function (x) { return x.ref === ref; })[0];
-        if (on) { var r = (D.contractRows(X.f, X.dept) || []).filter(function (x) { return x.id === ref; })[0]; if (r) said(D.addUnit(X.f.id, X.dept, code, { src: 'contract', ref: ref, info: D.conInfo(r) })); render(); }
+        if (on) { var p0 = X.parts.filter(function (x) { return x.code === code; })[0], r = (D.sourceRows(X.f, X.dept, p0) || []).filter(function (x) { return x.id === ref; })[0]; if (r) said(D.addUnit(X.f.id, X.dept, code, { src: p0.unit, ref: ref, info: r.info })); render(); }
         else if (u) unitDel(code, u.uid);
     }
     function unitDel(code, uid) {
@@ -1198,10 +1242,10 @@
 
     /* ── 확인 · 제출 ── */
     function sumRow(label, t) { return [esc(label), t.Y + t.G, t.M || '', t.N + t.B, t.NA, t.V || '', t.un ? '<b class="pdf-bad">' + t.un + '</b>' : 0]; }
-    function issueHref(x) { return Object.assign(base(), { part: x.code, unit: x.kind === 'item' ? x.uid : 'target', sec: x.sid, hl: x.itemId }); }
+    function issueHref(x) { return Object.assign(base(), x.kind === 'carry' ? { part: 'carry' } : { part: x.code, unit: x.kind === 'item' ? x.uid : 'target', sec: x.sid, hl: x.itemId }); }
     function badList(l) { return l.length ? '<h4 class="svy-h4">미이행 · 미흡 문항 ' + l.length + '개</h4>' + '<ul class="svy-bad">' + l.map(function (r) { return '<li><b>' + esc((r.unit ? r.unit + ' · ' : '') + r.item.text) + '</b> ' + chip(D.ANS[r.a.v]) + '<br>' + esc(r.a.reason || '') + (r.a.v === 'N' ? '<br><span class="svy-sub">조치계획: ' + esc(r.a.plan || '') + ' · 담당 ' + esc(r.a.owner || '') + ' · 기한 ' + esc(r.a.due || '') + '</span>' : '') + '</li>'; }).join('') + '</ul>' : ''; }
     function submitPane() {
-        var f = X.f, rows = [], iss = D.submitIssues(f, X.dept), un = iss.filter(function (x) { return x.kind === 'item'; }), tg = iss.filter(function (x) { return x.kind !== 'item'; });
+        var f = X.f, rows = [], iss = D.submitIssues(f, X.dept), un = iss.filter(function (x) { return x.kind === 'item'; }), tg = iss.filter(function (x, i) { return x.kind !== 'item' && (x.kind !== 'carry' || iss[i - 1] === undefined || iss[i - 1].kind !== 'carry'); });
         X.parts.forEach(function (p) {
             var b = D.box(X.data(), p.code), us = unitsX(p);
             if (b.none) rows.push([esc(partName(p)), { span: '작성 대상 없음 — ' + esc(b.none.reason || '(사유를 적어 주세요)') }]);
@@ -1210,7 +1254,7 @@
         });
         var hr = ['서식 · 작성 대상', '이행(양호)', '보통', '미이행(미흡)', '해당없음', '그 밖의 답', '답하지 않음'];
         return '<div class="svy-sec-top"><span data-h>확인 · 제출</span></div><div class="svy-scroll"><table class="table-figma table-compact"><thead><tr>' + hr.map(function (x) { return '<th>' + x + '</th>'; }).join('') + '</tr></thead><tbody>' + rows.map(function (r) { return '<tr><td>' + r[0] + '</td>' + (r[1] && r[1].span ? '<td colspan="6">' + r[1].span + '</td>' : r.slice(1).map(function (c) { return '<td>' + c + '</td>'; }).join('')) + '</tr>'; }).join('') + '</tbody></table></div>' +
-            tg.map(function (x) { return '<p class="svy-warn">' + esc(partName(X.parts.filter(function (p) { return p.code === x.code; })[0])) + ' — ' + esc(x.why) + ' ' + link(issueHref(x), '가기', 'btn btn-sm btn-outline') + '</p>'; }).join('') +
+            tg.map(function (x) { return '<p class="svy-warn">' + esc(x.kind === 'carry' ? '지난 회차 조치 결과' : partName(X.parts.filter(function (p) { return p.code === x.code; })[0])) + ' — ' + esc(x.why) + ' ' + link(issueHref(x), '가기', 'btn btn-sm btn-outline') + '</p>'; }).join('') +
             (un.length ? '<p class="svy-warn">답하지 않은 문항이 ' + un.length + '개 있습니다. 답을 골랐어도 필수 칸이 비면 답하지 않은 것으로 셉니다. ' + link(issueHref(un[0]), '답하지 않은 문항으로 가기', 'btn btn-sm btn-outline') + '</p>' : '') +
             ownMore(f) + badList(D.pick(f, X.dept, ['N', 'B'], true)) +
             (X.ro ? '' : '<div class="svy-gap"><label class="form-label" for="svy-check">점검일 <span class="roc-req">*</span></label><input type="date" class="form-input svy-date" id="svy-check" max="' + V.today() + '" value="' + esc((D.resp(f.id, X.dept) || {}).checkDate || V.today()) + '"><p class="file-hint">부서장 확인이 필요하면 점검표를 인쇄해 서명받아 보관합니다.</p>' + btn('제출', 'SVY.submitAsk()', 'btn-primary') + '</div>');
@@ -1304,10 +1348,10 @@
     function answerSum(f, d, r) {
         var c = D.counts(f, d), ns = D.nones(f, d), res = D.resultOf(f, d), o = Object.assign({}, c, { n: c.answered - c.V });
         return panel('요약', esc(r.submittedBy) + ' ' + esc(r.submittedAt) + ' 제출' + (r.round > 1 ? ' (' + r.round + '차)' : '') + ' · 점검일 ' + esc(r.checkDate) + (D.isLate(f, d) ? ' ' + chip('지연 제출') : ''),
-            '<div class="svy-figs"><p class="svy-fig"><b class="' + (c.N + c.B ? 'is-bad' : '') + '">' + (c.N + c.B) + '</b><span>미이행·미흡</span></p><p class="svy-fig"><b>' + (c.Y + c.G) + '</b><span>이행·양호</span></p><p class="svy-fig"><b>' + c.NA + '</b><span>해당없음</span></p>' + (c.M ? '<p class="svy-fig"><b>' + c.M + '</b><span>보통</span></p>' : '') + (c.V ? '<p class="svy-fig"><b>' + c.V + '</b><span>그 밖의 답</span></p>' : '') + '<p class="svy-fig"><b>' + c.sites + '</b><span>사업장</span></p><p class="svy-fig"><b>' + c.contracts + '</b><span>계약</span></p></div>' +
+            '<div class="svy-figs"><p class="svy-fig"><b class="' + (c.N + c.B ? 'is-bad' : '') + '">' + (c.N + c.B) + '</b><span>미이행·미흡</span></p><p class="svy-fig"><b>' + (c.Y + c.G) + '</b><span>이행·양호</span></p><p class="svy-fig"><b>' + c.NA + '</b><span>해당없음</span></p>' + (c.M ? '<p class="svy-fig"><b>' + c.M + '</b><span>보통</span></p>' : '') + (c.V ? '<p class="svy-fig"><b>' + c.V + '</b><span>그 밖의 답</span></p>' : '') + '' + D.unitKinds(f).map(function (u) { return '<p class="svy-fig"><b>' + c[u.cnt] + '</b><span>' + u.label + '</span></p>'; }).join('') + '</div>' +
             strip(o, D.deptName(d)).replace('svy-strip', 'svy-strip is-tall') + legend(!!c.M) +
             (r.draft && C.canReviewer() ? '<p class="svy-warn">부서가 제출 내용을 고치는 중입니다. 아래는 제출된 내용이고, 지금 승인하면 고치던 내용은 버려집니다.</p>' : '') +
-            (isSafety() || me().tier === 'head' ? ns.map(function (x) { return x.contracts ? '<p class="svy-warn"><b>' + esc(partName(x.part)) + '</b> 작성 대상 없음 — ' + esc(x.reason) + '<br>도급관리에 이 부서 계약 ' + x.contracts + '건이 있습니다</p>' : ''; }).join('') : ''), res ? chip(res) : '');
+            (isSafety() || me().tier === 'head' ? ns.map(function (x) { return x.contracts ? '<p class="svy-warn"><b>' + esc(partName(x.part)) + '</b> 작성 대상 없음 — ' + esc(x.reason) + '<br>' + x.unit.src.replace('우리 부서', '이 부서') + '이 ' + x.contracts + '건 있습니다</p>' : ''; }).join('') : ''), res ? chip(res) : '');
     }
     function mustSee(f, d) {
         var b = D.pick(f, d, ['N', 'B']), na = D.pick(f, d, ['NA']);
@@ -1317,7 +1361,7 @@
         return panel('꼭 볼 것', '', (b.length ? '<h4 class="svy-h4">미이행 · 미흡 ' + b.length + '개</h4><ul class="svy-must">' + b.map(function (x) { return one(x, 1); }).join('') + '</ul>' : '<p class="svy-sub">미이행·미흡 문항이 없습니다.</p>') +
             (na.length ? '<h4 class="svy-h4">해당없음 ' + na.length + '개 — 사유 ' + g.length + '가지</h4>' + g.map(function (x) { return '<details class="svy-nag"><summary><b>' + esc(x.r || '사유 없음') + '</b> <span class="svy-sub">' + esc(x.u || '') + ' · ' + x.l.length + '문항</span></summary><ul class="svy-bad">' + x.l.map(function (y) { return '<li>' + esc(y.item.text) + '</li>'; }).join('') + '</ul></details>'; }).join('') : ''));
     }
-    function reviewTop(f, d, r) { return answerSum(f, d, r) + (isSafety() || me().tier === 'head' ? mustSee(f, d) : '') + glance(f, d); }
+    function reviewTop(f, d, r) { var cr = carryRows(f, d); return answerSum(f, d, r) + (cr.length ? panel('지난 회차 미이행 조치 결과', esc(cr[0].x.from), carryTbl(cr)) : '') + (isSafety() || me().tier === 'head' ? mustSee(f, d) : '') + glance(f, d); }
     function reviewFoot(f, d, p) {
         var g = D.reviewGate(f, d);
         if (p !== '확인 대기' && p !== '확인 완료') return '';
@@ -1368,9 +1412,10 @@
         var who = blank ? '' : r && r.submittedAt ? r.submittedBy : '', i = (u && u.info) || {}, lead = d && R().leadOf ? R().leadOf(d) : null;
         var over = [['부 서 명', blank ? '' : D.deptName(d)], ['점검기간', term], ['점 검 자', who], ['점검내용', '']];
         var intro = (p.intro || []).map(function (x) { for (var k = 0; k < 3; k++) if (x.indexOf(over[k][0]) === 0) return over[k][0] + ' : ' + over[k][1]; return x; }).filter(function (x) { return x !== '점검부서 및 현업업무'; });
+        if (p.axis === 'citizen') intro = intro.filter(function (x) { return x.indexOf('(부서명') !== 0 && x.indexOf('Ⅰ') !== 0; });
         if (!intro.some(function (x) { return x.indexOf('부 서 명') === 0; })) intro = ['□ 점검개요'].concat(over.slice(0, 3).map(function (x) { return x[0] + ' : ' + x[1]; })).concat(intro.filter(function (x) { return x.indexOf('점검기간') !== 0; }));
         var info = p.unit === 'site' ? tbl(['부 서', '관리감독자', '현업업무(사업장)', '업무내용(사업장)', '종사자수 계', '공무직', '기간제', '자활', '기타', '산업재해 발생', '경위보고', '조사표 제출', '수시 위험성평가'], [[blank ? '' : esc(D.deptName(d)), esc(i.sup || ''), esc(i.name || ''), esc(i.duty || ''), blank ? '' : SITEN.reduce(function (n, x) { return n + (+i[x[0]] || 0); }, 0)].concat(SITEN.map(function (x) { return blank ? '' : +i[x[0]] || 0; }), SITEA.map(function (x) { return blank ? '' : (+i[x[0]] || 0) + '건'; }))])
-            : p.unit === 'contract' ? tbl(['구 분', '수급업체명', '사업명', '사업기간', '사업장위치'], [[i.kind, i.co, i.name, i.term, i.place].map(function (x) { return esc(x || ''); })]) : '';
+            : p.unit === 'contract' ? tbl(['구 분', '수급업체명', '사업명', '사업기간', '사업장위치'], [[i.kind, i.co, i.name, i.term, i.place].map(function (x) { return esc(x || ''); })]) : p.unit === 'facility' || p.unit === 'material' ? '<p class="pdf-subsec">점검대상</p>' + tbl(UF[p.unit].map(function (x) { return esc(x[1]); }), [UF[p.unit].map(function (x) { return esc(i[x[0]] || ''); })]) : '';
         var lastParent = null, body = p.sections.map(function (s) {
             var h = s.parent && s.parent !== lastParent && s.parent !== p.title ? '<h4 class="pdf-sec">' + esc(s.parent) + '</h4>' : ''; lastParent = s.parent;
             return h + '<p class="pdf-subsec" data-at="' + esc(p.code + '.' + s.sid) + '" data-u="' + esc(u ? u.uid : '') + '">' + esc(s.title) + '</p>' + guide(s) + qTable(s, u && u.answers);
@@ -1382,8 +1427,8 @@
             '<div class="pdf-doc-foot">' + (p.footer || []).map(function (x) { return '<p>' + esc(x) + '</p>'; }).join('') + '</div></div>';
     }
     function paper(f, d, o) {
-        o = o || {}; var r = D.resp(f.id, d), parts = D.shown(f, d, o.draft);
-        return D.partsFor(f, d, o.draft).map(function (p) {
+        o = o || {}; var r = D.resp(f.id, d), parts = D.shown(f, d, o.draft), cr = carryRows(f, d, o.draft);
+        return (cr.length ? '<details class="svy-sheetd"' + (o.fold ? '' : ' open') + '><summary>지난 회차 미이행 조치 결과 ' + cr.length + '건</summary><div class="pdf-paper pdf-doc svy-paper"><div class="pdf-title">지난 회차 미이행 조치 결과</div><p>부 서 명 : ' + esc(D.deptName(d)) + '</p>' + carryTbl(cr) + '</div></details>' : '') + D.partsFor(f, d, o.draft).map(function (p) {
             var b = D.box(parts, p.code);
             if (b.none) return '<details class="svy-sheetd"' + (o.fold ? '' : ' open') + '><summary>' + esc(partName(p)) + ' — 작성 대상 없음</summary><div class="pdf-paper pdf-doc svy-paper"><div class="pdf-title">' + esc((p.label ? '[' + p.label + '] ' : '') + p.title) + '</div><p>부 서 명 : ' + esc(D.deptName(d)) + '</p><p>작성 대상 없음 — ' + esc(b.none.reason) + '</p></div></details>';
             return D.unitsOf(p, parts).map(function (u) { var n = D.unitName(p, u); return '<details class="svy-sheetd"' + (o.fold ? '' : ' open') + '><summary>' + esc(partName(p) + (n ? ' · ' + n : '')) + '</summary>' + sheet(f, p, u, d, r) + '</details>'; }).join('');
@@ -1419,7 +1464,7 @@
         part: part, undo: undo, toSec: toSec, touch: touch, menu: menu, menuKey: menuKey, menuFind: menuFind, menuPick: menuPick, titleKey: titleKey, optText: optText, optAdd: optAdd, optDel: optDel, optKey: optKey, val: val, pickv: pickv, nextUn: nextUn, itemOpen: itemOpen, itemText: itemText, setItem: setItem, addItem: addItem, delItem: delItem, moveItem: moveItem,
         secOpen: secOpen, secText: secText, setSec: setSec, addSec: addSec, delSec: delSec, moveSec: moveSec, partTitle: partTitle, partText: partText, setPart: setPart, addPart: addPart, delPart: delPart,
         distCap: distCap, distEdit: distEdit, distSave: distSave, draftStart: draftStart, draft: draft, dropDraft: dropDraft,
-        st: st, by: by, stat: stat, missOnly: missOnly, allMiss: allMiss, jump: jump, excel: excel, remindAsk: remindAsk, remindGo: remindGo, closeOpen: closeOpen, closeDraft: closeDraft, ask: ask, ownerGo: ownerGo, goneOpen: goneOpen, goneGo: goneGo, planExcel: planExcel, bundleOpen: bundleOpen, bunSync: bunSync, bunAll: bunAll, bunGo: bunGo, asRow: asRow, asCell: asCell, asCol: asCol, asSkip: asSkip, ownAdd: ownAdd, ownAddGo: ownAddGo, selfNote: selfNote,
+        st: st, by: by, stat: stat, missOnly: missOnly, allMiss: allMiss, jump: jump, excel: excel, remindAsk: remindAsk, remindGo: remindGo, closeOpen: closeOpen, closeDraft: closeDraft, ask: ask, ownerGo: ownerGo, carry: carry, carryText: carryText, carryBlur: carryBlur, goneOpen: goneOpen, goneGo: goneGo, planExcel: planExcel, bundleOpen: bundleOpen, bunSync: bunSync, bunAll: bunAll, bunGo: bunGo, asRow: asRow, asCell: asCell, asCol: asCol, asSkip: asSkip, ownAdd: ownAdd, ownAddGo: ownAddGo, selfNote: selfNote,
         ans: ans, txt: txt, same: same, delFile: delFile, unitEdit: unitEdit, unitSave: unitSave, unitDel: unitDel, unitDelGo: unitDelGo, con: con, none: none, noneText: noneText, copyAsk: copyAsk, copyGo: copyGo,
         submitAsk: submitAsk, submitGo: submitGo, beginEdit: beginEdit, dropEdit: dropEdit, unsubmitAsk: unsubmitAsk, unsubmitGo: unsubmitGo,
         ret: ret, retGo: retGo, approve: approve, ownerDone: ownerDone, ownerReopen: ownerReopen, paperOpen: paperOpen, print: print, resetDemo: resetDemo, doReset: doReset

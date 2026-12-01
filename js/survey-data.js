@@ -37,6 +37,16 @@
     function periodEnd(p) { return p.slice(0, 4) + (p.slice(-1) === '1' ? '-06-30' : '-12-31'); }
     var AXIS = { industrial: '중대산업재해', citizen: '중대시민재해' };
     var AXIS_CODE = { industrial: 'IND', citizen: 'CIV' };
+    /* 작성 단위 — 서식이 무엇마다 한 부인가. src 는 고를 수 있는 원천 자료의 이름(없으면 직접 적는다) */
+    var UNITS = {
+        site: { label: '사업장', per: '현업업무(사업장)별', cnt: 'sites', name: '사업장 이름을 적어 주세요.', ph: '(사업장)', none: '우리 부서는 현업업무(사업장)가 없습니다', ask: '우리 부서의 현업업무(사업장)를 적어 주세요. 사업장마다 한 부씩 작성합니다.', src: '' },
+        contract: { label: '계약', per: '발주 건별', cnt: 'contracts', name: '사업명을 적어 주세요.', ph: '(계약)', none: '이번 반기 발주한 도급·용역·위탁이 없습니다', ask: '이번 반기 우리 부서가 발주한 도급·용역·위탁을 골라 주세요. 계약마다 한 부씩 작성합니다.', src: '도급관리의 우리 부서 계약' },
+        facility: { label: '시설', per: '시설별', cnt: 'facilities', name: '시설 이름을 적어 주세요.', ph: '(시설)', none: '우리 부서가 관리하는 공중이용시설이 없습니다', ask: '우리 부서가 관리하는 공중이용시설을 정해 주세요. 시설마다 한 부씩 작성합니다.', src: '시설물 대장의 우리 부서 시설' },
+        material: { label: '품목', per: '품목별', cnt: 'materials', name: '원료·제조물 이름을 적어 주세요.', ph: '(품목)', none: '우리 부서가 다루는 원료·제조물이 없습니다', ask: '우리 부서가 생산·제조·판매·유통하는 원료·제조물을 정해 주세요. 품목마다 한 부씩 작성합니다.', src: '원료·제조물 대장의 우리 부서 품목' }
+    };
+    function unitOf(p) { return UNITS[p.unit] || null; }
+    /* 이 점검표에 있는 작성 단위 — 표의 칸과 문구가 이 차례를 쓴다 */
+    function unitKinds(f) { var o = []; liveParts(f, 'dept').forEach(function (p) { if (UNITS[p.unit] && o.indexOf(p.unit) === -1) o.push(p.unit); }); return o.map(function (k) { return Object.assign({ k: k }, UNITS[k]); }); }
     /* 답 코드 — 저장은 코드, 문구는 화면 */
     var ANS = { Y: '이행', N: '미이행', NA: '해당없음', G: '양호', M: '보통', B: '미흡' };
     /* ── 문항 유형 (2026-12-01) ──
@@ -133,18 +143,18 @@
     }
     function partCount(p) { return p.sections.reduce(function (n, s) { return n + s.items.length; }, 0); }
     function itemCounts(f) {
-        var o = { dept: 0, site: 0, contract: 0, one: 0, owner: 0, off: 0, all: 0 };
+        var o = { dept: 0, site: 0, contract: 0, facility: 0, material: 0, one: 0, owner: 0, off: 0, all: 0 };
         liveParts(f).forEach(function (p) {
             var n = partCount(p);
             o.all += n;
             if (p.audience === 'owner') { o.owner += n; return; }
             o.dept += n;
-            if (p.unit === 'site') o.site += n; else if (p.unit === 'contract') o.contract += n; else o.one += n;
+            o[UNITS[p.unit] ? p.unit : 'one'] += n;
         });
         partsOf(f).forEach(function (p) { p.sections.forEach(function (s) { s.items.forEach(function (it) { if (!(p.on && s.on && it.on)) o.off++; }); }); });
         return o;
     }
-    function countText(f) { var c = itemCounts(f); return '부서 문항 ' + c.dept + '개 · 사업장별 ' + c.site + '개 · 계약별 ' + c.contract + '개'; }
+    function countText(f, c) { c = c || itemCounts(f); return ['부서 문항 ' + c.dept + '개'].concat(unitKinds(f).map(function (u) { return u.label + '별 ' + c[u.k] + '개'; })).join(' · '); }
     /* 배포 전 점검표는 재난안전과 사람만 본다 */
     function canSeeForm(f) {
         if (!f) return false;
@@ -178,7 +188,7 @@
     function create(o) {
         if (!isOwner()) return no(OWNER_DENY);
         if (!/^\d{4}-H[12]$/.test(o.period || '')) return no('회차를 고르세요.');
-        var axis = 'industrial';   /* 시민재해는 3단계 */
+        var axis = o.axis || 'industrial'; if (!AXIS[axis]) return no('점검 종류를 고르세요.');
         var id = 'SV-' + o.period + '-' + AXIS_CODE[axis];
         if (form(id)) return no('이미 있습니다 — ' + form(id).title, { id: id });
         if (!String(o.title || '').trim()) return no('제목을 적어 주세요.');
@@ -375,7 +385,7 @@
         var extra = Object.keys(a).filter(function (d) { return ds.indexOf(d) === -1; });
         var t = ds.filter(function (d) { return (a[d] || []).length; }).concat(extra), skip = {};
         ds.forEach(function (d) { if (t.indexOf(d) === -1 && o.skip && String(o.skip[d] || '').trim()) skip[d] = String(o.skip[d]).trim(); });
-        return { due: o.due, note: String(o.note || ''), targets: t, assign: a, skip: skip };
+        return { due: o.due, note: String(o.note || ''), targets: t, assign: a, skip: skip, known: ds };
     }
     function workersOf(d) { var E = global.DYEDU; return E && E.rosterWorkers && E.isDutyWorker ? E.rosterWorkers().filter(function (w) { return w.deptId === d && E.isDutyWorker(w); }).length : null; }
     /* 지정의 근거 — 시스템은 보이기만 하고 지정은 사람이 한다. 부서 속성은 추정값이라 «확인»에만 쓴다 */
@@ -385,6 +395,12 @@
             n = workersOf(d); if (n == null) return { text: '', warn: '', base: false };
             var attr = !!((V().orgAttrs ? V().orgAttrs(d) : {}) || {}).fieldWorker;
             return { text: n ? '현업 ' + n + '명' : '', base: n > 0, warn: !on && n ? '현업근로자 명단에 ' + n + '명이 있습니다' : !on && attr ? '현업이 있는 부서로 알려져 있는데 명단에 현업업무가 지정된 사람이 없습니다' : on && !n ? '현업근로자 명단에 현업업무가 지정된 사람이 없습니다' : '' };
+        }
+        if ((p.unit === 'facility' || p.unit === 'material') && !p.custom) {
+            c = sourceRows(f, d, p); if (!c) return { text: '', warn: '', base: false };
+            var nm = p.unit === 'facility' ? '시설물 대장에 이 부서 시설 ' + c.length + '곳이 있습니다' : '원료·제조물 대장에 이 부서 품목 ' + c.length + '건이 있습니다';
+            /* 대장에 있다고 곧 공중이용시설(별표 2·3)·별표 5 품목인 것은 아니다 — 품목은 시작값을 두지 않고 사람이 고른다 */
+            return { text: c.length ? (p.unit === 'facility' ? '시설 ' : '품목 ') + c.length + (p.unit === 'facility' ? '곳' : '건') : '', base: p.unit === 'facility' && c.length > 0, warn: !on && c.length ? nm : on && !c.length ? (p.unit === 'facility' ? '시설물 대장에 이 부서가 소관인 시설이 없습니다' : '원료·제조물 대장에 이 부서 품목이 없습니다') : '' };
         }
         if (p.unit === 'contract' && !p.custom) {
             c = contractRows(f, d); if (!c) return { text: '', warn: '', base: false };
@@ -398,7 +414,8 @@
         var pf = prevForm(f), pa = pf && pf.dist.assign, codes = deptCodes(f), a = {}, fresh = [];
         allDepts().forEach(function (d) {
             if (pa && (pa[d] || pf.dist.targets.indexOf(d) !== -1)) { a[d] = codesIn(pf, pf.dist, d).filter(function (c) { return codes.indexOf(c) !== -1; }); return; }
-            if (pa && pf.dist.skip && pf.dist.skip[d]) { a[d] = []; return; }
+            /* 그때 있던 부서를 지정하지 않은 것은 «새 부서»가 아니라 재난안전과가 뺀 것이다 */
+            if (pa && ((pf.dist.known || []).indexOf(d) !== -1 || (pf.dist.skip && pf.dist.skip[d]))) { a[d] = []; return; }
             if (pa) fresh.push(d);
             a[d] = liveParts(f, 'dept').filter(function (p) { return evidence(f, d, p, false).base; }).map(function (p) { return p.code; });
         });
@@ -415,7 +432,8 @@
         if (bad.length) return '조직도에 없는 부서가 있습니다.';
         var un = liveParts(f, 'dept').filter(function (p) { return !Object.keys(o.assign).some(function (d) { return o.assign[d].indexOf(p.code) !== -1; }); });
         if (un.length) return '아무 부서에도 지정하지 않은 점검표가 있습니다 — ' + (un[0].label || un[0].title) + (strict ? '. 쓰지 않는 점검표는 문항 탭에서 빼세요.' : '');
-        if (strict) { var miss = allDepts().filter(function (d) { return o.targets.indexOf(d) === -1 && !o.skip[d]; }); if (miss.length) return deptName(miss[0]) + ' — 점검표를 지정하지 않는 사유를 적어 주세요.'; }
+        /* «전 부서» 서식이 있는 점검표만 빼는 사유를 받는다 — 시민재해는 해당 부서만 골라 보낸다 */
+        if (strict && liveParts(f, 'dept').some(fixedPart)) { var miss = allDepts().filter(function (d) { return o.targets.indexOf(d) === -1 && !o.skip[d]; }); if (miss.length) return deptName(miss[0]) + ' — 점검표를 지정하지 않는 사유를 적어 주세요.'; }
         return '';
     }
     function partSummary(f) {
@@ -446,7 +464,7 @@
             if (p.unit === 'dept' || p.custom) return;
             if (x0 && x0.pre && x0.pre[p.code]) return;
             var b = x0 && (x0.draft || x0.parts)[p.code]; if (b && (b.none || (b.units || []).length)) return;
-            var list = p.unit === 'contract' ? (contractRows(f, d) || []).map(function (r) { return { src: 'contract', ref: r.id, info: conInfo(r) }; }) : prevSites(f, d, p.code);
+            var list = p.unit === 'contract' ? (contractRows(f, d) || []).map(function (r) { return { src: 'contract', ref: r.id, info: conInfo(r) }; }) : prevUnits(f, d, p);
             if (!list.length) return;
             var w = work(f, d, true), x = resp(fid, d); x.pre = x.pre || {}; x.pre[p.code] = true; x0 = x;
             w[p.code] = { last: list.length, units: list.map(function (u, i) { return { uid: 'U' + (i + 1), src: u.src, ref: u.ref, auto: true, info: u.info, answers: {} }; }) };
@@ -456,9 +474,61 @@
         return { ok: true, n: n };
     }
     function conInfo(r) { return { kind: r.cat || r.kind || '', co: r.co || '', name: r.name || '', term: [r.start, r.end].filter(Boolean).join(' ~ '), place: '' }; }
-    function prevSites(f, d, code) {
+    function prevUnits(f, d, p) {
         var pf = prevForm(f), x = pf && resp(pf.id, d); if (!x || !x.submittedAt) return [];
-        return ((x.parts[code] || {}).units || []).map(function (u) { return { src: 'prev', ref: '', info: { name: u.info.name, duty: u.info.duty || '', sup: u.info.sup || '', w1: 0, w2: 0, w3: 0, w4: 0, a1: 0, a2: 0, a3: 0, a4: 0 } }; });
+        return ((x.parts[p.code] || {}).units || []).map(function (u) {
+            var i = Object.assign({}, u.info);
+            if (p.unit === 'site') i = { name: u.info.name, duty: u.info.duty || '', sup: u.info.sup || '', w1: 0, w2: 0, w3: 0, w4: 0, a1: 0, a2: 0, a3: 0, a4: 0 };
+            return { src: 'prev', ref: p.unit === 'contract' ? '' : u.ref || '', info: i };
+        });
+    }
+    /* 시설물 대장 — 소관 부서가 적힌 시설만. 이 화면에 대장이 실려 있지 않으면 null(모름) */
+    function facilRows(d) {
+        var S0 = global.DY_FACIL_SEED, db0 = null; if (!S0) return null;
+        try { db0 = JSON.parse(global.localStorage.getItem('dyfacil-v2') || 'null'); } catch (e) {}
+        var recs = (db0 && db0.recs) || S0.recs, ext = (db0 && db0.ext) || S0.ext, nm = deptName(d);
+        return recs.filter(function (x) { return (ext[x.facilNo] || {}).deptNm === nm; }).map(function (x) {
+            var e = ext[x.facilNo];
+            return { id: x.facilNo, name: x.facilNm, info: { name: x.facilNm, place: [x.addrDong, x.addrDetail].filter(Boolean).join(' '), use: x.kindNm || x.gbnNm || '', detail: [x.facilClass && x.facilClass !== '0' ? '제' + x.facilClass + '종' : '', e.sizeValue ? '규모 ' + e.sizeValue + (e.sizeUnit || '') : ''].filter(Boolean).join(' · '), trust: '', note: '' }, sub: [x.gbnNm, x.addrDong].filter(Boolean).join(' · ') };
+        });
+    }
+    function matRows(d) {
+        var M = global.DYMATERIAL; if (!M) return null; var nm = deptName(d);
+        return M.list().filter(function (x) { return x.depts.indexOf(nm) !== -1; }).map(function (x) { return { id: x.id, name: x.name, info: { name: x.name, kind: x.kind, law: '', annex: '', note: '' }, sub: [x.kind, x.note].filter(Boolean).join(' · ') }; });
+    }
+    /* 작성 대상으로 고를 수 있는 원천 자료 */
+    function sourceRows(f, d, p) {
+        if (p.unit === 'contract') { var c = contractRows(f, d); return c && c.map(function (x) { return { id: x.id, name: x.name, info: conInfo(x), sub: [x.cat || x.kind, x.co, [x.start, x.end].filter(Boolean).join(' ~ ')].filter(Boolean).join(' · ') }; }); }
+        return p.unit === 'facility' ? facilRows(d) : p.unit === 'material' ? matRows(d) : null;
+    }
+    /* ================= 지난 회차 미이행 조치 결과 (3단계) =================
+     * 같은 종류의 바로 앞 회차에 낸 점검표의 미이행·미흡마다 «조치 완료 · 조치 중 · 미조치 + 내용»을 받는다.
+     * 값은 응답 안에 함께 두어(_carry) 제출 고치기·반려가 답과 똑같이 다룬다. 낸 뒤에는 낼 때의 목록으로 본다. */
+    var CARRY = { DONE: '조치 완료', DOING: '조치 중', NONE: '미조치' };
+    function carryLive(f, d) {
+        var pf = prevForm(f); if (!pf || progressOf(pf, d) === '미제출' || progressOf(pf, d) === '대상 아님') return [];
+        var a = actOf(pf, d);
+        return pick(pf, d, ['N', 'B']).map(function (x) { return { key: x.part.code + '|' + x.uid + '|' + x.item.id, from: pf.title, label: x.part.label || '', unit: x.unit, text: x.item.text, v: x.a.v, reason: x.a.reason || '', plan: x.a.plan || '', owner: x.a.owner || '', due: x.a.due || '', act: a ? a.prodNo || a.docNo || '' : '' }; });
+    }
+    function carryOf(f, d, draft) { var x = resp(f.id, d); return !draft && x && x.submittedAt && x.carryList ? x.carryList : carryLive(f, d); }
+    function carryVal(f, d, key, draft) { return (shown(f, d, draft)._carry || {})[key] || {}; }
+    function carryOk(v) { return !!(CARRY[v.state] && String(v.text || '').trim()); }
+    function setCarry(fid, d, key, patch) {
+        var f = form(fid), g = writable(f, d); if (!g.ok) return g;
+        if (!carryLive(f, d).some(function (x) { return x.key === key; })) return no('지난 회차의 미이행 사항이 아닙니다.');
+        if ('state' in patch && !CARRY[patch.state]) return no('조치 완료·조치 중·미조치 가운데 고르세요.');
+        var w = work(f, d, true), c = w._carry = w._carry || {}, v = c[key] = c[key] || {};
+        if ('state' in patch) v.state = patch.state;
+        if ('text' in patch) v.text = String(patch.text || '').slice(0, 1000);
+        touch(resp(fid, d)); if ('state' in patch) flush(); else soft(); return OK;
+    }
+    function carrySummary(f) {
+        var o = { total: 0, DONE: 0, DOING: 0, NONE: 0, un: 0, depts: 0, rows: [] };
+        (f.dist ? f.dist.targets : []).forEach(function (d) {
+            var l = carryOf(f, d), sub = progressOf(f, d) !== '미제출'; if (l.length) o.depts++;
+            l.forEach(function (x) { var v = sub ? carryVal(f, d, x.key) : {}; o.total++; if (carryOk(v)) o[v.state]++; else o.un++; o.rows.push({ dept: d, x: x, v: carryOk(v) ? v : null }); });
+        });
+        return o;
     }
     function setPending(fid, o) {
         var f = form(fid), g = editGate(f); if (!g.ok) return g;
@@ -486,7 +556,7 @@
         var why = distIssue(f, p); if (why) return no(why);
         doc.targets = p.targets.slice(); doc.assign = clone(p.assign);
         f.versions[f.ver] = clone(f.parts);
-        f.dist = { at: today(), by: p.by, due: p.due, targets: p.targets.slice(), assign: clone(p.assign), skip: clone(p.skip || {}), note: p.note, changedAt: '', docs: [doc] };
+        f.dist = { at: today(), by: p.by, due: p.due, targets: p.targets.slice(), assign: clone(p.assign), skip: clone(p.skip || {}), known: (p.known || allDepts()).slice(), note: p.note, changedAt: '', docs: [doc] };
         f.pending = null; flush();
         f.dist.targets.forEach(function (d) { ntfDist(f, d); });
         return OK;
@@ -512,7 +582,7 @@
         });
         if (stop) return no(stop);
         var added = o.targets.filter(function (x) { return d.targets.indexOf(x) === -1; }), moved = o.due !== d.due, from = d.due;
-        f.dist = Object.assign({}, d, { due: o.due, note: String(o.note || ''), targets: o.targets.slice(), assign: o.assign, skip: strict ? o.skip : d.skip || {}, changedAt: today() });
+        f.dist = Object.assign({}, d, { due: o.due, note: String(o.note || ''), targets: o.targets.slice(), assign: o.assign, known: o.known, skip: strict ? o.skip : d.skip || {}, changedAt: today() });
         added.forEach(function (x) { ch.push(deptName(x) + ' 대상 추가'); }); gone.forEach(function (x) { ch.push(deptName(x) + ' 대상 제외'); });
         if (ch.length) dlog(f, ch.join(' · '));
         flush();
@@ -594,13 +664,12 @@
     /* 부서 전체 — 작성 대상을 정하지 않은 서식이 있으면 분모를 모른다(total = null) */
     function counts(f, deptId, draft) {
         var parts = shown(f, deptId, draft), ref = refDate(f, deptId, draft);
-        var o = { total: 0, answered: 0, un: 0, Y: 0, N: 0, NA: 0, G: 0, M: 0, B: 0, V: 0, sites: 0, contracts: 0, undecided: 0, chosen: 0, started: false };
+        var o = { total: 0, answered: 0, un: 0, Y: 0, N: 0, NA: 0, G: 0, M: 0, B: 0, V: 0, sites: 0, contracts: 0, facilities: 0, materials: 0, undecided: 0, chosen: 0, started: false };
         partsFor(f, deptId, draft).forEach(function (p) {
             var b = box(parts, p.code), us = unitsOf(p, parts);
             if (b.none) { o.started = true; return; }
             if (p.unit !== 'dept' && !us.length) { o.undecided++; return; }
-            if (p.unit === 'site') o.sites += us.length;
-            if (p.unit === 'contract') o.contracts += us.length;
+            if (UNITS[p.unit]) o[UNITS[p.unit].cnt] += us.length;
             if (p.unit !== 'dept' && us.some(function (u) { return !u.auto; })) o.started = true;
             us.forEach(function (u) {
                 var t = tally(p, u, ref);
@@ -608,6 +677,7 @@
                 if (answeredUnit(u)) o.started = true;
             });
         });
+        if (Object.keys(parts._carry || {}).length) o.started = true;
         if (o.undecided) o.total = null;
         return o;
     }
@@ -665,10 +735,10 @@
     }
     function addUnit(fid, deptId, code, o) {
         var g = partGate(fid, deptId, code); if (!g.ok) return g;
-        if (!String((o.info || {}).name || '').trim()) return no(g.p.unit === 'site' ? '사업장 이름을 적어 주세요.' : '사업명을 적어 주세요.');
-        if (o.ref && g.b.units.some(function (u) { return u.ref === o.ref; })) return no('이미 고른 계약입니다.');
-        if (o.src === 'contract') { /* 우리 부서 · 이번 반기 계약만 — 화면 밖 호출로 남의 계약을 싣지 않는다 */
-            if (!contractRows(g.f, deptId).some(function (r) { return r.id === o.ref; })) return no('우리 부서가 감독하는 이번 반기 계약이 아닙니다.');
+        if (!String((o.info || {}).name || '').trim()) return no(unitOf(g.p).name);
+        if (o.ref && g.b.units.some(function (u) { return u.ref === o.ref; })) return no('이미 고른 ' + unitOf(g.p).label + '입니다.');
+        if (o.src && o.src !== 'manual') { /* 우리 부서 · 이번 반기 계약만 — 화면 밖 호출로 남의 계약을 싣지 않는다 */
+            if (!(sourceRows(g.f, deptId, g.p) || []).some(function (r) { return r.id === o.ref; })) return no(g.p.unit === 'contract' ? '우리 부서가 감독하는 이번 반기 계약이 아닙니다.' : '우리 부서 ' + unitOf(g.p).label + '이 아닙니다.');
         }
         var max = g.b.units.reduce(function (n, u) { return Math.max(n, +String(u.uid).slice(1) || 0); }, +g.b.last || 0) + 1;
         g.b.last = max; delete g.b.none;
@@ -679,7 +749,7 @@
     function setUnit(fid, deptId, code, uid, info) {
         var g = partGate(fid, deptId, code); if (!g.ok) return g;
         var u = g.b.units.filter(function (x) { return x.uid === uid; })[0]; if (!u) return no('작성 대상을 찾지 못했습니다.');
-        if ('name' in info && !String(info.name).trim()) return no(g.p.unit === 'site' ? '사업장 이름을 적어 주세요.' : '사업명을 적어 주세요.');
+        if ('name' in info && !String(info.name).trim()) return no(unitOf(g.p).name);
         Object.assign(u.info, info); delete u.auto; touch(resp(fid, deptId)); flush(); return OK;
     }
     function delUnit(fid, deptId, code, uid) {
@@ -716,6 +786,7 @@
     /* 제출을 막는 것 — [{code, uid, sid, itemId, kind, why}] 화면이 «그 자리로 가기»를 낸다 */
     function submitIssues(f, deptId) {
         var parts = work(f, deptId), out = [];
+        carryLive(f, deptId).forEach(function (x) { if (!carryOk((parts._carry || {})[x.key] || {})) out.push({ kind: 'carry', code: 'carry', key: x.key, why: '지난 회차 미이행 조치 결과를 적어 주세요' }); });
         partsFor(f, deptId, true).forEach(function (p) {
             var b = box(parts, p.code), us = unitsOf(p, parts);
             if (b.none) { if (!String(b.none.reason || '').trim()) out.push({ kind: 'reason', code: p.code, why: '작성 대상이 없는 사유를 적어 주세요' }); return; }
@@ -735,7 +806,7 @@
         if (!validIso(checkDate) || checkDate > today()) return no('점검일은 오늘까지의 날짜로 정하세요.');
         var r = ensure(fid, deptId), was = progressOf(f, deptId);
         if (r.draft) { r.parts = r.draft; r.draft = null; }
-        r.codes = assigned(f, deptId); r.ver = f.ver; r.checkDate = checkDate; delete r.sample;
+        r.codes = assigned(f, deptId); r.carryList = carryLive(f, deptId); r.ver = f.ver; r.checkDate = checkDate; delete r.sample;
         r.submittedAt = nowTs(); r.submittedBy = me().name || ''; r.submittedByUid = me().uid || '';
         r.round = was === '반려' ? (r.round || 1) + 1 : (r.round || 1);   /* 차수는 반려된 뒤 다시 낼 때만 오른다 */
         if (was === '미제출') r.submitUids = [];
@@ -765,7 +836,7 @@
         if (lockFor(f, deptId)) return no(lockMsg(f));
         if (progressOf(f, deptId) !== '확인 대기') return no('검토를 기다리는 제출만 취소할 수 있습니다.');
         var r = resp(fid, deptId);
-        delete r.codes; r.draft = null; r.submittedAt = ''; r.submittedBy = ''; r.submittedByUid = ''; r.confirm = null; r.submitUids = [];
+        delete r.codes; delete r.carryList; r.draft = null; r.submittedAt = ''; r.submittedBy = ''; r.submittedByUid = ''; r.confirm = null; r.submitUids = [];
         touch(r); log(r, '제출 취소'); flush(); return OK;
     }
 
@@ -929,9 +1000,9 @@
         return out;
     }
     function nones(f, deptId) {
-        var parts = shown(f, deptId), rows = contractRows(f, deptId);
+        var parts = shown(f, deptId);
         return partsFor(f, deptId).filter(function (p) { return box(parts, p.code).none; }).map(function (p) {
-            return { part: p, reason: box(parts, p.code).none.reason, contracts: p.unit === 'contract' && rows ? rows.length : 0 };
+            return { part: p, reason: box(parts, p.code).none.reason, contracts: (sourceRows(f, deptId, p) || []).length, unit: unitOf(p) };
         });
     }
 
@@ -1075,7 +1146,7 @@
         var L = global.DYLayout;
         uids = uids.filter(function (x, i) { return x && uids.indexOf(x) === i; });
         if (!L || !L.ntfPush || !uids.length) return;
-        L.ntfPush({ cat: 'compliance', catLabel: '이행', toUids: uids, title: title, href: href, work: 'my-work.html?cat=comply', basis: 'cse-5' });
+        L.ntfPush({ cat: 'compliance', catLabel: '이행', toUids: uids, title: title, href: href, work: 'my-work.html?cat=comply', basis: /-CIV/.test(href) ? 'cse-11' : 'cse-5' });
     }
     function ntfDist(f, d) { push(C().workUids(d), short(f) + ' 자체점검 실시 통보 — 점검표가 배포되었습니다(기한 ' + f.dist.due + ')', deptHref(f, d)); }
     function ntfDue(f, d, from) { push(C().workUids(d), short(f) + ' 제출 기한이 ' + from.slice(5) + ' → ' + f.dist.due.slice(5) + ' 로 바뀌었습니다', deptHref(f, d)); }
@@ -1202,6 +1273,7 @@
         distIssue: distIssue, setPending: setPending, dropPending: dropPending, sent: sent, canResend: canResend, lastDoc: lastDoc, updateDist: updateDist, docChips: docChips, docBody: docBody,
         resp: resp, progressOf: progressOf, submitted: submitted, isLate: isLate, resultOf: resultOf, counts: counts, tally: tally, missing: missing, writable: writable,
         shown: shown, box: box, unitsOf: unitsOf, unitName: unitName, setAnswer: setAnswer, addUnit: addUnit, setUnit: setUnit, delUnit: delUnit, setNone: setNone, copyUnit: copyUnit,
+        UNITS: UNITS, unitOf: unitOf, unitKinds: unitKinds, sourceRows: sourceRows, CARRY: CARRY, carryOf: carryOf, carryLive: carryLive, carryVal: carryVal, carryOk: carryOk, setCarry: setCarry, carrySummary: carrySummary,
         deptCodes: deptCodes, fixedPart: fixedPart, codesIn: codesIn, assigned: assigned, partsFor: partsFor, evidence: evidence, prevForm: prevForm, defaultAssign: defaultAssign, normDist: normDist, assignIssue: assignIssue, partStarted: partStarted, partSummary: partSummary, addOwnPart: addOwnPart, prepare: prepare, conInfo: conInfo, answeredUnit: answeredUnit,
         rollup: rollup, SELF: SELF, SELF_NOTE: SELF_NOTE, setAsk: setAsk, closeCheck: closeCheck, closeGate: closeGate, closeDocs: closeDocs, closeGone: closeGone, docGone: docGone, docsOf: docsOf, lateDepts: lateDepts, isLateDept: isLateDept, lockFor: lockFor, extOf: extOf, extReady: extReady, extGate: extGate, sendExt: sendExt, actDepts: actDepts, actOf: actOf, actGate: actGate, sendAct: sendAct, live: live,
         contractRows: contractRows, submitIssues: submitIssues, submit: submit, beginEdit: beginEdit, dropEdit: dropEdit, unsubmit: unsubmit,
