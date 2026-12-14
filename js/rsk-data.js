@@ -29,7 +29,7 @@
      *       안전관리자 검토파일(occ.reviewFile) · 개선조치 완료일·전자서명 추가. 시드 변경 시 버전 범프. */
     /* r13 (2026-11-13) — 운영 기록형 예시 자료: 2024·2025 정기평가 8단계 완료 기록 · 수시 2025 4건/2026 10건 ·
      *       개선조치 34건(진행 7 · 기한 경과 2). 2026 정기평가는 등록하지 않는다. r12 — 시설물 3상태 연결. */
-    var SKEY = 'damyangRskV2r18';   /* r18 (2026-11-16) — 근로자 공유 기록을 거뒀다(예시 이력 포함) · r17 — 입력 완료 기록·예시 이력에서 참여 근로자를 뺐다(결정 D-6 거둠) · r15 (2026-11-13) — D-1·D-3·D-4·D-6: 종결·추가 요청·생성 뒤 고치기·근로자 공유 */
+    var SKEY = 'damyangRskV2r19';   /* r19 (2026-12-14) — 부서 요청 공문(설문·조치·추가)을 걷었다(예시 요청 공문 · 연계 번호 제거) · 수시평가 작성 방식(양식/직접) · 결과 공문 기안함 전송 · r18 (2026-11-16) — 근로자 공유 기록을 거뒀다(예시 이력 포함) · r17 — 입력 완료 기록·예시 이력에서 참여 근로자를 뺐다(결정 D-6 거둠) · r15 (2026-11-13) — D-1·D-3·D-4·D-6: 종결·추가 요청·생성 뒤 고치기·근로자 공유 */
 
     /* ================= 스토어 ================= */
     var db = null;
@@ -114,7 +114,7 @@
             seqAsmt: 5, seqImp: 210, seqOcc: 0,
 
             /* 정기 위험성평가: 연도별 1건 원칙 — 2024·2025 는 8단계를 모두 마친 기록이다
-             * (설문 요청 공문 → 부서 제출 → 용역 보고서·기한 → 조치 요청 공문 → 부서 입력 완료 → 조치·확인 → 결과 공문 결재완료).
+             * (설문 요청 → 부서 제출 → 용역 보고서·기한 → 조치 요청 → 부서 입력 완료 → 조치·확인 → 결과 공문 결재완료).
              * 2026 은 **등록하지 않는다** — 재난안전과 담당자가 [＋ 정기평가 생성]으로 직접 시작한다. */
             assessments: [
                 {
@@ -138,18 +138,12 @@
                     review: { stage: "DELIVERED", extractedAt: "2025-05-15 15:30", parsedDepts: {} },
                     surveyReq: {
                         at: "2025-04-01",
-                        by: "재난안전과 박안전",
-                        docs: [
-                            { sid: "재난안전과-2025-118-0", no: "재난안전과-2025-118", at: "2025-04-01", status: "결재완료", docType: "외부발송", title: "2025년 정기 위험성평가 유해위험요인 설문조사표 제출 요청", to: "수신자 참조", body: "1. 2025년 정기 위험성평가를 위하여 유해위험요인 설문조사표를 붙임과 같이 보내오니, 부서별로 작성하여 기한 내 제출하여 주시기 바랍니다.\n  가. 대상: 붙임 별지의 5개 부서\n  나. 제출 기한: 2025-04-25\n  다. 제출 방법: 중대재해 통합관리시스템 › 내 할일 › 위험성평가 [설문조사표 제출]에서 양식을 내려받아 작성한 뒤 제출", attach: [{ label: "2025_유해위험요인_설문조사표.hwpx", meta: "설문조사표 양식", on: true }], annex: true, basis: ["osh-36"], line: [], lineText: "", by: "박안전", byUid: "u_jjt2", dept: "재난안전과", deptIds: ["safety", "env", "water", "facility", "construct"], sample: true }
-                        ]
+                        by: "재난안전과 박안전"
                     },
                     actionReq: {
                         at: "2025-05-20",
                         by: "재난안전과 박안전",
-                        depts: ["safety", "env", "water", "facility"],
-                        docs: [
-                            { sid: "재난안전과-2025-176-0", no: "재난안전과-2025-176", at: "2025-05-20", status: "결재완료", docType: "외부발송", title: "2025년 정기 위험성평가 결과 개선조치 이행 요청", to: "수신자 참조", body: "1. 2025년 정기 위험성평가 용역 결과 개선이 필요한 유해위험요인이 확인되어, 붙임 보고서를 확인하시고 부서별 개선조치를 이행하여 주시기 바랍니다.\n  가. 대상: 붙임 별지의 4개 부서(부서별 조치기한은 별지 참고)\n  나. 입력: 중대재해 통합관리시스템 › 위험성평가 › 정기 위험성평가에서 보고서를 내려받아 우리 부서 유해위험요인과 조치 내용을 직접 입력\n  다. 완료: 조치를 마친 뒤 개선 후 사진을 올려 완료 처리 — 기한 안에 마치지 못하면 사유를 적어 기한 연장", attach: [{ label: "2025_정기 위험성평가_용역 통합 보고서.pdf", meta: "용역 통합 보고서", on: true }], annex: true, basis: ["osh-36"], line: [], lineText: "", by: "박안전", byUid: "u_jjt2", dept: "재난안전과", deptIds: ["safety", "env", "water", "facility"], sample: true }
-                        ]
+                        depts: ["safety", "env", "water", "facility"]
                     },
                     depts: [
                         { deptId: "safety", inspectDate: "2025-04-14", surveyFile: "", reportFile: "재난안전과_2025_설문조사표_작성본.hwpx", reportAt: "2025-04-11", reportBy: "재난안전과 · 박안전", status: "DONE", deliveredAt: "2025-05-20", dueDate: "2025-07-31", hazards: [{ name: "옥상 점검통로 안전난간 미설치", category: "물리적", cause: "난간 미설치 구간 30m", basis: "oshs-43", action: "점검통로 전 구간 안전난간(H=1.2m) 설치 및 추락주의 표지 부착", facilNo: "AR1968-0000226", facilNm: "담양군청(본관동)", facilNa: false }, { name: "비상발전기실 소화기 미비치", category: "화학적", cause: "소화기 노후·수량 부족", basis: "", action: "ABC분말소화기 4대 교체 비치 및 점검표 부착", facilNo: "AR1968-0000226", facilNm: "담양군청(본관동)", facilNa: false }], request: { at: "2025-05-20", by: "재난안전과 박안전", no: "재난안전과-2025-176" }, noFindings: false, inputDone: { at: "2025-05-22", by: "박안전", reason: "", count: 2 } },
@@ -161,17 +155,17 @@
                     history: [
                         { type: "CREATE", at: "2025-03-27 09:30", by: "박안전", memo: "정기평가 생성 · 5개 부서 선정 · 설문 제출 기한 2025-04-25" },
                         { type: "FILE", at: "2025-03-27 14:00", by: "박안전", memo: "설문조사표 양식 첨부 (공통) · 2025_유해위험요인_설문조사표.hwpx" },
-                        { type: "NOTIFY", at: "2025-04-01 10:00", by: "박안전", memo: "5개 부서에 설문조사표 요청 공문 발송 (제출 기한 2025-04-25) · 연계 번호 재난안전과-2025-118" },
+                        { type: "NOTIFY", at: "2025-04-01 10:00", by: "박안전", memo: "5개 부서에 설문조사표 제출 요청 (제출 기한 2025-04-25)" },
                         { type: "STATUS", at: "2025-05-15 15:30", by: "박안전", memo: "보고서 첨부 · 조치기한 설정 (부서별)" },
                         { type: "REVIEW", at: "2025-05-20 10:00", by: "재난안전과 박안전", memo: "건설과 — 지적사항 없음(조치 요청 대상 아님)" },
-                        { type: "DELIVER", at: "2025-05-20 10:05", by: "재난안전과 박안전", memo: "4개 부서에 조치 요청 공문 발송 · 지적사항 없는 1개 부서 완료 · 연계 번호 재난안전과-2025-176" },
+                        { type: "DELIVER", at: "2025-05-20 10:05", by: "재난안전과 박안전", memo: "4개 부서에 조치 요청 · 지적사항 없는 1개 부서 완료" },
                         { type: "STATUS", at: "2025-05-22 14:20", by: "박안전", memo: "재난안전과 조치 입력 완료 · 2건" },
                         { type: "STATUS", at: "2025-05-23 10:30", by: "정환경", memo: "환경과 조치 입력 완료 · 2건" },
                         { type: "STATUS", at: "2025-05-26 16:00", by: "하정수", memo: "물순환사업소 조치 입력 완료 · 4건" },
                         { type: "STATUS", at: "2025-05-27 11:15", by: "한담당", memo: "공공시설사업소 조치 입력 완료 · 2건" },
                         { type: "COMPLETE", at: "2025-09-29 15:30", by: "시스템", memo: "전 부서 조치 완료 — 완료 확인을 마치면 평가 완료" },
                         { type: "CONFIRM", at: "2025-10-02 10:30", by: "박안전", memo: "전 부서 조치 완료 확인 (10건)" },
-                        { type: "DISPATCH", at: "2025-11-10 14:20", by: "박안전", memo: "공문 온나라 상신 — 2025년 정기 위험성평가 개선조치 완료 확인 결과 통보 (연계 번호 재난안전과-2025-412)" },
+                        { type: "DISPATCH", at: "2025-11-10 14:20", by: "박안전", memo: "결과 공문 온나라 상신 — 2025년 정기 위험성평가 개선조치 완료 확인 결과 통보 (연계 번호 재난안전과-2025-412)" },
                         { type: "RECEIVE", at: "2025-11-18 10:05", by: "온나라", memo: "결재 회신 — 결재완료 (생산등록번호 재난안전과-4127 · 결재일 2025-11-18)" },
                     ]
                 },
@@ -196,18 +190,12 @@
                     review: { stage: "DELIVERED", extractedAt: "2024-05-13 15:30", parsedDepts: {} },
                     surveyReq: {
                         at: "2024-03-25",
-                        by: "재난안전과 박안전",
-                        docs: [
-                            { sid: "재난안전과-2024-097-0", no: "재난안전과-2024-097", at: "2024-03-25", status: "결재완료", docType: "외부발송", title: "2024년 정기 위험성평가 유해위험요인 설문조사표 제출 요청", to: "수신자 참조", body: "1. 2024년 정기 위험성평가를 위하여 유해위험요인 설문조사표를 붙임과 같이 보내오니, 부서별로 작성하여 기한 내 제출하여 주시기 바랍니다.\n  가. 대상: 붙임 별지의 4개 부서\n  나. 제출 기한: 2024-04-19\n  다. 제출 방법: 중대재해 통합관리시스템 › 내 할일 › 위험성평가 [설문조사표 제출]에서 양식을 내려받아 작성한 뒤 제출", attach: [{ label: "2024_유해위험요인_설문조사표.hwpx", meta: "설문조사표 양식", on: true }], annex: true, basis: ["osh-36"], line: [], lineText: "", by: "박안전", byUid: "u_jjt2", dept: "재난안전과", deptIds: ["env", "water", "safety", "construct"], sample: true }
-                        ]
+                        by: "재난안전과 박안전"
                     },
                     actionReq: {
                         at: "2024-05-17",
                         by: "재난안전과 박안전",
-                        depts: ["env", "water", "construct"],
-                        docs: [
-                            { sid: "재난안전과-2024-163-0", no: "재난안전과-2024-163", at: "2024-05-17", status: "결재완료", docType: "외부발송", title: "2024년 정기 위험성평가 결과 개선조치 이행 요청", to: "수신자 참조", body: "1. 2024년 정기 위험성평가 용역 결과 개선이 필요한 유해위험요인이 확인되어, 붙임 보고서를 확인하시고 부서별 개선조치를 이행하여 주시기 바랍니다.\n  가. 대상: 붙임 별지의 3개 부서(부서별 조치기한은 별지 참고)\n  나. 입력: 중대재해 통합관리시스템 › 위험성평가 › 정기 위험성평가에서 보고서를 내려받아 우리 부서 유해위험요인과 조치 내용을 직접 입력\n  다. 완료: 조치를 마친 뒤 개선 후 사진을 올려 완료 처리 — 기한 안에 마치지 못하면 사유를 적어 기한 연장", attach: [{ label: "2024_정기 위험성평가_용역 통합 보고서.pdf", meta: "용역 통합 보고서", on: true }], annex: true, basis: ["osh-36"], line: [], lineText: "", by: "박안전", byUid: "u_jjt2", dept: "재난안전과", deptIds: ["env", "water", "construct"], sample: true }
-                        ]
+                        depts: ["env", "water", "construct"]
                     },
                     depts: [
                         { deptId: "env", inspectDate: "2024-04-08", surveyFile: "", reportFile: "환경과_2024_설문조사표_작성본.hwpx", reportAt: "2024-04-05", reportBy: "환경과 · 정환경", status: "DONE", deliveredAt: "2024-05-17", dueDate: "2024-07-31", hazards: [{ name: "재활용선별장 컨베이어 하부 청소 중 끼임", category: "기계적", cause: "하부 방호울 미설치", basis: "oshs-87", action: "컨베이어 하부 방호울 설치 및 청소 시 전원 차단·표지 부착 절차 게시", facilNo: "", facilNm: "", facilNa: true }, { name: "수집차량 적재함 승하차 시 추락", category: "물리적", cause: "발판·손잡이 미설치", basis: "", action: "수집차량 6대 적재함 발판·손잡이 설치", facilNo: "", facilNm: "", facilNa: false }], request: { at: "2024-05-17", by: "재난안전과 박안전", no: "재난안전과-2024-163" }, noFindings: false, inputDone: { at: "2024-05-21", by: "정환경", reason: "", count: 2 } },
@@ -218,16 +206,16 @@
                     history: [
                         { type: "CREATE", at: "2024-03-20 09:30", by: "박안전", memo: "정기평가 생성 · 4개 부서 선정 · 설문 제출 기한 2024-04-19" },
                         { type: "FILE", at: "2024-03-20 14:00", by: "박안전", memo: "설문조사표 양식 첨부 (공통) · 2024_유해위험요인_설문조사표.hwpx" },
-                        { type: "NOTIFY", at: "2024-03-25 10:00", by: "박안전", memo: "4개 부서에 설문조사표 요청 공문 발송 (제출 기한 2024-04-19) · 연계 번호 재난안전과-2024-097" },
+                        { type: "NOTIFY", at: "2024-03-25 10:00", by: "박안전", memo: "4개 부서에 설문조사표 제출 요청 (제출 기한 2024-04-19)" },
                         { type: "STATUS", at: "2024-05-13 15:30", by: "박안전", memo: "보고서 첨부 · 조치기한 설정 (부서별)" },
                         { type: "REVIEW", at: "2024-05-17 10:00", by: "재난안전과 박안전", memo: "재난안전과 — 지적사항 없음(조치 요청 대상 아님)" },
-                        { type: "DELIVER", at: "2024-05-17 10:05", by: "재난안전과 박안전", memo: "3개 부서에 조치 요청 공문 발송 · 지적사항 없는 1개 부서 완료 · 연계 번호 재난안전과-2024-163" },
+                        { type: "DELIVER", at: "2024-05-17 10:05", by: "재난안전과 박안전", memo: "3개 부서에 조치 요청 · 지적사항 없는 1개 부서 완료" },
                         { type: "STATUS", at: "2024-05-21 15:10", by: "정환경", memo: "환경과 조치 입력 완료 · 2건" },
                         { type: "STATUS", at: "2024-05-22 11:40", by: "하정수", memo: "물순환사업소 조치 입력 완료 · 2건" },
                         { type: "STATUS", at: "2024-05-24 10:05", by: "박현장", memo: "건설과 조치 입력 완료 · 2건" },
                         { type: "COMPLETE", at: "2024-08-20 17:20", by: "시스템", memo: "전 부서 조치 완료 — 완료 확인을 마치면 평가 완료" },
                         { type: "CONFIRM", at: "2024-08-27 10:30", by: "박안전", memo: "전 부서 조치 완료 확인 (6건)" },
-                        { type: "DISPATCH", at: "2024-10-14 15:00", by: "박안전", memo: "공문 온나라 상신 — 2024년 정기 위험성평가 개선조치 완료 확인 결과 통보 (연계 번호 재난안전과-2024-371)" },
+                        { type: "DISPATCH", at: "2024-10-14 15:00", by: "박안전", memo: "결과 공문 온나라 상신 — 2024년 정기 위험성평가 개선조치 완료 확인 결과 통보 (연계 번호 재난안전과-2024-371)" },
                         { type: "RECEIVE", at: "2024-10-21 11:20", by: "온나라", memo: "결재 회신 — 결재완료 (생산등록번호 재난안전과-3561 · 결재일 2024-10-21)" },
                     ]
                 }
@@ -1833,6 +1821,7 @@
                 {
                     id: "OCC-2026-09",
                     year: 2026,
+                    mode: "form", formVer: 1, formFile: { name: "OCC-2026-09_수시위험성평가_작성본.hwpx", size: 0, key: "" },   /* 양식 작성 예시(2026-12-14) */
                     deptId: "env",
                     reason: "METHOD",
                     date: "2026-11-05",
@@ -1858,6 +1847,7 @@
                 {
                     id: "OCC-2026-10",
                     year: 2026,
+                    mode: "form", formVer: 1, formFile: { name: "OCC-2026-10_수시위험성평가_작성본.hwpx", size: 0, key: "" },   /* 양식 작성 예시(2026-12-14) */
                     deptId: "facility",
                     reason: "EQUIP_CHANGE",
                     date: "2026-11-10",
@@ -1979,8 +1969,8 @@
             review: { stage: 'NONE', extractedAt: '', parsedDepts: {} },
             depts: deptPayload,
             history: [
-                /* 생성만으로는 부서에 아무것도 가지 않는다 — 부서 요청은 설문조사표 요청 공문을
-                   온나라로 보내는 순간이다(sendSurveyRequest). 종전 «생성 = 점검예정일 통보»는
+                /* 생성만으로는 부서에 아무것도 가지 않는다 — 부서 요청은 [설문조사표 요청]을
+                   보내는 순간이다(sendSurveyRequest — 2026-12-14 공문 없이 시스템 알림). 종전 «생성 = 점검예정일 통보»는
                    공문 없이 알림만 가는 순서라 2차 교육 반영안과 맞지 않았다. */
                 { type: 'CREATE', at: nowTs(), by: actorNow(),
                   memo: '정기평가 생성 · ' + deptCount + '개 부서 선정' + (surveyDue ? ' · 설문 제출 기한 ' + surveyDue : '') }
@@ -2136,12 +2126,13 @@
             work: 'my-work.html?cat=improve' }));
     }
     function hasFile(name) { return !!(name && (MEMF[name] || fileStore()[name])); }
-    function downloadFile(name) {
+    /* asName — 보관 키와 내려받을 파일 이름이 다를 때(수시평가 양식은 판마다 키가 다르다) */
+    function downloadFile(name, asName) {
         if (!name) return false;
         var url = MEMF[name] ? URL.createObjectURL(MEMF[name]) : fileStore()[name];
         if (!url) return false;
         var a = document.createElement('a');
-        a.href = url; a.download = name;
+        a.href = url; a.download = asName || name;
         document.body.appendChild(a); a.click(); a.remove();
         return true;
     }
@@ -2229,11 +2220,11 @@
      * 재난안전과 작성표가 열리고 기한은 작성이 끝난 뒤에 정해, 부서가 기한을 모른 채 일했다.
      * 작성표는 조치 요청 뒤에 열린다 — 유해위험요인·조치 내용은 **부서가 보고서를 보고 직접** 적는다
      * (setInputDone → commitDeptRows). 재난안전과는 어느 부서에 개선이 필요한지만 골라 공문으로 요청한다.
-     * stage: NONE(보고서 전) → REVIEW(보고서·기한 등록, 요청 전) → DELIVERED(조치 요청 공문 보냄). */
+     * stage: NONE(보고서 전) → REVIEW(보고서·기한 등록, 요청 전) → DELIVERED(조치 요청 보냄 — 공문 없음). */
     function uploadReport(aid, fileName, dues) {
         var a = assessmentOf(aid); if (!a) return null;
-        /* 순서 ③④ → ⑤ — 설문조사표 요청 공문 전에는 받지 않는다. 화면이 버튼을 잠가도 전역 호출로 뚫리지 않게 */
-        if (!surveyRequested(a)) return { error: '설문조사표 요청 공문을 보낸 뒤에 보고서를 첨부합니다.' };
+        /* 순서 ③④ → ⑤ — 설문조사표 요청 전에는 받지 않는다. 화면이 버튼을 잠가도 전역 호출로 뚫리지 않게 */
+        if (!surveyRequested(a)) return { error: '설문조사표 요청을 보낸 뒤에 보고서를 첨부합니다.' };
         dues = dues || {};
         /* 조치기한은 부서에 주는 기한이다 — 지난 날짜면 요청받는 순간 기한 경과다(화면과 같은 판정) */
         var t0 = today();
@@ -2263,9 +2254,9 @@
         save(); return dp;
     }
 
-    /* ===== 설문조사표 요청 공문 (반영안 ③) =====
+    /* ===== 설문조사표 요청 (반영안 ③ · 2026-12-14 공문 걷음 — 시스템 요청만) =====
      * 양식을 붙이는 것과 부서에 요청하는 것은 다른 행위다 — 양식을 고쳐 올릴 때마다 부서에
-     * 알림이 가면 안 된다. 요청은 **공문을 온나라로 보내는 순간** 한 번이고, 보낸 뒤에는
+     * 알림이 가면 안 된다. 요청은 **[설문조사표 요청]을 보내는 순간** 한 번이고, 보낸 뒤에는
      * 양식을 바꾸지 않는다(바꾸려면 새 평가 · 이력이 갈린다). */
     function surveyRequested(a) { return !!(a && a.surveyReq && a.surveyReq.at); }
     /* 설문 제출 기한이 지났는데 아직 안 낸 부서 — 보고서 등록 전이면 **그대로 받는다**(2026-11-13 답신 2-5).
@@ -2279,12 +2270,12 @@
         var a = assessmentOf(aid); if (!a) return null;
         a.surveyReq = { at: today(), by: by || actorNow(), docs: (a.surveyReq && a.surveyReq.docs || []).concat(doc ? [doc] : []) };
         pushHistory(aid, { type: 'NOTIFY', by: by || actorNow(),
-            memo: (a.depts || []).length + '개 부서에 설문조사표 요청 공문 발송' + (a.surveyDue ? ' (제출 기한 ' + a.surveyDue + ')' : '') +
-                (doc && doc.no ? ' · 연계 번호 ' + doc.no : '') });
+            memo: (a.depts || []).length + '개 부서에 설문조사표 제출 요청' + (a.surveyDue ? ' (제출 기한 ' + a.surveyDue + ')' : '') +
+                '' });
         save(); return a;
     }
 
-    /* ===== 부서별 조치 요청 공문 (반영안 ⑥) =====
+    /* ===== 부서별 조치 요청 (반영안 ⑥ · 2026-12-14 공문 걷음) =====
      * 고른 부서에만 요청이 가고, 고르지 않은 부서는 «지적사항 없음»으로 그 자리에서 닫힌다 —
      * 사람이 «요청 안 함»을 고른 것이 곧 판정이다(종전 deliverFromReview 의 0건 부서 처리와 같은 결과).
      * 개선조치는 여기서 만들지 않는다 — 부서가 작성표를 쓰고 [입력 완료]할 때 생긴다(commitDeptRows). */
@@ -2309,8 +2300,8 @@
         a.review.stage = 'DELIVERED';
         a.actionReq = { at: today(), by: by || actorNow(), depts: Object.keys(sel), docs: (a.actionReq && a.actionReq.docs || []).concat(doc ? [doc] : []) };
         pushHistory(aid, { type: 'DELIVER', by: by || actorNow(),
-            memo: asked + '개 부서에 조치 요청 공문 발송' + (none ? ' · 지적사항 없는 ' + none + '개 부서 완료' : '') +
-                (doc && doc.no ? ' · 연계 번호 ' + doc.no : '') });
+            memo: asked + '개 부서에 조치 요청' + (none ? ' · 지적사항 없는 ' + none + '개 부서 완료' : '') +
+                '' });
         refreshAssessmentStatus(aid);
         return { asked: asked, none: none };
     }
@@ -2433,14 +2424,14 @@
     /* ================= 2026-11-13 결정 (개발 전달 §5 D-1·D-2·D-3·D-4·D-6) ================= */
 
     /* ===== D-1 평가 종결 — 조치 대상 없음 =====
-     * 보고서상 개선이 필요한 부서가 한 곳도 없으면 조치 요청 공문(1곳 이상)을 보낼 수 없어 평가를
+     * 보고서상 개선이 필요한 부서가 한 곳도 없으면 조치 요청(1곳 이상)을 보낼 수 없어 평가를
      * 끝낼 길이 없었다. 재난안전과가 사유를 적고 종결하면 전 부서가 «지적사항 없음»으로 닫히고
      * 평가가 끝난다(개선조치 0건 — 확인할 것이 없다). 부서에는 할 일·알림을 보내지 않는다.
      * 결과 공문은 «조치 대상 없음» 보고로 낸다(docReady). 종결은 되돌리지 않는다. */
     function closeNoAction(aid, reason, by) {
         var a = assessmentOf(aid);
         if (!a || a.status === 'COMPLETED') return { error: '진행 중인 평가가 아닙니다.' };
-        if (!a.review || a.review.stage !== 'REVIEW') return { error: '평가 종결은 보고서를 등록한 뒤 · 조치 요청 공문을 보내기 전에 합니다.' };
+        if (!a.review || a.review.stage !== 'REVIEW') return { error: '평가 종결은 보고서를 등록한 뒤 · 조치 요청을 보내기 전에 합니다.' };
         var r = String(reason || '').trim();
         if (!r) return { error: '종결 사유를 적으세요.' };
         by = by || actorNow();
@@ -2480,7 +2471,7 @@
         return { count: dp.inputReminds.length, to: to.text, none: to.none };
     }
 
-    /* ===== D-3 추가 조치 요청 공문 =====
+    /* ===== D-3 추가 조치 요청 (2026-12-14 공문 걷음) =====
      * 조치 요청 뒤 빠뜨린 부서를 알게 되면, «지적사항 없음»으로 닫힌(요청을 받지 않은) 부서에 한해
      * **평가당 한 번** 더 요청한다. 같은 공문 모양(RSKREQ)이고 보내는 순간 그 부서가 «조치전»이 되어
      * ⑥ 과 똑같이 할 일·알림이 생긴다. 결과 공문을 보낸 뒤에는 하지 않는다(그 공문의 결과표가 어긋난다).
@@ -2490,7 +2481,7 @@
     }
     function moreOpen(a) {
         if (!a) return { ok: false, why: '' };
-        if (!a.actionReq || !a.actionReq.at) return { ok: false, why: '추가 조치 요청은 조치 요청 공문을 보낸 뒤에 합니다.' };
+        if (!a.actionReq || !a.actionReq.at) return { ok: false, why: '추가 조치 요청은 조치 요청을 보낸 뒤에 합니다.' };
         if (a.actionReq.more) return { ok: false, why: '추가 조치 요청은 평가당 한 번만 보냅니다.' };
         if (latestDoc('A|' + a.id)) return { ok: false, why: '결과 공문을 보낸 뒤에는 추가로 요청하지 않습니다.' };
         if (!moreCandidates(a).length) return { ok: false, why: '«지적사항 없음»으로 닫힌 부서가 없습니다.' };
@@ -2518,19 +2509,19 @@
             pushHistory(aid, { type: 'STATUS', by: by, memo: '추가 조치 요청으로 평가를 다시 진행합니다' });
         }
         pushHistory(aid, { type: 'DELIVER', by: by,
-            memo: ids.length + '개 부서에 추가 조치 요청 공문 발송 (' + ids.map(deptName).join(', ') + ')' +
-                (doc && doc.no ? ' · 연계 번호 ' + doc.no : '') });
+            memo: ids.length + '개 부서에 추가 조치 요청 (' + ids.map(deptName).join(', ') + ')' +
+                '' });
         refreshAssessmentStatus(aid);
         return { asked: ids.length };
     }
 
     /* ===== D-4 생성 뒤 고치기·지우기 =====
-     * 설문조사표 요청 공문을 보내기 **전**에는 부서에 간 것이 없으므로 대상 부서·점검일·설문 기한을
+     * 설문조사표 요청을 보내기 **전**에는 부서에 간 것이 없으므로 대상 부서·점검일·설문 기한을
      * 고치고 평가를 지울 수 있다. 보낸 뒤에는 막는다(부서가 받은 공문 별지와 어긋난다). */
     function infoEditable(a) {
         return !!a && a.status !== 'COMPLETED' && !surveyRequested(a) && ((a.review && a.review.stage) || 'NONE') === 'NONE';
     }
-    var INFO_LOCKED = '설문조사표 요청 공문을 보낸 뒤에는 평가 정보를 고치거나 지울 수 없습니다.';
+    var INFO_LOCKED = '설문조사표 요청을 보낸 뒤에는 평가 정보를 고치거나 지울 수 없습니다.';
     function updateRegular(aid, o) {
         var a = assessmentOf(aid);
         if (!infoEditable(a)) return { error: INFO_LOCKED };
@@ -3014,16 +3005,22 @@
             /* 기안자 **계정 식별자** — 온나라 결재선은 기안자를 포함한 계정 배열이다.
                화이트리스트라 여기 없으면 조용히 버려진다(2026-08-27 실측). */
             byUid: o.byUid || '',
-            log: [{ at: nowTs(), st: o.status || '결재중', by: o.by || '', memo: '온나라 상신' }]
+            log: [{ at: nowTs(), st: o.status || '결재중', by: o.by || '', memo: o.status === '기안함 전송' ? '온나라 연계기안함 전송 (결재선 없음)' : '온나라 상신' }]
         };
         d.docs.push(doc); save(); return doc;
     }
     /* 결재 결과 '수신' — 시스템이 스스로 결재하지 않는다. 최신 건만 상태가 바뀐다(이력 변조 방지). */
-    function receiveDoc(sid, status, memo) {
+    /* 결과 공문 회신 — 2026-12-14 결재선 없이 기안함으로 보낸 뒤 상태는 «기안함 전송 → 결재중 → 결재완료/반려/반송».
+       끝난 상태(결재완료·반려·반송)는 다시 바꾸지 않는다. 결재완료는 생산등록번호·결재일을 함께 남긴다(extra). */
+    function receiveDoc(sid, status, memo, extra) {
         var arr = docs();
         var doc = arr.filter(function (x) { return x.sid === sid; })[0];
         if (!doc) return { error: '문서를 찾을 수 없습니다.' };
-        if (latestDoc(doc.target) !== doc) return { error: '재상신되어 최신 건이 아닙니다 — 상태를 바꿀 수 없습니다.' };
+        if (latestDoc(doc.target) !== doc) return { error: '다시 보내 최신 건이 아닙니다 — 상태를 바꿀 수 없습니다.' };
+        if (doc.status !== '기안함 전송' && doc.status !== '결재중') return { error: '이미 ' + doc.status + '된 공문입니다.' };
+        if (['결재중', '결재완료', '반려', '반송'].indexOf(status) < 0) return { error: '알 수 없는 상태입니다.' };
+        if (status === '결재완료' && !(extra && extra.regNo && extra.approvedAt)) return { error: '생산등록번호와 결재일이 필요합니다.' };
+        if (extra) ['regNo', 'approvedAt', 'rejectedAt'].forEach(function (k) { if (extra[k]) doc[k] = extra[k]; });
         doc.status = status;
         doc.log.push({ at: nowTs(), st: status, by: '온나라', memo: memo || '' });
         if (doc.aid) pushHistory(doc.aid, { type: 'RECEIVE', by: '온나라',
@@ -3084,8 +3081,34 @@
     /* 수시평가 작성 양식 — 발주처: "수시 HWP x로 하면 되나요? 네 x로 해 주세요"
      * 양식 안에 안전관리자 확인·서명란이 포함된다("안전 관리자 서명하는 란을 추가로 만들어야"). */
     var OCC_FORM_FILE = '수시_위험성평가_작성양식.hwpx';
-    /* 양식 파일이 실제로 등록됐는가 — 아직 없다(운영 T31, 2026-11-04). false 인 동안 수시평가 화면은
-       양식 내려받기 버튼과 등록 창의 «작성 양식» 칸을 내지 않는다. 파일을 받으면 true 로 켠다. */
+    /* ===== 수시평가 양식 — 재난안전과가 올린다 (2026-12-14 사용자 지시) =====
+     * 종전에는 서식 파일이 코드에 박힐 날을 기다리며 OCC_FORM_READY=false 로 숨겼다(운영 T31).
+     * 지금은 재난안전과 담당자가 수시평가 화면 [양식 관리]에서 현행 양식 1개를 올리고 바꾼다.
+     * 새로 올리면 판(ver)이 오르고 이전 판은 이력으로 남는다 — 부서가 어느 판으로 작성했는지 등록 기록에 남긴다.
+     * 양식이 없으면 등록 창의 «양식에 작성해 올리기»를 고를 수 없다(없는 양식을 설명하지 않는다 — T31 취지 유지).
+     * 첫 판은 예시 자료다(파일 없음 — 내려받기는 «예시 자료라 파일이 없습니다»로 밝힌다). */
+    function occFormStore() {
+        var d = load();
+        if (!d.occForm) d.occForm = { cur: { name: OCC_FORM_FILE, size: 0, ver: 1, at: '2026-11-02', by: '재난안전과 박안전', key: '', sample: true }, hist: [] };
+        return d.occForm;
+    }
+    function occForm() { return occFormStore().cur || null; }
+    function occFormHistory() { return (occFormStore().hist || []).slice().reverse(); }
+    function setOccForm(f, by) {
+        if (!f || !f.name) return { error: '양식 파일을 고르세요.' };
+        var st = occFormStore();
+        var ver = ((st.cur && st.cur.ver) || (st.hist.length ? st.hist[st.hist.length - 1].ver : 0)) + 1;
+        if (st.cur) st.hist.push(Object.assign({}, st.cur, { endedAt: today() }));
+        st.cur = { name: f.name, size: f.size || 0, ver: ver, at: today(), by: by || actorNow(), key: f.key || '', sample: false };
+        save(); return st.cur;
+    }
+    /* 양식 내리기 — 이후 새 등록은 «직접 입력»만 된다. 이미 등록된 건의 판 기록은 그대로다 */
+    function clearOccForm(by) {
+        var st = occFormStore(); if (!st.cur) return null;
+        st.hist.push(Object.assign({}, st.cur, { endedAt: today(), endedBy: by || actorNow() }));
+        st.cur = null; save(); return true;
+    }
+    /* 하위호환 — 옛 소비처가 읽는 값. 지금은 «현행 양식이 있는가» */
     var OCC_FORM_READY = false;
     function occasionals(year) {
         var d = load();
@@ -3104,6 +3127,9 @@
     function addOccasional(o) {
         /* 부서에 주는 기한은 오늘 이후(정기평가와 같은 판정) — 지난 날짜로 등록하면 등록 즉시 기한 초과가 된다 */
         if (o.due && o.due < today()) return { error: '조치기한은 오늘(' + today() + ') 이후로 정합니다.' };
+        /* 양식 방식은 작성한 양식 파일이 있어야 한다 — 화면 검사를 전역 호출이 건너뛰지 못하게 */
+        if (o.mode === 'form' && !(o.formFile && o.formFile.name)) return { error: '작성한 양식 파일을 올리세요.' };
+        if (o.mode === 'form' && !occForm()) return { error: '재난안전과가 올린 양식이 없어 «양식에 작성해 올리기»로 등록할 수 없습니다.' };
         var d = load(); d.seqOcc++;
         var it = {
             id: 'OCC-' + o.year + '-' + String(10 + d.seqOcc).slice(-2),
@@ -3113,6 +3139,11 @@
             /* 재해 발생(고시 §15③) 전용 — 수시평가는 ① «관련 작업을 시작하기 전까지» 실시하므로
                멈춘 작업을 다시 시작하는 날(재개 예정일)이 이 건의 기한이 된다. 다른 사유에는 비어 있다. */
             accident: o.accident || '', resumeDate: o.resumeDate || '',
+            /* 작성 방식(2026-12-14) — 'form' 재난안전과 양식에 작성해 올림 / 'direct' 시스템에서 직접 입력.
+               양식 방식도 요인·대책 행은 받는다(개선조치 추적용) — 자세한 평가 내용은 올린 양식 파일이 정본이다. */
+            mode: o.mode === 'form' ? 'form' : 'direct',
+            formFile: o.mode === 'form' && o.formFile ? { name: o.formFile.name, size: o.formFile.size || 0, key: o.formFile.key || '' } : null,
+            formVer: o.mode === 'form' ? (o.formVer || 0) : 0,
             /* 부서 담당자가 이 자리에서 적은 유해위험요인.
              * **원본을 평가 기록에 남긴다** — 종전에는 건수(hazardCount)만 남기고 행을
              * 통째로 버렸다. 그러면 그 수시평가가 무엇을 평가했는지가 평가 기록에 없고,
@@ -3129,7 +3160,8 @@
             hazardCount: 0,
             /* 안전관리자 검토 — 아래 setOccReviewFile 참고 */
             reviewFile: '', reviewer: '',
-            history: [{ type: 'REGISTER', at: nowTs(), by: deptName(o.deptId), memo: '수시평가 등록 (사유: ' + (OCC_REASONS[o.reason] || {}).label + ')' }]
+            history: [{ type: 'REGISTER', at: nowTs(), by: deptName(o.deptId), memo: '수시평가 등록 (사유: ' + (OCC_REASONS[o.reason] || {}).label + ' · ' +
+                (o.mode === 'form' ? '양식 작성 v' + (o.formVer || '?') + ' — ' + ((o.formFile && o.formFile.name) || '') : '시스템 직접 입력') + ')' }]
         };
         d.occasionals.push(it); save();
         /* 수시평가는 '실시했다'로 끝나지 않는다 — 고시 §15②·③의 트리거로 실시한 평가도
@@ -3318,7 +3350,7 @@
         uploadReport: uploadReport, clearReport: clearReport,
         reviewSet: reviewSet, reviewDel: reviewDel, reviewAdd: reviewAdd,
         deliverFromReview: deliverFromReview,
-        /* 2026-11-11 흐름 전환 — 설문 요청 공문 · 보고서+기한 · 조치 요청 공문 · 부서 직접 입력 */
+        /* 2026-11-11 흐름 전환 — 설문 요청 · 보고서+기한 · 조치 요청(2026-12-14 공문 걷음) · 부서 직접 입력 */
         setDeptDue: setDeptDue, surveyRequested: surveyRequested, surveyLate: surveyLate, sendSurveyRequest: sendSurveyRequest,
         requestAction: requestAction, inputOpen: inputOpen, validDeptRows: validDeptRows,
         setInputDone: setInputDone, undoInputDone: undoInputDone,
@@ -3344,7 +3376,7 @@
         /* 공문(온나라 이관) */
         docs: docs, docsFor: docsFor, latestDoc: latestDoc, pushDoc: pushDoc, receiveDoc: receiveDoc,
         addOccasional: addOccasional, occImprovements: occImprovements, occImpCount: occImpCount, reviewOccasional: reviewOccasional, OCC_REASONS: OCC_REASONS,
-        OCC_BASIS: OCC_BASIS, OCC_FORM_FILE: OCC_FORM_FILE, OCC_FORM_READY: OCC_FORM_READY, setOccReviewFile: setOccReviewFile,
+        OCC_BASIS: OCC_BASIS, OCC_FORM_FILE: OCC_FORM_FILE, OCC_FORM_READY: OCC_FORM_READY, occForm: occForm, occFormHistory: occFormHistory, setOccForm: setOccForm, clearOccForm: clearOccForm, setOccReviewFile: setOccReviewFile,
         /* 메타 */
         SRC_META: SRC_META, STATUS_META: STATUS_META,
         /* 레거시 호환 */

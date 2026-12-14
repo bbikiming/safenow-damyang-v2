@@ -49,17 +49,18 @@
             tour: ['RSKTOUR', 'OCCTOUR']
         },
         'rsk-list': {
-            lead: '연 1회 정기 위험성평가를 주관부서가 열고 요청 공문으로 부서에 설문·조치를 요청합니다. 요청받은 부서가 개선조치를 적고 마치면 주관부서가 확인해 결과 공문으로 마무리합니다.',
+            lead: '연 1회 정기 위험성평가를 주관부서가 열고 시스템 요청으로 부서에 설문·조치를 요청합니다. 요청받은 부서가 개선조치를 적고 마치면 주관부서가 확인해 결과 공문(온나라 한 번)으로 마무리합니다.',
             tasks: [
                 { t: '올해 평가 생성하기', go: "RSKLIST && RSKLIST.openWizard && RSKLIST.openWizard()" },
-                { t: '평가 정보 고치기(요청 공문 전)', go: "RSKLIST && RSKLIST.openEdit && RSKLIST.openEdit()" },
+                { t: '평가 정보 고치기(설문조사표 요청 전)', go: "RSKLIST && RSKLIST.openEdit && RSKLIST.openEdit()" },
                 { t: '부서별 제출 현황 보기', go: 'rsk-list.html' }
             ],
             tour: 'RSKTOUR', reset: 'RSKLIST'
         },
         'rsk-occ': {
-            lead: '사고·설비 변경처럼 사유가 생겼을 때 부서가 올리는 수시 평가입니다. 주관부서가 안전관리자 검토를 붙입니다.',
-            tasks: [{ t: '수시평가 등록하기', go: "RSKOCC && RSKOCC.openRegister && RSKOCC.openRegister()" }],
+            lead: '사고·설비 변경처럼 사유가 생겼을 때 부서가 올리는 수시 평가입니다. 재난안전과 양식에 작성해 올리거나 시스템에서 직접 입력합니다. 주관부서가 안전관리자 검토를 붙입니다.',
+            tasks: [{ t: '수시평가 등록하기', go: "RSKOCC && RSKOCC.openReasonGate && RSKOCC.openReasonGate()" },
+                    { t: '수시평가 양식 올리기·바꾸기(재난안전과)', go: "RSKOCC && RSKOCC.openFormAdmin && RSKOCC.openFormAdmin()" }],
             tour: 'OCCTOUR', reset: 'RSKOCC'
         },
         'rsk-imp': {

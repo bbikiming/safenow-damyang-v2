@@ -3,10 +3,10 @@
    ---------------------------------------------------------------------
    · 연도 셀렉트 + 전체 완료율 요약 (정기평가는 연 1건 원칙 → 목록·상세 통합)
    · 흐름 8단계 (2026-11-11 2차 교육 반영안 — docs/planning/기획-위험성평가·교육-흐름전환-2차교육반영-20261112-v2.md)
-       ① 평가 생성 ② 대상 부서·점검일·설문 기한(마법사) ③ 설문조사표 양식 → 요청 공문(RSKREQ)
-       ④ 부서 제출 ⑤ 용역 보고서 + 조치기한 ⑥ 개선 필요 부서 선택 → 조치 요청 공문(RSKREQ)
+       ① 평가 생성 ② 대상 부서·점검일·설문 기한(마법사) ③ 설문조사표 양식 → [설문조사표 요청](시스템 알림, 공문 없음)
+       ④ 부서 제출 ⑤ 용역 보고서 + 조치기한 ⑥ 개선 필요 부서 선택 → [조치 요청](시스템 알림, 공문 없음)
        ⑦ 부서가 보고서를 보고 유해위험요인·조치 내용을 **직접 입력** · 사진 · 기한 연장
-       ⑧ 재난안전과 완료 확인 → 결과 공문(동결 DYRSKDOC)
+       ⑧ 재난안전과 완료 확인 → 결과 공문(DYRSKDOC — 온나라 공문은 이것 한 번뿐, 2026-12-14)
        ※ 재난안전과 작성표·«전달» 단계는 걷었다 — 되살리지 말 것(누가 조치 내용을 쓰는가가 뒤집혔다).
    · 해당 연도 평가 없음 시: 빈 상태 + [+정기평가 생성] 2-STEP 마법사 (부서 선정 → 점검일·설문 기한)
    · 단일 모달 규칙 준수 — DYV2.openModal/closeModal 만 사용, 인라인 패널로 검수/부서 관리
@@ -43,7 +43,7 @@
         mount: null, year: curYear(), tab: 'depts',
         reviewOpen: {}, /* 검수 화면 부서별 접힘 상태 { deptId: true } */
         fromFacil: null, /* 시설물 위험도에서 넘어온 시설물 {no, name} — 부서 입력 첫 항목에 한 번 쓴다 */
-        reqSel: null,    /* 조치 요청 부서 선택 {aid, sel:{deptId:true}} — 요청 공문을 보내면 비운다 */
+        reqSel: null,    /* 조치 요청 부서 선택 {aid, sel:{deptId:true}} — 요청을 보내면 비운다 */
         inDoneFor: '',   /* 입력 완료 확인 칸을 펼친 부서 */
         more: null       /* 추가 조치 요청 부서 선택 {aid, sel:{deptId:true}, dues:{deptId:date}} (D-3) */
     };
@@ -106,7 +106,8 @@
         });
     }
 
-    /* 공문 — 진입점은 [공문 기안] 하나. 상신은 미리보기 화면에만 있다(발주처가 지적한 순서). */
+    /* 결과 공문 — 이 평가에서 온나라로 가는 공문은 이것 한 번(2026-12-14). 진입점은 [결과 공문 기안] 하나이고
+       [온나라로 보내기]는 미리보기 화면에만 있다(발주처가 지적한 순서). 결재선 없이 기안함으로 보낸다. */
     function docBar(a) {
         if (!global.DYRSKDOC) return '';
         var doc = D().latestDoc('A|' + a.id);
@@ -114,10 +115,10 @@
         if (doc) {
             var tone = V().toneOf(doc.status);
             return '<div class="rl-doc-bar">' +
-                '<span class="rl-doc-lead"><b>온나라 이관</b> ' +
+                '<span class="rl-doc-lead"><b>결과 공문</b> ' +
                     '<span class="chip-status ' + tone + ' chip-sm">' + esc(doc.status) + '</span></span>' +
-                '<span class="rl-doc-meta">' + esc(doc.title) + ' · ' + esc(doc.no) +
-                    ' <span class="pdf-note">(임시 채번 — 실제 번호는 온나라가 부여)</span> · ' + esc(doc.at) + '</span>' +
+                '<span class="rl-doc-meta">' + esc(doc.title) + ' · ' + (doc.regNo ? '문서번호 ' + esc(doc.regNo) : '연계 번호 ' + esc(doc.no)) + ' · ' + esc(doc.at) +
+                    ((doc.status === '반려' || doc.status === '반송') && mine ? ' — 고쳐서 다시 보냅니다([결재 상태] › [다시 보내기])' : '') + '</span>' +
                 '<span class="rl-doc-acts">' +
                     '<button type="button" class="btn btn-outline btn-sm" onclick="DYRSKDOC.openDocSid(\'' + esc(doc.sid) + '\')">문서 보기</button>' +
                     (mine ? '<button type="button" class="btn btn-outline btn-sm" data-tour="rsk-doc" onclick="DYRSKDOC.openStatus(\'' + esc(a.id) + '\')">결재 상태</button>' : '') +
@@ -128,16 +129,16 @@
         var ready = D().docReady(a.id);
         var c = D().confirmCount(a.id);
         return '<div class="rl-doc-bar">' +
-            '<span class="rl-doc-lead"><b>온나라 이관</b> <span class="chip-status neutral chip-sm">미상신</span></span>' +
+            '<span class="rl-doc-lead"><b>결과 공문</b> <span class="chip-status neutral chip-sm">보내기 전</span></span>' +
             '<span class="rl-doc-meta">' + (ready
-                ? (c.total ? '전 부서 확인 완료 — 공문을 작성해 온나라로 넘길 수 있습니다.'
+                ? (c.total ? '전 부서 확인 완료 — 결과 공문을 작성해 온나라 기안함으로 보냅니다(이 평가의 공문은 이것 한 번).'
                     : '조치 대상 없음으로 끝난 평가입니다 — 결과 공문을 «조치 대상 없음» 보고로 기안할 수 있습니다.')
                 : (c.total
                     ? '전 건 확인 완료 후 기안할 수 있습니다 (확인 대기 ' + c.wait + '건 · 반려 ' + c.returned + '건)'
                     : '아직 조치를 요청한 개선조치가 없습니다.')) + '</span>' +
             '<span class="rl-doc-acts">' +
                 '<button type="button" class="btn btn-primary btn-sm"' + (ready ? '' : ' disabled') +
-                    ' data-tour="rsk-doc" onclick="DYRSKDOC.open(\'' + esc(a.id) + '\')">공문 기안</button>' +
+                    ' data-tour="rsk-doc" onclick="DYRSKDOC.open(\'' + esc(a.id) + '\')">결과 공문 기안</button>' +
             '</span>' +
         '</div>';
     }
@@ -159,7 +160,7 @@
     }
     /* ===== 부서별 개선조치 작성 권한 =====
      * 작성표(부서 블록 + [＋ 행 추가])는 종전 그대로다. 바뀐 것은 **열리는 때**다 (2026-11-11 2차 교육 반영안):
-     * 재난안전과가 조치 요청 공문을 보낸 뒤, 요청받은 부서가 [입력 완료]를 누르기 전까지만 열린다.
+     * 재난안전과가 조치 요청을 보낸 뒤, 요청받은 부서가 [입력 완료]를 누르기 전까지만 열린다.
      * 그 부서 담당자는 자기 블록을, 주관부서 담당자는 전 부서 블록을 같은 표에서 적는다(종전과 같다). */
     function canWriteReview(deptId) {
         var a = current();
@@ -212,7 +213,7 @@
             ? '주관부서 안에서도 담당자(주무관)만 수행할 수 있습니다.'
             : deptId
                 ? '유해위험요인·조치 내용은 그 부서 담당자가 입력합니다.'
-                : '정기 위험성평가의 생성·요청 공문·보고서 등록·조치기한 설정은 주관부서(재난안전과) 담당자가 수행합니다.');
+                : '정기 위험성평가의 생성·부서 요청·보고서 등록·조치기한 설정은 주관부서(재난안전과) 담당자가 수행합니다.');
     }
     /* 권한이 없을 때 관리 버튼 자리에 넣는 안내 — 버튼을 그냥 지우면 '왜 없지'가 된다.
      * 어휘 기준은 my-work.js readOnlyNote() (head / super / 타 부서) 와 맞춘다.
@@ -251,7 +252,7 @@
             why = '소속 부서 진행은 위 <b>진행 상황</b>에서 확인하고, 지연 건은 <b>부서 상세</b>에서 재촉할 수 있습니다.';
         }
         return '<div class="rl-ro" role="note">' +
-            '<b>조회 전용</b> — 정기 위험성평가의 <b>요청 공문·보고서 등록·조치기한 설정·완료 확인</b>은 ' +
+            '<b>조회 전용</b> — 정기 위험성평가의 <b>부서 요청·보고서 등록·조치기한 설정·완료 확인</b>은 ' +
             '주관부서(<b>재난안전과</b>) 담당자가 수행합니다. ' + why +
         '</div>';
     }
@@ -320,7 +321,7 @@
                 note: dp.reportFile
                     ? '제출 ' + (dp.reportAt || '') + (dp.reportBy ? ' · ' + dp.reportBy : '')
                     : (survOff ? '미제출 · 마감(보고서 등록)'
-                    : (!D().surveyRequested(a) ? ownerLabel + '의 요청 공문을 기다립니다'
+                    : (!D().surveyRequested(a) ? ownerLabel + '의 설문조사표 요청을 기다립니다'
                         : '기한 ' + (a.surveyDue || '-') + (dp.inspectDate ? ' · 점검일 ' + dp.inspectDate : '') +
                           /* 기한이 지나도 보고서 등록 전이면 받는다(2026-11-13 답신 2-5) */
                           (D().surveyLate && D().surveyLate(a, dp) ? ' · 기한 지남 — 보고서 등록 전까지 제출할 수 있습니다' : ''))),
@@ -336,7 +337,7 @@
                     : '')
             },
             {
-                /* 반영안 ⑤⑥ — 재난안전과가 보고서·기한을 넣고 개선이 필요한 부서에 공문으로 요청한다 */
+                /* 반영안 ⑤⑥ — 재난안전과가 보고서·기한을 넣고 개선이 필요한 부서에 요청한다(공문 없음) */
                 lab: '보고서 · 조치 요청',
                 mine: false,
                 done: !!dp.deliveredAt,
@@ -433,7 +434,7 @@
             if (a.status !== 'COMPLETED' || cfmLeft(a)) {
                 var st = stageOf(a), sp = D().surveyProgress(a.id);
                 if (!D().surveyRequested(a)) return (sp.total && sp.done === sp.total)
-                    ? T('.rl-summary [data-tour="rsk-survey"]', '설문조사표 요청 공문을 보냅니다 — 보내는 순간 대상 부서에 제출 요청이 갑니다')
+                    ? T('.rl-summary [data-tour="rsk-survey"]', '설문조사표 요청을 보냅니다 — 보내는 순간 대상 부서에 할 일과 알림이 갑니다')
                     : T('.rl-summary [data-tour="rsk-survey"]', '설문조사표 양식을 붙입니다');
                 if (st === 'NONE') {
                     /* 설문 제출이 덜 들어왔고 기한 전이면 기다린다 — 보고서를 올리는 순간 설문이 마감돼
@@ -447,13 +448,15 @@
                     return T('[data-tour="rsk-report"]', '용역 보고서와 부서별 조치기한을 올립니다');
                 }
                 if (st === 'REVIEW') return selIds(a).length
-                    ? T('[data-tour="rsk-deliver"]', '개선이 필요한 부서를 골라 조치 요청 공문을 보냅니다')
-                    /* 고른 부서가 없으면 조치 요청 공문을 보낼 수 없다 — 조치 대상이 없는 평가는 종결한다(D-1) */
+                    ? T('[data-tour="rsk-deliver"]', '개선이 필요한 부서를 골라 조치 요청을 보냅니다')
+                    /* 고른 부서가 없으면 조치 요청을 보낼 수 없다 — 조치 대상이 없는 평가는 종결한다(D-1) */
                     : T('[data-now="rsk-noaction"]', '조치가 필요한 부서가 없으면 사유를 적고 평가를 종결합니다(조치 대상 없음)');
                 var c = D().confirmCount(a.id);
                 if (c.wait) return T('.rl-cfm-bar [data-tour="rsk-confirm"]', '부서가 완료한 개선조치 ' + c.wait + '건을 확인합니다');
             }
-            if (D().docReady(a.id) && !D().latestDoc('A|' + a.id)) return T('.rl-doc-bar .btn-primary[data-tour="rsk-doc"]',
+            var ld = D().latestDoc('A|' + a.id);
+            if (ld && (ld.status === '반려' || ld.status === '반송')) return T('.rl-doc-bar [data-tour="rsk-doc"]', '결과 공문이 ' + ld.status + '됐습니다 — [결재 상태]에서 사유를 보고 다시 보냅니다');
+            if (D().docReady(a.id) && !ld) return T('.rl-doc-bar .btn-primary[data-tour="rsk-doc"]',
                 D().confirmCount(a.id).total ? '전 건 확인이 끝났습니다 — 결과 공문을 기안합니다' : '조치 대상 없음으로 끝났습니다 — 결과 공문(«조치 대상 없음» 보고)을 기안합니다');
         }
         if (!a) return null;
@@ -484,11 +487,11 @@
             if (cc.returned) return W('반려한 ' + cc.returned + '건의 재제출을 기다립니다');
             if (cc.done < cc.total) return W('부서 조치 차례입니다 — 완료 ' + cc.done + ' / ' + cc.total + '건');
             var doc = D().latestDoc('A|' + a.id);
-            if (doc) return doc.status === '결재완료' ? F('이 평가는 끝났습니다') : W('결과 공문 ' + doc.status + ' — 온나라 결재 결과를 기다립니다');
+            if (doc) return doc.status === '결재완료' ? F('이 평가는 끝났습니다') : W((doc.status === '반려' || doc.status === '반송' ? '결과 공문이 ' + doc.status + '됐습니다 — 고쳐서 다시 보냅니다' : '결과 공문 ' + doc.status + ' — 온나라 결재 결과를 기다립니다'));
             return null;
         }
         if (!dp) return null;
-        if (!D().surveyRequested(a)) return W('재난안전과의 설문조사표 요청 공문을 기다립니다');
+        if (!D().surveyRequested(a)) return W('재난안전과의 설문조사표 요청을 기다립니다');
         var st2 = stageOf(a);
         if (st2 === 'NONE') return W('제출했습니다 — 재난안전과의 보고서 등록을 기다립니다');
         if (st2 === 'REVIEW') return W('재난안전과가 조치를 요청할 부서를 고르는 중입니다');
@@ -560,7 +563,7 @@
                         '<span class="rl-empty-arrow">→</span>' +
                         '<span class="rl-empty-step">② 점검일 · 설문 기한</span>' +
                     '</div>' +
-                    '<div class="rl-empty-sub">생성한 뒤 설문조사표 양식을 붙이고 <b>요청 공문</b>을 보내면 대상 부서에 제출 요청이 갑니다.</div>' +
+                    '<div class="rl-empty-sub">생성한 뒤 설문조사표 양식을 붙이고 <b>[설문조사표 요청]</b>을 보내면 대상 부서에 제출 요청이 갑니다.</div>' +
                     (canManage()
                         ? '<button type="button" class="btn btn-primary" data-tour="rsk-create" onclick="RSKLIST.openWizard()">＋ 정기평가 생성</button>'
                         : '<div class="rl-ro" style="margin:0 auto;max-width:520px;">' +
@@ -613,7 +616,7 @@
                 : '<span style="font-size:var(--fs-12);color:var(--text-gray);">재난안전과 담당자가 생성하면 여기에 표시됩니다</span>';
         } else if (!shownClosed(a)) {
             right = '<span style="font-size:var(--fs-12);color:var(--text-gray);">정기평가는 연 1회 등록 원칙</span>' +
-                /* 설문조사표 요청 공문 전에는 부서에 간 것이 없어 고치고 지울 수 있다(D-4). 보낸 뒤에는 버튼이 없다 */
+                /* 설문조사표 요청 전에는 부서에 간 것이 없어 고치고 지울 수 있다(D-4). 보낸 뒤에는 버튼이 없다 */
                 ((canManage() && D().infoEditable(a))
                     ? ' <button type="button" class="btn btn-outline btn-sm" onclick="RSKLIST.openEdit()">평가 정보 수정</button>' +
                       ' <button type="button" class="btn btn-outline btn-sm" onclick="RSKLIST.openDelete()">평가 삭제</button>'
@@ -727,8 +730,8 @@
      * 단계 조건이 화면과 다르면 버튼이 없는 단계에서 저장이 된다(전달 뒤 보고서를 다시 올리면
      * 작성표가 비워진다). 모달에서 불리므로 거절할 때 모달도 닫는다. */
     var SURVEY_LOCKED = '보고서가 등록되어 설문조사표·제출본을 더 이상 바꿀 수 없습니다.';
-    /* 제출은 요청 공문을 받은 뒤다 — 요청 전에는 부서가 무엇을 내야 하는지 받은 적이 없다 */
-    var SUBMIT_WAIT = '설문조사표 요청 공문을 보낸 뒤에 제출을 받습니다.';
+    /* 제출은 요청을 받은 뒤다 — 요청 전에는 부서가 무엇을 내야 하는지 받은 적이 없다 */
+    var SUBMIT_WAIT = '설문조사표 요청을 보낸 뒤에 제출을 받습니다.';
     function manageGate(a, stageOk, stageMsg) {
         if (!canManage()) { V().closeModal(); denyToast(); return false; }
         if (!a) { V().closeModal(); return false; }
@@ -743,9 +746,9 @@
      *   · 공통본  — 요약 카드에서 첨부 → 부서별본이 없는 모든 부서에 적용
      *   · 부서별본 — 부서 행에서 첨부 → 그 부서만 공통본 대신 사용
      * 완료된 평가는 첨부를 잠근다(이력 왜곡 방지). */
-    /* 양식은 요청 공문을 보내기 전까지만 바꾼다 — 보낸 뒤 바꾸면 부서가 받은 양식과 어긋난다 */
+    /* 양식은 요청을 보내기 전까지만 바꾼다 — 보낸 뒤 바꾸면 부서가 받은 양식과 어긋난다 */
     function formLocked(a) { return surveyLocked(a) || D().surveyRequested(a); }
-    var FORM_LOCKED = '설문조사표 요청 공문을 보낸 뒤에는 양식을 바꿀 수 없습니다.';
+    var FORM_LOCKED = '설문조사표 요청을 보낸 뒤에는 양식을 바꿀 수 없습니다.';
     function surveySummaryCell(a) {
         var p = D().surveyProgress(a.id);
         var locked = formLocked(a);
@@ -757,9 +760,9 @@
             ' <button type="button" class="rl-file-btn"' + (p.total && p.done === p.total ? '' : ' data-tour="rsk-survey"') + ' onclick="RSKLIST.openSurveyAll()">' +
                 (p.all ? '변경' : '＋ 첨부') + '</button>' +
             (p.all ? ' <button type="button" class="rl-file-btn" onclick="RSKLIST.clearSurveyAll()">삭제</button>' : '');
-        /* 요청 공문(2026-11-11) — 양식이 모든 부서에 붙으면 같은 줄에 버튼 하나를 더한다 */
+        /* 설문조사표 요청(2026-11-11 · 2026-12-14 공문 걷음) — 양식이 모든 부서에 붙으면 같은 줄에 버튼 하나를 더한다 */
         var send = (!req && !locked && canManage() && p.total && p.done === p.total)
-            ? ' <button type="button" class="rl-file-btn" data-tour="rsk-survey" onclick="RSKLIST.openSurveyReq()">요청 공문 보내기 →</button>'
+            ? ' <button type="button" class="rl-file-btn" data-tour="rsk-survey" onclick="RSKLIST.openSurveyReq()">설문조사표 요청 보내기 →</button>'
             : '';
         var note = surveyLocked(a)
             ? '<span class="rl-survey-lock" title="설문조사표는 보고서 등록 전까지만 첨부할 수 있습니다">🔒 보고서 등록 후 잠김</span>'
@@ -840,7 +843,7 @@
         D().setSurveyAll(a.id, name);
         if (PICKED && (PICKED._f || PICKED.file)) D().stashFile(name, PICKED._f || PICKED.file);
         V().closeModal();
-        toast('양식을 붙였습니다 — 요청 공문을 보내야 부서에 갑니다');
+        toast('양식을 붙였습니다 — [설문조사표 요청]을 보내야 부서에 갑니다');
         render();
     }
     function clearSurveyAll() {
@@ -880,7 +883,7 @@
         D().setDeptSurvey(a.id, deptId, name);
         if (PICKED && (PICKED._f || PICKED.file)) D().stashFile(name, PICKED._f || PICKED.file);
         V().closeModal();
-        toast(D().deptName(deptId) + ' 부서 양식을 붙였습니다 — 요청 공문을 보내야 부서에 갑니다');
+        toast(D().deptName(deptId) + ' 부서 양식을 붙였습니다 — [설문조사표 요청]을 보내야 부서에 갑니다');
         render();
     }
     function clearDeptSurvey(deptId) {
@@ -937,7 +940,7 @@
         var a = current(); if (!a) return;
         var f = a.files && a.files.report;
         if (!f) { toast('첨부된 통합 보고서가 없습니다.'); return; }
-        /* 조치 요청 공문에 보고서를 붙이지 않으므로(Q-1) 부서는 여기서 내려받는다 — 이 세션에 올린 파일이면 실제로 받는다 */
+        /* 조치 요청에는 보고서가 따라가지 않으므로 부서는 여기서 내려받는다 — 이 세션에 올린 파일이면 실제로 받는다 */
         if (D().downloadFile && D().downloadFile(f)) return;
         V().notReady('«' + f + '» 내려받기', '첨부 저장 연계');
     }
@@ -979,7 +982,7 @@
         var dp = (a.depts || []).filter(function (x) { return x.deptId === deptId; })[0];
         if (!dp) { toast('소속 부서가 이 평가의 대상이 아닙니다.'); return; }
         if (surveyLocked(a)) { toast('보고서가 등록되어 제출본을 더 이상 바꿀 수 없습니다.'); return; }
-        if (!D().surveyRequested(a)) { toast('아직 설문조사표 요청 공문이 오지 않았습니다.'); return; }
+        if (!D().surveyRequested(a)) { toast('아직 설문조사표 요청이 오지 않았습니다.'); return; }
         if (!MYSUB || MYSUB.aid !== a.id || MYSUB.deptId !== deptId) MYSUB = { aid: a.id, deptId: deptId, files: [] };
         renderMySubmit();
     }
@@ -1030,7 +1033,7 @@
         var deptId = mySubmitDept();
         if (!deptId) { toast('설문조사표 제출은 그 부서 담당자 본인이 합니다.'); return; }
         if (surveyLocked(a)) { toast('보고서가 등록되어 제출본을 더 이상 바꿀 수 없습니다.'); return; }
-        if (!D().surveyRequested(a)) { toast('아직 설문조사표 요청 공문이 오지 않았습니다.'); return; }
+        if (!D().surveyRequested(a)) { toast('아직 설문조사표 요청이 오지 않았습니다.'); return; }
         if (!MYSUB || !MYSUB.files.length) { toast('작성한 설문조사표 파일을 선택하세요.'); return; }
         var p = global.DYROLE && global.DYROLE.current ? global.DYROLE.current() : null;
         var nm = D().deptName(deptId);
@@ -1183,7 +1186,7 @@
         if (!rows) rows = '<tr><td colspan="' + (asking ? 7 : 8) + '" style="text-align:center;color:var(--text-gray);padding:24px;">' +
             (allDepts.length ? '조치 대상 부서가 없습니다. 지적사항이 있는 부서가 발견되지 않았습니다.' : '선정된 부서가 없습니다.') + '</td></tr>';
 
-        /* 추가 조치 요청(D-3) — 조치 요청 공문 뒤 «지적사항 없음»으로 닫힌 부서에 평가당 한 번 */
+        /* 추가 조치 요청(D-3) — 조치 요청 뒤 «지적사항 없음»으로 닫힌 부서에 평가당 한 번 */
         var mo = D().moreOpen(a);
         var excludedNote = excluded > 0
             ? '<div class="rl-dept-excluded">지적사항 없는 부서 <b>' + excluded + '개</b> 제외 · ' +
@@ -1196,7 +1199,7 @@
 
         var deptTable =
             '<div class="rl-card"><div class="rl-card-title"' + (asking ? ' style="justify-content:space-between;"' : '') + '>부서별 조치' + (asking ? reqActions(a) : '') + '</div>' +
-                (asking ? '<p style="font-size:var(--fs-12);color:var(--text-gray);margin:0 0 8px;">개선이 필요한 부서를 <b>요청</b>에 체크하고 조치기한을 확인한 뒤 조치 요청 공문을 보냅니다. 체크하지 않은 부서는 «지적사항 없음»으로 완료됩니다.</p>' : '') +
+                (asking ? '<p style="font-size:var(--fs-12);color:var(--text-gray);margin:0 0 8px;">개선이 필요한 부서를 <b>요청</b>에 체크하고 조치기한을 확인한 뒤 [조치 요청]을 보냅니다. 체크하지 않은 부서는 «지적사항 없음»으로 완료됩니다.</p>' : '') +
                 '<div class="rl-table-scroll"><table class="rl-dept-table"><thead><tr>' +
                     /* 요청 단계에는 개선건수·관리가 늘 비어 있어 그 두 칸 대신 «요청» 칸을 둔다 */
                     (asking ? '<th style="width:56px;">요청</th><th>부서</th><th>점검일</th><th>설문조사표 양식</th><th>설문조사표 제출본</th><th>조치기한</th><th>상태</th>'
@@ -1222,11 +1225,11 @@
         var n = Object.keys(m.sel).filter(function (k) { return m.sel[k]; }).length;
         return '<div class="stack-inline" style="margin-top:8px;">' +
             '<p style="margin:0 0 6px;font-size:var(--fs-13);"><b>추가 조치 요청</b> — «지적사항 없음»으로 닫힌 부서에 <b>한 번 더</b> 조치를 요청합니다(평가당 한 번). ' +
-                '공문을 보내는 순간 그 부서에 할 일과 알림이 갑니다.</p>' +
+                '요청을 보내는 순간 그 부서에 할 일과 알림이 갑니다.</p>' +
             '<table class="rl-dates-table"><thead><tr><th style="width:56px;">요청</th><th>부서</th><th>조치기한</th></tr></thead><tbody>' + rows + '</tbody></table>' +
             '<div style="display:flex;gap:6px;justify-content:flex-end;margin-top:6px;">' +
                 '<button type="button" class="btn btn-secondary btn-sm" onclick="RSKLIST.moreClose()">닫기</button>' +
-                '<button type="button" class="btn btn-primary btn-sm"' + (n ? '' : ' disabled') + ' onclick="RSKLIST.openMoreReq()">추가 조치 요청 공문 (' + n + '곳) →</button>' +
+                '<button type="button" class="btn btn-primary btn-sm"' + (n ? '' : ' disabled') + ' onclick="RSKLIST.openMoreReq()">추가 조치 요청 (' + n + '곳) →</button>' +
             '</div></div>';
     }
     function moreOpenPanel() {
@@ -1260,8 +1263,7 @@
         if (!ids.length) { toast('추가로 요청할 부서를 1곳 이상 고르세요.'); return; }
         var bad = ids.filter(function (id) { return !state.more.dues[id] || pastDate(state.more.dues[id]); });
         if (bad.length) { toast('조치기한이 없거나 지난 부서가 있습니다 (' + bad.length + '곳) — 오늘(' + todayIso() + ') 이후로 정합니다.'); return; }
-        if (!global.RSKREQ) { toast('공문 기안 모듈을 불러오지 못했습니다.'); return; }
-        RSKREQ.open('X|' + a.id);
+        openReqConfirm('X');
     }
 
     /* 부서 표 제목 줄의 요청 버튼 — 보고서·기한 등록 뒤 · 요청 전에만 */
@@ -1269,18 +1271,18 @@
         if (!canManage()) return '';
         var n = selIds(a).length;
         return '<span style="display:flex;gap:6px;flex-wrap:wrap;">' +
-            /* 조치가 필요한 부서가 한 곳도 없으면 공문 대신 평가를 종결한다(2026-11-13 결정 D-1) */
+            /* 조치가 필요한 부서가 한 곳도 없으면 요청 대신 평가를 종결한다(2026-11-13 결정 D-1) */
             '<button type="button" class="btn btn-outline btn-sm" data-now="rsk-noaction" onclick="RSKLIST.openNoAction()">평가 종결 — 조치 대상 없음</button>' +
             '<button type="button" class="btn btn-primary btn-sm" data-tour="rsk-deliver"' + (n ? '' : ' disabled') +
-                ' onclick="RSKLIST.openActionReq()">조치 요청 공문 (' + n + '곳) →</button></span>';
+                ' onclick="RSKLIST.openActionReq()">조치 요청 (' + n + '곳) →</button></span>';
     }
     /* ===== 평가 종결 — 조치 대상 없음 (D-1) ===== */
     function openNoAction() {
         var a = current();
-        if (!manageGate(a, stageOf(a) === 'REVIEW', '평가 종결은 보고서를 등록한 뒤 · 조치 요청 공문을 보내기 전에 합니다.')) return;
+        if (!manageGate(a, stageOf(a) === 'REVIEW', '평가 종결은 보고서를 등록한 뒤 · 조치 요청을 보내기 전에 합니다.')) return;
         var n = (a.depts || []).length, sel = selIds(a).length;
         V().openModal('평가 종결 — 조치 대상 없음',
-            '<p style="font-size:var(--fs-13);line-height:1.6;">용역 보고서상 개선이 필요한 부서가 없으면 조치 요청 공문을 보내지 않고 평가를 끝냅니다.</p>' +
+            '<p style="font-size:var(--fs-13);line-height:1.6;">용역 보고서상 개선이 필요한 부서가 없으면 조치 요청을 보내지 않고 평가를 끝냅니다.</p>' +
             '<ul style="font-size:var(--fs-13);line-height:1.7;margin:6px 0 0 18px;list-style:disc;">' +
                 '<li>대상 부서 <b>' + n + '곳</b>이 모두 «지적사항 없음»으로 완료됩니다.' + (sel ? ' «요청»에 체크한 ' + sel + '곳에도 조치를 요청하지 않습니다.' : '') + '</li>' +
                 '<li>부서에는 할 일·알림이 가지 않습니다.</li>' +
@@ -1294,7 +1296,7 @@
     }
     function doNoAction() {
         var a = current();
-        if (!manageGate(a, stageOf(a) === 'REVIEW', '평가 종결은 보고서를 등록한 뒤 · 조치 요청 공문을 보내기 전에 합니다.')) return;
+        if (!manageGate(a, stageOf(a) === 'REVIEW', '평가 종결은 보고서를 등록한 뒤 · 조치 요청을 보내기 전에 합니다.')) return;
         var why = ((document.getElementById('rl-na-why') || {}).value || '').trim();
         if (!why) { toast('종결 사유를 적으세요.'); return; }
         var r = D().closeNoAction(a.id, why, remindBy());
@@ -1347,7 +1349,7 @@
          * 부서 담당자 본인 제출은 openMySubmit, 이 칸은 주관부서의 대리 등록 경로다.
          * 대상 부서는 점검일(방문일)을 지정한 이 목록에서 그대로 이어지므로 부서를 다시 고르지 않는다. */
         var reportCell;
-        locked = surveyLocked(a) || !D().surveyRequested(a);   /* 제출본은 요청 공문 뒤 · 보고서 전까지 */
+        locked = surveyLocked(a) || !D().surveyRequested(a);   /* 제출본은 설문조사표 요청 뒤 · 보고서 전까지 */
         if (dp.reportFile) {
             reportCell = '<button type="button" class="rl-file-btn" onclick="RSKLIST.openDeptReportFile(\'' + dp.deptId + '\')" title="제출본 열기">📄 ' + esc(dp.reportFile) + '</button>' +
                 (locked ? '' : ' <button type="button" class="rl-file-btn" onclick="RSKLIST.openDeptReport(\'' + dp.deptId + '\')">교체</button>' +
@@ -1397,13 +1399,13 @@
         }
         var body;
         if (stage === 'NONE') {
-            /* 순서 ③④ → ⑤ — 설문조사표 요청 공문을 보내기 전에는 보고서를 받지 않는다(2026-11-11).
+            /* 순서 ③④ → ⑤ — 설문조사표 요청을 보내기 전에는 보고서를 받지 않는다(2026-11-11).
                버튼 자리는 그대로 두고 잠가, 왜 아직 아닌지를 같은 자리에서 말한다. */
             var reqd = D().surveyRequested(a);
             body = '<button type="button" class="rl-file-btn" data-tour="rsk-report"' + (reqd ? '' : ' disabled') + ' onclick="RSKLIST.uploadReport()">＋ 통합 보고서 첨부</button>' +
                 '<span style="font-size:12px;color:var(--text-gray);">' + (reqd
                     ? '통합본을 첨부하면서 <b>부서별 조치기한</b>을 정합니다. 그다음 아래 표에서 조치를 요청할 부서를 고릅니다.'
-                    : '설문조사표 <b>요청 공문</b>을 보낸 뒤에 첨부합니다.') + '</span>';
+                    : '<b>설문조사표 요청</b>을 보낸 뒤에 첨부합니다.') + '</span>';
         } else if (stage === 'REVIEW') {
             body = '<span class="rl-report-file">📄 ' + esc(a.files.report) + '</span>' +
                 '<span class="chip-mini st-doing" style="margin-left:6px;">조치 요청 전</span>' +
@@ -1703,7 +1705,7 @@
         items.sort(function (x, y) { return (x.at || '').localeCompare(y.at || '') || (ord(x) - ord(y)); });
         if (!items.length) return '<div class="rl-card"><div class="v2-empty">이력이 없습니다.</div></div>';
 
-        var LABELS = { CONFIRM:'확인', RETURN:'반려', REOPEN:'확인취소', DRAFT:'공문기안', DISPATCH:'온나라상신', RECEIVE:'결재회신', CREATE:'생성', NOTIFY:'알림', DELIVER:'조치 요청', AMEND:'변경', REMIND:'재촉', REASON:'사유', DUE_CHANGE:'기한변경', STATUS:'상태변경', COMPLETE:'완료', REVIEW:'검토', REGISTER:'등록', FILE:'첨부', };
+        var LABELS = { CONFIRM:'확인', RETURN:'반려', REOPEN:'확인취소', DRAFT:'공문기안', DISPATCH:'온나라 전송', RECEIVE:'결재회신', CREATE:'생성', NOTIFY:'알림', DELIVER:'조치 요청', AMEND:'변경', REMIND:'재촉', REASON:'사유', DUE_CHANGE:'기한변경', STATUS:'상태변경', COMPLETE:'완료', REVIEW:'검토', REGISTER:'등록', FILE:'첨부', };
         var rows = items.map(function (h) {
             return '<div class="rl-hist-row">' +
                 '<span class="rl-hist-at">' + esc(h.at || '') + '</span>' +
@@ -1721,7 +1723,7 @@
 
     /* =============== 보고서 업로드·취소·검수 상호작용 =============== */
     /* 통합 보고서 첨부 — 여기서도 실제 파일을 고른다(구: 파일명 자동 생성). */
-    var REPORT_WAIT = '설문조사표 요청 공문을 보낸 뒤에 보고서를 첨부합니다.';
+    var REPORT_WAIT = '설문조사표 요청을 보낸 뒤에 보고서를 첨부합니다.';
     function uploadReport() {
         if (!canManage()) { denyToast(); return; }
         var a = (D().assessments(state.year) || [])[0]; if (!a) return;
@@ -1733,7 +1735,7 @@
         }).join('');
         surveyModal('용역 보고서 · 조치기한',
             '<p style="font-size:var(--fs-13);">용역 통합 보고서를 올리면서 <b>부서별 조치기한</b>을 정합니다. ' +
-            '다음 단계에서 개선이 필요한 부서를 골라 조치 요청 공문을 보내면, 그 부서가 보고서를 보고 유해위험요인·조치 내용을 직접 입력합니다.</p>',
+            '다음 단계에서 개선이 필요한 부서를 골라 [조치 요청]을 보내면, 그 부서가 보고서를 보고 유해위험요인·조치 내용을 직접 입력합니다.</p>',
             a.year + '_정기평가_통합보고서.pdf', 'RSKLIST.doUploadReport()', { what: '통합 보고서', profile: 'report',
                 extraHtml: '<div class="rl-modal-row">' +
                     '<label class="form-label" for="rl-rep-bulk">조치기한 <span style="color:var(--status-danger-fg)">*</span></label>' +
@@ -1780,7 +1782,7 @@
         var a = (D().assessments(state.year) || [])[0]; if (!a) return;
         V().openModal('보고서 취소',
             '<p style="font-size:var(--fs-13);">보고서 첨부와 부서별 조치기한을 지웁니다.</p>' +
-            '<div class="check-notice" style="margin-top:10px;">아직 조치 요청 공문을 보내지 않아 부서에 간 것은 없습니다.</div>',
+            '<div class="check-notice" style="margin-top:10px;">아직 조치 요청을 보내지 않아 부서에 간 것은 없습니다.</div>',
             '<button type="button" class="btn btn-secondary" onclick="DYV2.closeModal()">취소</button>' +
             '<button type="button" class="btn btn-primary" onclick="RSKLIST.doClearReport(\'' + a.id + '\')">삭제</button>');
     }
@@ -1832,170 +1834,110 @@
         /* 보고서 등록 뒤 날짜가 지나 기한이 지난 부서에는 요청을 보내지 않는다(확정본 §1-2 ⑥ «오늘 이후») */
         var pastDue = ids.filter(function (id) { var dp = (a.depts || []).filter(function (x) { return x.deptId === id; })[0]; return dp && pastDate(dp.dueDate); });
         if (pastDue.length) { toast('조치기한이 지난 부서가 있습니다 (' + pastDue.length + '개) — 기한을 오늘 이후로 고친 뒤 보냅니다.'); return; }
-        if (!global.RSKREQ) { toast('공문 기안 모듈을 불러오지 못했습니다.'); return; }
-        RSKREQ.open('A|' + a.id);
+        openReqConfirm('A');
     }
     function openSurveyReq() {
         var a = current();
-        if (!manageGate(a, !D().surveyRequested(a) && stageOf(a) === 'NONE', '설문조사표 요청 공문은 이미 보냈습니다.')) return;
+        if (!manageGate(a, !D().surveyRequested(a) && stageOf(a) === 'NONE', '설문조사표 요청은 이미 보냈습니다.')) return;
         var p = D().surveyProgress(a.id);
         if (!p.total || p.done < p.total) { toast('설문조사표 양식이 없는 부서가 있습니다 — 공통 양식을 먼저 붙이세요.'); return; }
         if (!a.surveyDue) { toast('설문 제출 기한이 없습니다.'); return; }
-        if (!global.RSKREQ) { toast('공문 기안 모듈을 불러오지 못했습니다.'); return; }
-        RSKREQ.open('S|' + a.id);
+        openReqConfirm('S');
     }
 
-    /* =============== 요청 공문 두 종 — 공용 골격 DYDOC 단순 기안 (CLAUDE.md §7-1) ===============
-     * 설문조사표 요청(③)과 조치 요청(⑥)은 결재선 없이 온나라 기안함으로 보낸다(운영 결정 2026-11-06,
-     * 이행점검 시달 공문과 같은 모양). **보내는 순간** 부서에 할 일과 알림이 생긴다.
-     * 결과 공문(⑧)은 동결된 DYRSKDOC 그대로다 — 여기서 만들지 않는다. */
-    function reqTarget(id) {
-        var p = String(id || '').split('|');
-        var a = D().assessmentOf(p[1]); if (!a) return null;
-        return { kind: p[0], a: a, id: id };
+    /* =============== 부서 요청 세 종 — 공문 없이 시스템 요청 (2026-12-14 사용자 지시) ===============
+     * 설문조사표 요청(③) · 조치 요청(⑥) · 추가 조치 요청(D-3)은 **공문을 보내지 않는다**.
+     * 확인 창에서 [요청 보내기]를 누르는 순간 대상 부서에 할 일과 알림이 간다(받는 사람은 부서 담당자).
+     * 온나라 공문은 평가가 끝난 뒤 결과 공문(⑧, DYRSKDOC) **한 번뿐**이다 — 앞 단계에 공문을 되살리지 말 것.
+     * 종전 RSKREQ(DYDOC simple 기안 3종)는 걷었다. 옛 데이터의 surveyReq.docs·actionReq.docs 는 남아 있어도 읽지 않는다. */
+    function reqTarget(kind, aid) {
+        var a = D().assessmentOf(aid); if (!a) return null;
+        return { kind: kind, a: a };
     }
-    /* 공문 세 종 — S 설문조사표 요청(③) · A 조치 요청(⑥) · X 추가 조치 요청(D-3, ⑥ 과 같은 모양) */
+    /* S 설문조사표 요청(③) · A 조치 요청(⑥) · X 추가 조치 요청(D-3) */
     function reqDeptIds(t) {
         if (t.kind === 'S') return (t.a.depts || []).map(function (dp) { return dp.deptId; });
-        if (t.kind === 'X') return (t.a.actionReq && t.a.actionReq.more) ? t.a.actionReq.more.depts.slice() : moreIds();
+        if (t.kind === 'X') return moreIds();
         return selIds(t.a);
     }
-    /* 별지의 조치기한 — 추가 요청은 보내기 전엔 패널에서 고른 값, 보낸 뒤엔 부서 줄의 값 */
     function reqDueOf(t, id) {
         var dp = (t.a.depts || []).filter(function (x) { return x.deptId === id; })[0] || {};
         if (t.kind === 'X' && state.more && state.more.aid === t.a.id && state.more.dues[id]) return state.more.dues[id];
         return dp.dueDate || '';
     }
-    function reqTbl(head, rows) {
-        return '<table class="table-doc"><thead><tr>' + head.map(function (h) { return '<th>' + esc(h) + '</th>'; }).join('') + '</tr></thead><tbody>' +
-            rows.map(function (r) { return '<tr>' + r.map(function (c) { return '<td>' + c + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table>';
-    }
     function contact(id) { return global.DYADM && global.DYADM.contactText ? global.DYADM.contactText(id) : '부서 담당자'; }
-    function setupReqDoc() {
-        if (!global.DYDOC || global.RSKREQ) return;
-        DYDOC.define({
-            ns: 'RSKREQ', lkey: 'dy-rskreq-apprline-v1', simple: true, attachSource: () => '정기 위험성평가 부서 목록의 설문조사표 칸에서 부서별 양식을 공통 양식으로 바꿔 서로 다른 양식을 4개 이하로 줄이세요.',
-            targetOf: reqTarget,
-            subjectOf: function (t) { return t.kind === 'S' ? '설문조사표 제출 요청' : (t.kind === 'X' ? '추가 개선조치 요청' : '개선조치 요청'); },
-            titleOf: function (t) {
-                return t.a.year + '년 정기 위험성평가 ' + (t.kind === 'S' ? '유해위험요인 설문조사표 제출 요청'
-                    : (t.kind === 'X' ? '결과 개선조치 이행 요청(추가)' : '결과 개선조치 이행 요청'));
-            },
-            initOf: function () { return { docType: '외부발송', to: '수신자 참조' }; },
-            recipientsOf: function (t, doc) {
-                return ((doc && doc.deptIds) || reqDeptIds(t)).map(function (id) { return D().deptName(id) + '장'; });
-            },
-            canDraft: function () { return canManage() ? { ok: true } : { ok: false, why: '요청 공문은 재난안전과 담당자가 보냅니다.' }; },
-            ready: function (t) {
-                if (t.kind === 'S') {
-                    if (D().surveyRequested(t.a)) return { ok: false, why: '설문조사표 요청 공문은 이미 보냈습니다.' };
-                    var p = D().surveyProgress(t.a.id);
-                    return p.total && p.done === p.total ? { ok: true } : { ok: false, why: '설문조사표 양식이 없는 부서가 있습니다.' };
-                }
-                if (t.kind === 'X') {
-                    var mo = D().moreOpen(t.a);
-                    if (!mo.ok) return { ok: false, why: mo.why };
-                    var xi = reqDeptIds(t);
-                    if (!xi.length) return { ok: false, why: '추가로 요청할 부서를 1곳 이상 고르세요.' };
-                    return xi.every(function (id) { var v = reqDueOf(t, id); return v && !pastDate(v); })
-                        ? { ok: true } : { ok: false, why: '조치기한이 없거나 지난 부서가 있습니다.' };
-                }
-                if (stageOf(t.a) !== 'REVIEW') return { ok: false, why: '조치 요청 공문은 보고서 등록 뒤 한 번 보냅니다.' };
-                var ai = reqDeptIds(t);
-                if (!ai.length) return { ok: false, why: '조치를 요청할 부서가 없습니다.' };
-                return ai.every(function (id) { var dp = (t.a.depts || []).filter(function (x) { return x.deptId === id; })[0]; return dp && dp.dueDate && !pastDate(dp.dueDate); })
-                    ? { ok: true } : { ok: false, why: '조치기한이 없거나 지난 부서가 있습니다 — 기한을 오늘 이후로 고친 뒤 보냅니다.' };
-            },
-            chips: function (t) {
-                var n = reqDeptIds(t).length, y = t.a.year;
-                if (t.kind === 'S') return [
-                    { label: '요청 안내', text: '1. ' + y + '년 정기 위험성평가를 위하여 유해위험요인 설문조사표를 붙임과 같이 보내오니, 부서별로 작성하여 기한 내 제출하여 주시기 바랍니다.' },
-                    { label: '제출 개요', text: '  가. 대상: 붙임 별지의 ' + n + '개 부서\n  나. 제출 기한: ' + (t.a.surveyDue || '') +
-                        '\n  다. 제출 방법: 중대재해 통합관리시스템 › 내 할일 › «설문조사표 작성·제출» [작성본 제출]에서 양식을 내려받아 작성한 뒤 제출' },
-                    { label: '점검 일정', text: '  라. 용역 점검(방문) 일정: 붙임 별지의 부서별 점검일' }
-                ];
-                return [
-                    { label: '요청 안내', text: '1. ' + y + '년 정기 위험성평가 용역 결과 개선이 필요한 유해위험요인이 확인되어, 용역 보고서를 확인하시고 부서별 개선조치를 이행하여 주시기 바랍니다' +
-                        (t.kind === 'X' ? '(앞서 «지적사항 없음»으로 안내한 부서에 대한 추가 요청입니다)' : '') + '.' },
-                    { label: '이행 방법', text: '  가. 대상: 붙임 별지의 ' + n + '개 부서(부서별 조치기한은 별지 참고)' +
-                        '\n  나. 입력: 중대재해 통합관리시스템 › 위험성평가 › 정기 위험성평가에서 보고서를 내려받아 우리 부서 유해위험요인과 조치 내용을 직접 입력' +
-                        '\n  다. 완료: 조치를 마친 뒤 개선 후 사진을 올려 완료 처리 — 기한 안에 마치지 못하면 사유를 적어 기한 연장' }
-                ];
-            },
-            attachOf: function (t) {
-                if (t.kind === 'S') {
-                    var seen = {}, out = [];
-                    var common = (t.a.files && t.a.files.surveyAll) || '';
-                    (t.a.depts || []).forEach(function (dp) {
-                        var f = dp.surveyFile || common;
-                        if (f && !seen[f]) { seen[f] = true; out.push({ label: f, meta: '설문조사표 양식', on: true }); }
-                    });
-                    return out;
-                }
-                /* 조치 요청 공문에는 용역 보고서 파일을 붙이지 않는다(2026-11-13 확인 Q-1) — 보고서(최대 30MB)가
-                   온나라 붙임 한도(파일당 10MB · 합계 30MB)를 넘는다. 별지에 «시스템에서 내려받습니다»를 적는다. */
-                return [];
-            },
-            annexes: function (t, doc) {
-                var ids = (doc && doc.deptIds) || reqDeptIds(t);
-                var dpOf = function (id) { return (t.a.depts || []).filter(function (x) { return x.deptId === id; })[0] || {}; };
-                if (t.kind === 'S') return [{ title: '설문조사표 제출 대상 부서', html: reqTbl(['연번', '부서', '점검일', '받는 사람'],
-                    ids.map(function (id, i) { return [String(i + 1), esc(D().deptName(id)), esc(dpOf(id).inspectDate || '-'), esc(contact(id))]; })) }];
-                return [{ title: '조치 요청 부서와 조치기한', html: reqTbl(['연번', '부서', '조치기한', '받는 사람'],
-                    ids.map(function (id, i) { return [String(i + 1), esc(D().deptName(id)), esc(reqDueOf(t, id) || '-'), esc(contact(id))]; })) +
-                    '<p class="pdf-gm-annex-note">용역 보고서는 중대재해 통합관리시스템 › 위험성평가 › 정기 위험성평가 화면에서 내려받습니다.</p>' }];
-            },
-            lockNote: '보내는 순간 대상 부서에 할 일과 알림이 갑니다. 보낸 뒤에는 되돌릴 수 없습니다.',
-            sentNote: '공문을 온나라 연계기안함에 보냈고, 대상 부서에 요청이 갔습니다.',
-            nextNo: function () {
-                var n = 2800;
-                try { n = (+sessionStorage.getItem('dy-rskreq-seq') || 2800) + 1; sessionStorage.setItem('dy-rskreq-seq', String(n)); } catch (e) {}
-                return '재난안전과-' + n;
-            },
-            docsFor: function (t) {
-                var r = t.kind === 'S' ? t.a.surveyReq : (t.kind === 'X' ? (t.a.actionReq && t.a.actionReq.more) : t.a.actionReq);
-                return (r && r.docs) || [];
-            },
-            save: function (t, doc) {
-                var ids = reqDeptIds(t);
-                doc.deptIds = ids.slice();
-                var by = remindBy(), y = t.a.year;
-                if (t.kind === 'S') {
-                    D().sendSurveyRequest(t.a.id, doc, by);
-                    ids.forEach(function (id) {
-                        if (global.DYLayout && DYLayout.ntfPush) DYLayout.ntfPush({
-                            cat: 'risk', catLabel: '위험성평가', toUids: contactUids(id), basis: 'osh-36',
-                            title: y + '년 정기 위험성평가 — 유해위험요인 설문조사표 제출 요청(기한 ' + (t.a.surveyDue || '-') + ')',
-                            href: 'rsk-list.html?year=' + y, work: 'my-work.html?cat=risk'
-                        });
-                    });
-                } else if (t.kind === 'X') {
-                    var dues = {}; ids.forEach(function (id) { dues[id] = reqDueOf(t, id); });
-                    var rx = D().requestMore(t.a.id, ids, dues, doc, by);
-                    if (rx && rx.error) { toast(rx.error); return; }
-                    ids.forEach(function (id) {
-                        if (global.DYLayout && DYLayout.ntfPush) DYLayout.ntfPush({
-                            cat: 'risk', catLabel: '위험성평가', toUids: contactUids(id), basis: 'osh-36',
-                            title: y + '년 정기 위험성평가 — 개선조치 요청(추가): 보고서를 보고 유해위험요인·조치 내용을 입력하세요(기한 ' + (dues[id] || '-') + ')',
-                            href: 'rsk-list.html?year=' + y + '&dept=' + id, work: 'my-work.html?cat=risk'
-                        });
-                    });
-                    state.more = null;
-                } else {
-                    if (!D().requestAction(t.a.id, ids, doc, by)) { toast('조치기한이 없거나 지난 부서가 있어 보내지 않았습니다.'); return; }
-                    ids.forEach(function (id) {
-                        var dp = (t.a.depts || []).filter(function (x) { return x.deptId === id; })[0] || {};
-                        if (global.DYLayout && DYLayout.ntfPush) DYLayout.ntfPush({
-                            cat: 'risk', catLabel: '위험성평가', toUids: contactUids(id), basis: 'osh-36',
-                            title: y + '년 정기 위험성평가 — 개선조치 요청: 보고서를 보고 유해위험요인·조치 내용을 입력하세요(기한 ' + (dp.dueDate || '-') + ')',
-                            href: 'rsk-list.html?year=' + y + '&dept=' + id, work: 'my-work.html?cat=risk'
-                        });
-                    });
-                    state.reqSel = null;
-                }
-            }
-        });
-        if (global.RSKREQ && RSKREQ.registerRefresh) RSKREQ.registerRefresh(render);
+    var REQ_TITLE = { S: '설문조사표 제출 요청', A: '개선조치 요청', X: '추가 개선조치 요청' };
+    /* 확인 창 — 누구에게 · 무엇을 · 언제까지가 한눈에 보여야 한다. 공문 지면을 흉내 내지 않는다. */
+    function openReqConfirm(kind) {
+        var a = current(); var t = a && reqTarget(kind, a.id); if (!t) return;
+        var ids = reqDeptIds(t);
+        var dpOf = function (id) { return (a.depts || []).filter(function (x) { return x.deptId === id; })[0] || {}; };
+        var rows = ids.map(function (id, i) {
+            return '<tr><td>' + (i + 1) + '</td><td>' + esc(D().deptName(id)) + '</td>' +
+                (kind === 'S' ? '<td>' + esc(dpOf(id).inspectDate || '-') + '</td>' : '<td>' + esc(reqDueOf(t, id) || '-') + '</td>') +
+                '<td>' + esc(contact(id)) + '</td></tr>';
+        }).join('');
+        var lead = kind === 'S'
+            ? '대상 부서 <b>' + ids.length + '곳</b>에 유해위험요인 설문조사표 제출을 요청합니다. 제출 기한은 <b>' + esc(a.surveyDue || '-') + '</b>입니다.'
+            : (kind === 'X'
+                ? '«지적사항 없음»으로 닫힌 부서 중 <b>' + ids.length + '곳</b>에 개선조치를 한 번 더 요청합니다(평가당 한 번).'
+                : '고른 부서 <b>' + ids.length + '곳</b>에 개선조치를 요청합니다. 요청받은 부서가 보고서를 보고 유해위험요인·조치 내용을 직접 입력합니다.');
+        var after = kind === 'S'
+            ? '<li>부서는 내 할일 또는 이 화면에서 양식을 내려받아 작성본을 제출합니다.</li><li>보낸 뒤에는 설문조사표 양식을 바꿀 수 없습니다.</li>'
+            : (kind === 'A'
+                ? (((a.depts || []).length - ids.length) ? '<li>«요청»에 체크하지 않은 ' + ((a.depts || []).length - ids.length) + '곳은 «지적사항 없음»으로 완료됩니다.</li>' : '') +
+                  '<li>보낸 뒤에는 조치기한을 개선조치마다 연장으로 바꿉니다.</li>'
+                : '<li>추가 요청은 평가당 한 번입니다.</li>');
+        V().openModal(REQ_TITLE[kind] + ' 보내기',
+            '<p style="font-size:var(--fs-13);line-height:1.6;margin:0 0 8px;">' + lead + '</p>' +
+            '<div class="rl-table-scroll"><table class="rl-dates-table"><thead><tr><th style="width:48px;">연번</th><th>부서</th><th>' +
+                (kind === 'S' ? '점검일' : '조치기한') + '</th><th>받는 사람</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+            '<ul style="font-size:var(--fs-13);line-height:1.7;margin:8px 0 0 18px;list-style:disc;">' +
+                '<li>보내는 순간 대상 부서에 <b>할 일과 알림</b>이 갑니다. 공문은 보내지 않습니다.</li>' + after +
+            '</ul>' +
+            '<div class="check-notice" style="margin-top:10px;">보낸 뒤에는 되돌릴 수 없습니다. 온나라 공문은 평가를 마친 뒤 결과 공문으로 한 번 보냅니다.</div>',
+            '<button type="button" class="btn btn-secondary" onclick="DYV2.closeModal()">취소</button>' +
+            '<button type="button" class="btn btn-primary" onclick="RSKLIST.doSendReq(\'' + kind + '\')">요청 보내기</button>');
+    }
+    function doSendReq(kind) {
+        var a = current(); var t = a && reqTarget(kind, a.id); if (!t) return;
+        /* 저장 함수에도 진입과 같은 판정 — 전역 호출로 뚫리지 않게 */
+        if (!canManage()) { denyToast(); return; }
+        var ids = reqDeptIds(t), by = remindBy(), y = a.year;
+        var push = function (id, title, href) {
+            if (global.DYLayout && DYLayout.ntfPush) DYLayout.ntfPush({
+                cat: 'risk', catLabel: '위험성평가', toUids: contactUids(id), basis: 'osh-36',
+                title: title, href: href, work: 'my-work.html?cat=risk'
+            });
+        };
+        if (kind === 'S') {
+            if (!manageGate(a, !D().surveyRequested(a) && stageOf(a) === 'NONE', '설문조사표 요청은 이미 보냈습니다.')) return;
+            var sp = D().surveyProgress(a.id);
+            if (!sp.total || sp.done < sp.total) { toast('설문조사표 양식이 없는 부서가 있습니다.'); return; }
+            D().sendSurveyRequest(a.id, null, by);
+            ids.forEach(function (id) { push(id, y + '년 정기 위험성평가 — 유해위험요인 설문조사표 제출 요청(기한 ' + (a.surveyDue || '-') + ')', 'rsk-list.html?year=' + y); });
+        } else if (kind === 'X') {
+            var g = D().moreOpen(a); if (!g.ok) { toast(g.why); return; }
+            if (!ids.length) { toast('추가로 요청할 부서를 1곳 이상 고르세요.'); return; }
+            var dues = {}; ids.forEach(function (id) { dues[id] = reqDueOf(t, id); });
+            if (ids.some(function (id) { return !dues[id] || pastDate(dues[id]); })) { toast('조치기한이 없거나 지난 부서가 있습니다.'); return; }
+            var rx = D().requestMore(a.id, ids, dues, null, by);
+            if (rx && rx.error) { toast(rx.error); return; }
+            ids.forEach(function (id) { push(id, y + '년 정기 위험성평가 — 개선조치 요청(추가): 보고서를 보고 유해위험요인·조치 내용을 입력하세요(기한 ' + (dues[id] || '-') + ')', 'rsk-list.html?year=' + y + '&dept=' + id); });
+            state.more = null;
+        } else {
+            if (!manageGate(a, stageOf(a) === 'REVIEW', '조치 요청은 보고서 등록 뒤 한 번 보냅니다.')) return;
+            if (!ids.length) { toast('조치를 요청할 부서를 1곳 이상 고르세요.'); return; }
+            if (!D().requestAction(a.id, ids, null, by)) { toast('조치기한이 없거나 지난 부서가 있어 보내지 않았습니다.'); return; }
+            ids.forEach(function (id) {
+                var dp = (a.depts || []).filter(function (x) { return x.deptId === id; })[0] || {};
+                push(id, y + '년 정기 위험성평가 — 개선조치 요청: 보고서를 보고 유해위험요인·조치 내용을 입력하세요(기한 ' + (dp.dueDate || '-') + ')', 'rsk-list.html?year=' + y + '&dept=' + id);
+            });
+            state.reqSel = null;
+        }
+        V().closeModal();
+        toast(REQ_TITLE[kind] + '을 ' + ids.length + '개 부서에 보냈습니다 — 부서 할 일과 알림이 갔습니다');
+        render();
     }
 
     function reviewToggleDept(deptId) {
@@ -2401,7 +2343,7 @@
        (부서 안전보건 담당자 → 부서장 대체 — DYADM.contactText 단일 출처, 기획확인 4차 C-32).
        담당자를 비운 채 전달되는 것이 정상이라(SCR-RISK-001 §4-5) 미정 건이 0명으로 사라지면 안 된다. */
     /* 부서 단위 알림의 받는 사람 — 부서 안전보건 담당자 → 없으면 부서장(DYADM.deptContacts 단일 출처,
-       개발 확인 답신 1-1·1-2). 요청 공문 3종(설문·조치·추가)이 같은 순서를 쓴다. */
+       개발 확인 답신 1-1·1-2). 부서 요청 3종(설문·조치·추가)이 같은 순서를 쓴다. */
     function contactUids(deptId) {
         var A = global.DYADM;
         if (!A || !A.deptContacts) return [];
@@ -2472,9 +2414,9 @@
         renderWizard();
     }
     /* ===== 생성 뒤 고치기·지우기 (2026-11-13 결정 D-4) =====
-     * 설문조사표 요청 공문을 보내기 전에는 부서에 간 것이 없으므로 같은 마법사로 대상 부서·점검일·설문 기한을
+     * 설문조사표 요청을 보내기 전에는 부서에 간 것이 없으므로 같은 마법사로 대상 부서·점검일·설문 기한을
      * 고치고, 평가를 지울 수 있다. 판정은 DYRSK.infoEditable 한 곳(저장 함수도 다시 본다). 보낸 뒤에는 버튼이 없다. */
-    var INFO_LOCKED = '설문조사표 요청 공문을 보낸 뒤에는 평가 정보를 고치거나 지울 수 없습니다.';
+    var INFO_LOCKED = '설문조사표 요청을 보낸 뒤에는 평가 정보를 고치거나 지울 수 없습니다.';
     function openEdit() {
         if (!canManage()) { denyToast(); return; }
         var a = current(); if (!a) return;
@@ -2504,7 +2446,7 @@
         if (!D().infoEditable(a)) { toast(INFO_LOCKED); return; }
         V().openModal('평가 삭제',
             '<p style="font-size:var(--fs-13);line-height:1.6;"><b>' + esc(a.title) + '</b>' + josa(a.title, '을', '를') + ' 지웁니다. 대상 부서 ' + (a.depts || []).length + '개 · 점검일 · 설문 제출 기한 · 붙인 양식이 함께 사라지고 <b>되돌릴 수 없습니다</b>.</p>' +
-            '<div class="check-notice" style="margin-top:10px;">아직 설문조사표 요청 공문을 보내지 않아 부서에 간 것은 없습니다. 지운 뒤 같은 해 평가를 다시 생성할 수 있습니다.</div>',
+            '<div class="check-notice" style="margin-top:10px;">아직 설문조사표 요청을 보내지 않아 부서에 간 것은 없습니다. 지운 뒤 같은 해 평가를 다시 생성할 수 있습니다.</div>',
             '<button type="button" class="btn btn-secondary" onclick="DYV2.closeModal()">취소</button>' +
             '<button type="button" class="btn btn-primary" onclick="RSKLIST.doDelete(\'' + esc(a.id) + '\')">삭제</button>');
     }
@@ -2590,7 +2532,7 @@
         return '<div class="rl-modal-row">' +
             '<label class="form-label" for="rl-w-survdue">설문조사표 제출 기한 <span style="color:var(--status-danger-fg)">*</span></label>' +
             '<input type="date" class="form-input" id="rl-w-survdue" style="max-width:200px;" min="' + todayIso() + '" value="' + esc(W.surveyDue) + '" onchange="RSKLIST.wizSetSurveyDue(this.value)">' +
-            '<p class="file-hint">부서가 설문조사표 작성본을 내야 하는 날입니다. 요청 공문과 부서 할 일에 이 기한이 실립니다.</p>' +
+            '<p class="file-hint">부서가 설문조사표 작성본을 내야 하는 날입니다. 부서 요청과 할 일에 이 기한이 실립니다.</p>' +
         '</div>' +
         '<div class="rl-modal-row">' +
             '<label class="form-label">일괄 점검일자 (선택 부서 전체에 적용)</label>' +
@@ -2603,8 +2545,8 @@
                 '<tbody>' + rows + '</tbody></table>' +
             '<p id="rl-w-datewarn" role="status" style="font-size:var(--fs-12);color:var(--status-warning-fg);margin-top:8px;">' + wizDateWarn() + '</p>' +
             '<p style="font-size:12px;color:var(--text-gray);margin-top:10px;">' + (W.editId
-                ? '아직 설문조사표 요청 공문을 보내지 않아 부서에 간 것은 없습니다. 고친 점검일·기한은 요청 공문 별지에 실립니다. 새로 넣은 부서는 양식 적용 상태를 다시 확인하세요.'
-                : '생성한 뒤 설문조사표 양식을 붙이고 <b>[설문조사표 요청 공문]</b>을 보내면 대상 부서에 제출 요청이 갑니다. 생성만으로는 부서에 아무것도 가지 않습니다.') + '</p>' +
+                ? '아직 설문조사표 요청을 보내지 않아 부서에 간 것은 없습니다. 고친 점검일·기한은 부서 요청에 실립니다. 새로 넣은 부서는 양식 적용 상태를 다시 확인하세요.'
+                : '생성한 뒤 설문조사표 양식을 붙이고 <b>[설문조사표 요청]</b>을 보내면 대상 부서에 제출 요청이 갑니다. 생성만으로는 부서에 아무것도 가지 않습니다.') + '</p>' +
         '</div>';
     }
     function wizApplyBulkDate() {
@@ -2667,7 +2609,7 @@
         });
         var a = D().addRegular({ year: W.year, depts: deptsPayload, surveyAll: '', surveyDue: W.surveyDue });
         V().closeModal();
-        toast('정기평가 생성 · ' + selIds.length + '개 부서 — 설문조사표 양식을 붙이고 요청 공문을 보내세요');
+        toast('정기평가 생성 · ' + selIds.length + '개 부서 — 설문조사표 양식을 붙이고 [설문조사표 요청]을 보내세요');
         state.tab = 'depts';
         state.reviewOpen = {};
         render();
@@ -2678,7 +2620,6 @@
         /* 공문 상신·결재 회신 후 목록이 스스로 갱신되게 등록한다 —
            안 하면 상신했는데 화면은 '미상신'으로 남는다(EDUAPV 는 6개 화면이 등록한다). */
         if (global.DYRSKDOC && DYRSKDOC.registerRefresh) DYRSKDOC.registerRefresh(render);
-        setupReqDoc();
         state.mount = document.getElementById(mountId);
         if (!state.mount) return;
         var q = new URLSearchParams(location.search);
@@ -2728,7 +2669,8 @@
         /* 보고서 + 조치기한 (반영안 ⑤) */
         uploadReport: uploadReport, doUploadReport: doUploadReport, repApplyBulk: repApplyBulk,
         clearReport: clearReport, doClearReport: doClearReport,
-        /* 요청 공문 두 종 (반영안 ③·⑥) — 공용 골격 RSKREQ(DYDOC simple) */
+        /* 부서 요청 세 종 — 공문 없이 시스템 요청(2026-12-14) */
+        openReqConfirm: openReqConfirm, doSendReq: doSendReq,
         goNow: goNow, openSurveyReq: openSurveyReq, openActionReq: openActionReq, reqToggle: reqToggle, reqDue: reqDue,
         /* 부서 직접 입력 (반영안 ⑦) */
         inDone: inDone, inDoneOpen: inDoneOpen, inUndo: inUndo,

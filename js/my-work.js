@@ -180,7 +180,7 @@
                     /* 끝난 평가는 할 일이 아니다 — 다만 **제출한 기록**은 완료한 업무 탭에
                        남아야 한다. 끝났다고 지우면 소명할 자료가 사라진다. */
                     if (closed && !dp.reportFile) return;
-                    /* 조치 입력 할 일(반영안 ⑦) — 조치 요청 공문을 받은 순간 생기고 «입력 완료»로 끝난다.
+                    /* 조치 입력 할 일(반영안 ⑦) — 조치 요청을 받은 순간 생기고 «입력 완료»로 끝난다.
                        조치 완료(사진)는 개선조치 건마다 따로 할 일로 뜬다(아래 개선조치 축). */
                     if (dp.request && !closed) {
                         var nIn = D().improvementsFor(a.id, dp.deptId).length;
@@ -203,7 +203,7 @@
                             fresh: !dp.inputDone && !!dp.request.at && daysBetween(dp.request.at) != null && daysBetween(dp.request.at) >= -7
                         });
                     }
-                    /* 설문조사표 제출은 요청 공문을 받은 뒤에 할 일이 된다(반영안 ③) — 공문 전에는 부서가 받은 것이 없다 */
+                    /* 설문조사표 제출은 요청을 받은 뒤에 할 일이 된다(반영안 ③) — 요청 전에는 부서가 받은 것이 없다 */
                     if (!(D().surveyRequested && D().surveyRequested(a)) && !dp.reportFile) return;
                     /* 보고서가 등록되면 제출은 마감된다 — 내지 못한 부서에 제출 할 일을 남기면 눌러도 거절되는 할 일이 된다 */
                     if (!dp.reportFile && ((a.review && a.review.stage) || 'NONE') !== 'NONE') return;
@@ -1837,10 +1837,10 @@
         if (!RPT || RPT.aid !== aid || RPT.deptId !== deptId) RPT = { aid: aid, deptId: deptId, files: [] };
         renderReport();
     }
-    /* 제출을 받는 때 — 요청 공문 뒤 · 보고서 등록 전 (rsk-list 와 같은 판정) */
+    /* 제출을 받는 때 — 설문조사표 요청 뒤 · 보고서 등록 전 (rsk-list 와 같은 판정) */
     function submitBlock(a) {
         if (!a) return '평가를 찾지 못했습니다.';
-        if (D().surveyRequested && !D().surveyRequested(a)) return '아직 설문조사표 요청 공문이 오지 않았습니다.';
+        if (D().surveyRequested && !D().surveyRequested(a)) return '아직 설문조사표 요청이 오지 않았습니다.';
         if (a.status === 'COMPLETED' || ((a.review && a.review.stage) || 'NONE') !== 'NONE') return '보고서가 등록되어 제출본을 더 이상 바꿀 수 없습니다.';
         return '';
     }
