@@ -79,7 +79,7 @@
         if (c.returned) parts.push('<b class="rl-cfm-rj">반려 후 재제출 대기 ' + c.returned + '건</b>');
         return '<div class="rl-cfm-bar' + (c.wait ? ' is-wait' : '') + '">' +
             '<span class="rl-cfm-txt">' + parts.join(' · ') +
-                (mine ? ' — 확인해야 공문을 기안할 수 있습니다.' : ' — 확인은 주관부서(재난안전과)가 수행합니다.') + '</span>' +
+                (mine ? ' — 확인해야 결과 공문을 기안할 수 있습니다.' : ' — 확인은 주관부서(재난안전과)가 수행합니다.') + '</span>' +
             (mine && c.wait
                 ? '<button type="button" class="btn btn-primary btn-sm" data-tour="rsk-confirm" onclick="RSKLIST.openConfirmQueue()">확인 대기 건만 보기 →</button>'
                 : '') +
@@ -92,7 +92,7 @@
         IMPCARD.open({
             key: 'confirm:' + a.id,
             title: '완료 확인 대기 — ' + esc(a.title),
-            metaHtml: '<span>대상 <b>전 부서</b></span><span>확인해야 공문을 기안할 수 있습니다</span>',
+            metaHtml: '<span>대상 <b>전 부서</b></span><span>확인해야 결과 공문을 기안할 수 있습니다</span>',
             noteHtml: '증빙(개선 전·후 사진)을 열어 본 뒤 확인하거나 반려합니다. 반려하면 사유가 담당자 화면에 전달됩니다.',
             emptyHtml: '확인 대기 건이 없습니다.',
             items: function () {
@@ -1869,6 +1869,7 @@
     var REQ_TITLE = { S: '설문조사표 제출 요청', A: '개선조치 요청', X: '추가 개선조치 요청' };
     /* 확인 창 — 누구에게 · 무엇을 · 언제까지가 한눈에 보여야 한다. 공문 지면을 흉내 내지 않는다. */
     function openReqConfirm(kind) {
+        if (!canManage()) { denyToast(); return; }
         var a = current(); var t = a && reqTarget(kind, a.id); if (!t) return;
         var ids = reqDeptIds(t);
         var dpOf = function (id) { return (a.depts || []).filter(function (x) { return x.deptId === id; })[0] || {}; };
@@ -1886,7 +1887,7 @@
             ? '<li>부서는 내 할일 또는 이 화면에서 양식을 내려받아 작성본을 제출합니다.</li><li>보낸 뒤에는 설문조사표 양식을 바꿀 수 없습니다.</li>'
             : (kind === 'A'
                 ? (((a.depts || []).length - ids.length) ? '<li>«요청»에 체크하지 않은 ' + ((a.depts || []).length - ids.length) + '곳은 «지적사항 없음»으로 완료됩니다.</li>' : '') +
-                  '<li>보낸 뒤에는 조치기한을 개선조치마다 연장으로 바꿉니다.</li>'
+                  '<li>보낸 뒤 조치기한은 개선조치마다 기한 변경·연장으로 바꿉니다.</li>'
                 : '<li>추가 요청은 평가당 한 번입니다.</li>');
         V().openModal(REQ_TITLE[kind] + ' 보내기',
             '<p style="font-size:var(--fs-13);line-height:1.6;margin:0 0 8px;">' + lead + '</p>' +

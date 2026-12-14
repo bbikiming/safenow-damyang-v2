@@ -57,7 +57,13 @@
         var R = global.DYROLE; if (!R || !R.canAct) return true;
         return R.canAct(R.OWNER_DEPT || 'safety');
     }
-    function docDeny() { if (canDoc()) return false; toast('결과 공문은 재난안전과 담당자가 보냅니다 — 관리·감독 계층은 조회만 합니다.'); return true; }
+    function docDeny() {
+        if (canDoc()) return false;
+        /* 거절 문구는 누가 눌렀는지에 맞춘다 — 다른 부서 담당자에게 «관리·감독 계층»이라고 하면 틀린 말이다 */
+        var p = global.DYROLE && global.DYROLE.current ? global.DYROLE.current() : null;
+        toast('결과 공문은 주관부서(재난안전과) 담당자가 보냅니다' + (p && p.tier !== 'staff' ? ' — 관리·감독 계층은 조회만 합니다.' : '.'));
+        return true;
+    }
 
     /* ===================== 결재선 ===================== */
     /* 단계 라벨은 골격 한 곳에서 온다(DYDOC.stepLabel) — 규칙이 갈리지 않게 한다 */
@@ -292,6 +298,19 @@
                 ],
                 files: []
             };
+            /* 반려·반송 뒤 다시 보낼 때는 보냈던 내용에서 시작한다 — 처음부터 다시 쓰게 하면
+               «고쳐서 다시 보낸다»가 아니라 «새로 쓴다»가 된다 */
+            var prev = D().latestDoc(targetKey(aid));
+            if (prev && (prev.status === '반려' || prev.status === '반송')) {
+                F.docType = prev.docType || F.docType;
+                F.title = prev.title || ''; F.to = prev.to || ''; F.body = prev.body || '';
+                F.basis = (prev.basis || []).slice();
+                F.files = (prev.files || []).map(function (x) { return Object.assign({}, x); });
+                if (prev.attach) {
+                    var had = prev.attach.map(function (x) { return x.label; });
+                    F.attach.forEach(function (x) { if (x.auto) x.on = had.indexOf(x.label) >= 0; });
+                }
+            }
         }
         F.t = t;
         renderDraft();
@@ -414,7 +433,7 @@
               '<div class="rskdoc-block"><label class="form-label" for="rskdoc-to">수신</label>' +
                 '<input type="text" class="form-input" id="rskdoc-to" value="' + esc(F.to) + '"' +
                   ' placeholder="예: 수신자 참조">' +
-                '<p class="file-hint">부서 명단 <b>' + orgN + ' / 39개 등록</b> · 나머지 ' + Math.max(0, 39 - orgN) + '개 명단 미확보 — 실제 명단을 받으면 조직도(DYV2.ORG) 한 곳만 갱신하면 됩니다.</p></div>' +
+                '<p class="file-hint">부서 명단 <b>' + orgN + ' / 39개 등록</b> · 나머지 ' + Math.max(0, 39 - orgN) + '개 명단 미확보</p></div>' +
 
               '<div class="rskdoc-block"><label class="form-label" for="rskdoc-body">본문 <span class="rskdoc-req">*</span></label>' +
                 '<textarea class="form-textarea" id="rskdoc-body" rows="7" placeholder="공문 본문을 직접 입력하세요.">' + esc(F.body) + '</textarea>' +
@@ -434,7 +453,7 @@
               attachHtml() +
             '</div>';
 
-        V().openModal('공문 기안 — ' + esc(a.title),
+        V().openModal('결과 공문 기안 — ' + esc(a.title),
             body,
             '<span class="rskdoc-foot-note">작성 → <b>문서 미리보기</b> → 온나라로 보내기 순서입니다. 여기서는 보내지 않습니다.</span>' +
             '<button type="button" class="btn btn-secondary" onclick="DYV2.closeModal()">닫기</button>' +
@@ -765,14 +784,17 @@
         if (docDeny()) return;
         var doc = D().docs().filter(function (x) { return x.sid === sid; })[0]; if (!doc) return;
         var today = D().today();
+        /* 결재일·반려일은 보낸 날 ~ 오늘 사이다 — 보내기 전 날짜로 결재될 수 없다 */
+        var sentOn = String(doc.at || '').slice(0, 10);
+        var range = ' max="' + esc(today) + '"' + (sentOn ? ' min="' + esc(sentOn) + '"' : '');
         var body = status === '결재완료'
             ? '<div class="rskdoc-block"><label class="form-label" for="rskdoc-rn">생산등록번호 <span class="rskdoc-req">*</span></label>' +
                 '<input type="text" class="form-input" id="rskdoc-rn" placeholder="예: 재난안전과-4521"></div>' +
               '<div class="rskdoc-block"><label class="form-label" for="rskdoc-rd">결재일 <span class="rskdoc-req">*</span></label>' +
-                '<input type="date" class="form-input" id="rskdoc-rd" value="' + esc(today) + '" max="' + esc(today) + '" style="max-width:200px;"></div>'
+                '<input type="date" class="form-input" id="rskdoc-rd" value="' + esc(today) + '"' + range + ' style="max-width:200px;"></div>'
             : (status === '반려'
                 ? '<div class="rskdoc-block"><label class="form-label" for="rskdoc-rd">반려일 <span class="rskdoc-req">*</span></label>' +
-                    '<input type="date" class="form-input" id="rskdoc-rd" value="' + esc(today) + '" max="' + esc(today) + '" style="max-width:200px;"></div>'
+                    '<input type="date" class="form-input" id="rskdoc-rd" value="' + esc(today) + '"' + range + ' style="max-width:200px;"></div>'
                 : '') +
               '<div class="rskdoc-block"><label class="form-label" for="rskdoc-rj">' + status + ' 사유 <span class="rskdoc-req">*</span></label>' +
                 '<textarea class="form-textarea" id="rskdoc-rj" rows="3" placeholder="온나라가 보낸 ' + status + ' 사유"></textarea></div>';
@@ -782,6 +804,10 @@
     }
     function doReceive(sid, status) {
         var v = function (id) { var el = document.getElementById(id); return ((el && el.value) || '').trim(); };
+        var sd = D().docs().filter(function (x) { return x.sid === sid; })[0];
+        var sentOn = sd ? String(sd.at || '').slice(0, 10) : '';
+        var rdv = v('rskdoc-rd');
+        if (rdv && ((sentOn && rdv < sentOn) || rdv > D().today())) { toast('날짜는 보낸 날(' + sentOn + ')부터 오늘 사이로 적습니다.'); return; }
         if (status === '결재완료') {
             var rn = v('rskdoc-rn'), rd = v('rskdoc-rd');
             if (!rn || !rd) { toast('생산등록번호와 결재일을 모두 입력하세요.'); return; }

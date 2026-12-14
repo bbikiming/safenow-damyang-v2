@@ -353,14 +353,14 @@
         var by = (R() && R().current) ? ((R().current().deptName || '') + ' ' + (R().current().name || '')).trim() : '';
         var r = D().setOccForm({ name: file.name, size: file.size, key: key }, by);
         if (r && r.error) { toast(r.error); return; }
-        toast('양식 v' + r.ver + '을 올렸습니다 — 지금부터 부서가 이 판을 내려받습니다');
+        toast('양식을 올렸습니다(v' + r.ver + ') — 지금부터 부서가 이 판을 내려받습니다');
         openFormAdmin(); render();
     }
     function confirmClearForm() {
         if (!canReview()) return;
         var f = D().occForm(); if (!f) return;
         V().openModal('양식 내리기',
-            '<p style="font-size:var(--fs-13);line-height:1.6;">현행 양식 <b>v' + esc(f.ver) + ' ' + esc(f.name) + '</b>을 내립니다.</p>' +
+            '<p style="font-size:var(--fs-13);line-height:1.6;">현행 양식(<b>v' + esc(f.ver) + ' · ' + esc(f.name) + '</b>)을 내립니다.</p>' +
             '<ul style="font-size:var(--fs-13);line-height:1.7;margin:6px 0 0 18px;list-style:disc;">' +
                 '<li>이후 새 등록은 «시스템에서 직접 입력»으로만 할 수 있습니다.</li>' +
                 '<li>이미 양식으로 등록된 건과 그 파일은 그대로 남습니다.</li>' +
@@ -790,7 +790,12 @@
             /* 원본에는 **적은 그대로** 남긴다 — 개선조치는 요인·대책이 모두 채워진
                행에서만 생기지만(addOccasional 내부에서 다시 거른다), 부분 입력 행을
                저장 단계에서 지워 버리면 담당자가 적어 둔 내용이 소리 없이 사라진다. */
-            hazards: F.hazards, due: F.due,
+            /* 양식 방식은 화면에 보이는 요인·대책·담당자만 저장한다 — 직접 입력에서 적다 바꾼
+               원인·시설물·사진이 보이지 않는 채로 실리지 않게(그 내용은 올린 양식이 정본이다) */
+            hazards: F.mode === 'form'
+                ? F.hazards.map(function (h) { return Object.assign(newHazard(), { name: h.name, action: h.action, owner: h.owner }); })
+                : F.hazards,
+            due: F.due,
             mode: F.mode, formFile: F.mode === 'form' ? F.formFile : null,
             formVer: F.mode === 'form' && D().occForm() ? D().occForm().ver : 0
         });
