@@ -101,10 +101,11 @@
                 if (!p.total || p.done < p.total) { global.RSKLIST.openSurveyAll(); return; }
                 global.RSKLIST.openSurveyReq();
             },
-            done: function () { var a = A(); return !!a && D().surveyRequested(a); },
+            done: function () { var a = A(); return !!a && (D().surveyRequested(a) || (D().surveySkipped && D().surveySkipped(a))); },
             note: function () {
                 var a = A(); if (!a) return '평가 생성 후';
                 if (D().surveyRequested(a)) return '요청 ' + a.surveyReq.at + ' · 기한 ' + (a.surveyDue || '-');
+                if (D().surveySkipped && D().surveySkipped(a)) return '설문 단계 없음 — 외부 용역으로 이미 실시한 평가';
                 var p = D().surveyProgress(a.id);
                 return '양식 적용 ' + p.done + ' / ' + p.total + ' · 요청 전';
             }

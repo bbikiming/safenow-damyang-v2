@@ -305,10 +305,53 @@
         var h = D().occFormHistory()[i]; if (!h) return;
         fileOpen(h.key, h.name);
     }
+    /* 작성본 교체(2026-12-15) — 등록 뒤 안전관리자 수정본이 오면 바꾼다. 그 부서 명의로 등록할 수 있는 사람
+       (그 부서 담당자 · 재난안전과 담당자)이 검토 완료 전까지만. 이전 파일은 이력에 남는다. */
+    function canReplace(o) {
+        return !!o && o.mode === 'form' && !!o.formFile && o.status !== 'REVIEWED' && canRegister() && canRegisterFor(o.deptId) && inScope(o);
+    }
+    var REP = { id: '', file: null };
+    function openReplace(id) {
+        var o = D().occasionalOf(id);
+        if (!o) return;
+        if (!inScope(o)) { toast('조회 범위 밖 부서 건입니다.'); return; }
+        if (o.status === 'REVIEWED') { toast('검토가 끝난 건의 작성본은 바꾸지 않습니다 — 검토파일을 해제한 뒤 바꿉니다.'); return; }
+        if (!canReplace(o)) { toast(D().deptName(o.deptId) + ' 작성본은 그 부서 담당자가 바꿉니다.'); return; }
+        REP = { id: id, file: null };
+        renderReplace(o);
+    }
+    function renderReplace(o) {
+        V().openModal('작성본 교체 — ' + esc(o.id),
+            '<p style="font-size:var(--fs-13);line-height:1.6;margin:0 0 8px;">지금 작성본 <b>' + esc(o.formFile.name) + '</b>을(를) 새 파일로 바꿉니다. ' +
+                '이전 파일은 이력에 남습니다. 개선조치로 챙길 요인·대책은 그대로이고, 바뀐 내용이 있으면 개선조치 카드에서 고칩니다.</p>' +
+            (REP.file
+                ? '<div class="roc-filled"><span class="chip-status success chip-sm">새 파일</span> <b>' + esc(REP.file.name) + '</b></div>'
+                : V().uploadDrop('<b>새 작성본을 끌어다 놓거나 눌러서 선택</b>', null, { pick: 'RSKOCC.onPickReplace', hint: true, profile: 'occform' })),
+            '<button type="button" class="btn btn-secondary" onclick="DYV2.closeModal()">취소</button>' +
+            '<button type="button" class="btn btn-primary"' + (REP.file ? '' : ' disabled') + ' onclick="RSKOCC.doReplace()">교체</button>');
+    }
+    function onPickReplace(files) {
+        var file = files && files[0]; if (!file) return;
+        var o = D().occasionalOf(REP.id); if (!o) return;
+        var key = 'occfill:' + Date.now() + ':' + file.name;
+        D().stashFile(key, file);
+        REP.file = { name: file.name, size: file.size, key: key };
+        renderReplace(o);
+    }
+    function doReplace() {
+        var o = D().occasionalOf(REP.id); if (!o) return;
+        if (!canReplace(o)) { toast(D().deptName(o.deptId) + ' 작성본은 그 부서 담당자가 바꿉니다.'); return; }
+        if (!REP.file) { toast('새 작성본을 고르세요.'); return; }
+        var rv = D().replaceOccFormFile(o.id, REP.file);
+        if (rv && rv.error) { toast(rv.error); return; }
+        V().closeModal(); toast('작성본을 바꿨습니다 — 이전 파일은 이력에 남았습니다'); render();
+    }
     function modeLine(o) {
         if (o.mode === 'form' && o.formFile) {
             return '<div class="roc-files roc-mode-line"><span class="chip-status info chip-sm">양식 작성' + (o.formVer ? ' v' + esc(o.formVer) : '') + '</span> ' +
-                '<button type="button" class="roc-link" onclick="RSKOCC.openFilled(\'' + esc(o.id) + '\')">' + esc(o.formFile.name) + '</button></div>';
+                '<button type="button" class="roc-link" onclick="RSKOCC.openFilled(\'' + esc(o.id) + '\')">' + esc(o.formFile.name) + '</button>' +
+                (canReplace(o) ? ' <button type="button" class="roc-link" onclick="RSKOCC.openReplace(\'' + esc(o.id) + '\')">교체</button>' : '') +
+                '</div>';
         }
         return '<div class="roc-files roc-mode-line"><span class="chip-status neutral chip-sm">직접 입력</span></div>';
     }
@@ -461,22 +504,11 @@
                 '<p class="file-hint">이 날짜 전까지 평가를 마쳐야 합니다.</p></div>';
     }
 
-    /* ===== 실시 결과 행 — 요인 / 원인 / 감소대책 / 담당자 / 개선 전 사진 ===== */
-    function hazRowHtml(h, i) {
-        var photos = (h.beforePhotos || []);
-        var thumbs = photos.map(function (f, n) {
-            var src = f.thumb || f.url;
-            return '<span class="roc-hz-shot">' +
-                (src ? '<img src="' + esc(src) + '" alt="">' : '<span class="roc-hz-shot-x">파일</span>') +
-                '<button type="button" class="roc-hz-shot-del" aria-label="' + esc(f.name) + ' 삭제"' +
-                ' onclick="RSKOCC.hzDelPhoto(' + i + ',' + n + ')">×</button></span>';
-        }).join('');
-        return '<div class="roc-hz" data-i="' + i + '">' +
-            '<div class="roc-hz-head"><span class="roc-hz-no">' + (i + 1) + '</span>' +
-                '<button type="button" class="roc-hz-del" onclick="RSKOCC.hzDel(' + i + ')"' +
-                ' aria-label="' + (i + 1) + '번 행 삭제">× 행 삭제</button></div>' +
-            '<div class="roc-hz-grid">' +
-                '<label class="form-label">시설물</label>' +
+    /* 시설물 칸 — 직접 입력 행과 양식 방식 행이 같이 쓴다(2026-12-15 — 양식 방식도 시설물 대장의
+       «개선조치 내역»에 쌓이게). 세 상태(미지정 · 해당 없음 · 지정)를 오간다. */
+    function facilFieldHtml(h, i, label) {
+        return '' +
+            '<label class="form-label">' + label + '</label>' +
                 '<div class="orgpick-field" id="roc-hz-ff' + i + '">' +
                     /* 입력과 버튼을 한 줄에 두면 세 상태를 오가는 버튼 두 개가 자리를 먹어
                        시설물명이 들어갈 폭이 90px 남짓밖에 안 된다 — 이름을 못 읽는다.
@@ -493,7 +525,24 @@
                         (h.facilNo
                             ? ''
                             : '<button type="button" class="btn btn-outline" onclick="RSKOCC.hzPickFacil(' + i + ')">시설물 대장</button>') +
-                    '</div></div>' +
+                    '</div></div>';
+    }
+    /* ===== 실시 결과 행 — 요인 / 원인 / 감소대책 / 담당자 / 개선 전 사진 ===== */
+    function hazRowHtml(h, i) {
+        var photos = (h.beforePhotos || []);
+        var thumbs = photos.map(function (f, n) {
+            var src = f.thumb || f.url;
+            return '<span class="roc-hz-shot">' +
+                (src ? '<img src="' + esc(src) + '" alt="">' : '<span class="roc-hz-shot-x">파일</span>') +
+                '<button type="button" class="roc-hz-shot-del" aria-label="' + esc(f.name) + ' 삭제"' +
+                ' onclick="RSKOCC.hzDelPhoto(' + i + ',' + n + ')">×</button></span>';
+        }).join('');
+        return '<div class="roc-hz" data-i="' + i + '">' +
+            '<div class="roc-hz-head"><span class="roc-hz-no">' + (i + 1) + '</span>' +
+                '<button type="button" class="roc-hz-del" onclick="RSKOCC.hzDel(' + i + ')"' +
+                ' aria-label="' + (i + 1) + '번 행 삭제">× 행 삭제</button></div>' +
+            '<div class="roc-hz-grid">' +
+                facilFieldHtml(h, i, '시설물') +
                 '<label class="form-label" for="roc-hz-n' + i + '">유해위험요인 <span class="roc-req">*</span></label>' +
                 '<input type="text" class="form-input" id="roc-hz-n' + i + '" value="' + esc(h.name) + '"' +
                     ' placeholder="예: 정수장 개구부 추락 위험">' +
@@ -525,6 +574,7 @@
     function setMode(m) {
         captureRegister();
         F.mode = m === 'form' ? 'form' : 'direct';
+        F.dropOk = false;
         try { global.localStorage.setItem(MODE_KEY, F.mode); } catch (e) {}
         renderRegister();
     }
@@ -548,7 +598,8 @@
             '</div>' +
             '<span class="file-hint" style="display:block;margin-top:4px;">방식을 바꿔도 적어 둔 내용은 남습니다.</span></div>';
     }
-    /* 양식 방식의 개선조치 행 — 요인·대책(필수)·담당자(선택)만. 원인·시설물·사진은 양식에 있다 */
+    /* 양식 방식의 개선조치 행 — 요인·대책(필수)·시설물·담당자(선택). 원인·사진은 양식에 있다.
+       시설물은 2026-12-15 에 더했다 — 빠지면 이 방식의 개선조치가 시설물 대장 «개선조치 내역»에 쌓이지 않는다 */
     function hazRowCompactHtml(h, i) {
         return '<div class="roc-hz roc-hz-compact" data-i="' + i + '">' +
             '<div class="roc-hz-head"><span class="roc-hz-no">' + (i + 1) + '</span>' +
@@ -556,6 +607,7 @@
             '<div class="roc-hz-grid">' +
                 '<label class="form-label" for="roc-hz-n' + i + '">유해위험요인 <span class="roc-req">*</span></label>' +
                 '<input type="text" class="form-input" id="roc-hz-n' + i + '" value="' + esc(h.name) + '" placeholder="양식에 적은 요인을 한 줄로">' +
+                facilFieldHtml(h, i, '시설물 (선택)') +
                 '<label class="form-label" for="roc-hz-a' + i + '">위험성 감소대책 <span class="roc-req">*</span></label>' +
                 '<input type="text" class="form-input" id="roc-hz-a' + i + '" value="' + esc(h.action) + '" placeholder="실제로 할 조치를 한 줄로">' +
                 '<label class="form-label">조치 담당자</label>' +
@@ -585,6 +637,10 @@
                 '<p class="file-hint" style="margin-top:2px;">양식의 감소대책 중 실제로 조치할 것을 한 줄씩 적습니다. 여기 적은 행이 <b>개선조치</b>가 되어 완료 사진까지 챙깁니다.</p>' +
                 '<div id="roc-hz-list">' + F.hazards.map(hazRowCompactHtml).join('') + '</div>' +
                 '<button type="button" class="btn btn-outline btn-sm" onclick="RSKOCC.hzAdd()">＋ 항목 추가</button></div></div>' +
+            (dropCount()
+                ? '<div class="check-notice" style="margin-top:10px;" role="status">직접 입력에서 적어 둔 <b>원인·개선 전 사진(' + dropCount() + '개 행)</b>은 이 방식으로 저장되지 않습니다 — 그 내용은 올린 파일에 있어야 합니다.' +
+                    (F.dropOk ? ' 그대로 등록하려면 <b>[등록]</b>을 한 번 더 누르세요.' : '') + '</div>'
+                : '') +
         '</div>';
     }
     function onPickFilled(files) {
@@ -596,6 +652,10 @@
         renderRegister(); toast('작성한 파일을 올렸습니다');
     }
     function clearFilled() { captureRegister(); F.formFile = null; renderRegister(); }
+    /* 양식 방식으로 저장하면 남지 않는 값(직접 입력에서 적은 원인 · 개선 전 사진)의 행 수 */
+    function dropCount() {
+        return F.hazards.filter(function (h) { return String(h.cause || '').trim() || (h.beforePhotos || []).length; }).length;
+    }
 
     function renderRegister() {
         /* 양식이 그사이 내려졌으면 직접 입력으로 돌린다 — 없는 양식으로 등록하지 않게 */
@@ -787,6 +847,10 @@
             var de = document.getElementById('roc-r-due'); if (de) de.focus();
             return;
         }
+        /* 방식 전환 경고(2026-12-15) — 직접 입력에서 적어 둔 원인·개선 전 사진은 양식 방식으로 저장하면 남지 않는다.
+           조용히 버리지 않고 한 번 알린 뒤, [등록]을 다시 눌러야 저장한다(새 창을 띄우지 않는다 — 단일 모달). */
+        var dropN = F.mode === 'form' ? dropCount() : 0;
+        if (dropN && !F.dropOk) { F.dropOk = true; renderRegister(); toast('직접 입력에 적은 원인·개선 전 사진은 저장되지 않습니다 — 그대로 등록하려면 [등록]을 한 번 더 누르세요'); return; }
         var it = D().addOccasional({
             year: state.year, deptId: F.deptId, reason: F.reason,
             date: F.date, desc: F.desc, files: F.files,
@@ -795,9 +859,9 @@
                행에서만 생기지만(addOccasional 내부에서 다시 거른다), 부분 입력 행을
                저장 단계에서 지워 버리면 담당자가 적어 둔 내용이 소리 없이 사라진다. */
             /* 양식 방식은 화면에 보이는 요인·대책·담당자만 저장한다 — 직접 입력에서 적다 바꾼
-               원인·시설물·사진이 보이지 않는 채로 실리지 않게(그 내용은 올린 양식이 정본이다) */
+               원인·사진이 보이지 않는 채로 실리지 않게(그 내용은 올린 양식이 정본이다). 시설물은 양식 행에도 있다(12-15) */
             hazards: F.mode === 'form'
-                ? F.hazards.map(function (h) { return Object.assign(newHazard(), { name: h.name, action: h.action, owner: h.owner }); })
+                ? F.hazards.map(function (h) { return Object.assign(newHazard(), { name: h.name, action: h.action, owner: h.owner, facilNo: h.facilNo || '', facilNm: h.facilNm || '', facilNa: !!h.facilNa }); })
                 : F.hazards,
             due: F.due,
             mode: F.mode, formFile: F.mode === 'form' ? F.formFile : null,
@@ -816,11 +880,18 @@
     function openReviewFile(id) {
         if (!canReview()) { toast('안전관리자 검토 서명은 주관부서(재난안전과) 담당자가 첨부합니다.'); return; }
         var o = D().occasionalOf(id); if (!o) return;
+        RV_FROM_FORM = '';
+        /* 양식 방식이고 작성본에 안전관리자 서명이 들어 있으면 같은 파일을 검토파일로 쓴다(2026-12-15 — 두 번 올리지 않게) */
+        var useForm = (o.mode === 'form' && o.formFile)
+            ? '<div class="roc-modal-row" style="margin-bottom:8px;"><button type="button" class="btn btn-outline btn-sm" onclick="RSKOCC.useFormAsReview(\'' + esc(id) + '\')">부서 작성본을 검토파일로 쓰기</button>' +
+                '<span class="file-hint" style="display:block;margin-top:4px;">작성본 <b>' + esc(o.formFile.name) + '</b>에 안전관리자 확인·서명이 들어 있을 때만 씁니다. 따로 받은 서명본이 있으면 아래에 올립니다.</span></div>'
+            : '';
         V().openModal('안전관리자 검토파일 등록',
             '<p style="font-size:var(--fs-13);margin:0 0 8px;">' + esc(D().deptName(o.deptId)) + ' · ' + esc(o.date) + '</p>' +
             '<div class="check-notice" style="margin-bottom:10px;">담양군은 상시근로자 300명 미만이라 안전관리자를 <b>외부 용역</b>으로 두고 있어, ' +
                 '안전관리자가 이 시스템에서 직접 검토 완료를 누를 수 없습니다. ' +
                 '<b>서명받은 검토파일을 올리면 검토 완료로 처리</b>됩니다. 서명의 진위는 시스템이 확인하지 않습니다.</div>' +
+            useForm +
             /* 실제 파일 선택 — DYV2.uploadDrop opts.pick (형식·용량 검증 포함) */
             V().uploadDrop(
                 '<div style="font-weight:700;">클릭하여 안전관리자 서명 검토파일 선택</div>' +
@@ -840,7 +911,17 @@
             '<button type="button" class="btn btn-primary" onclick="RSKOCC.doReviewFile(\'' + id + '\')">등록 · 검토완료</button>');
     }
     /* uploadDrop(pick) 콜백 — 고른 파일명이 파일명 칸에 자동으로 들어간다 */
+    var RV_FROM_FORM = '';
+    function useFormAsReview(id) {
+        var o = D().occasionalOf(id); if (!o || !o.formFile) return;
+        RV_FROM_FORM = id;
+        var el = document.getElementById('roc-rv-name'); if (el) el.value = o.formFile.name;
+        var slot = document.getElementById('roc-picked');
+        if (slot) slot.innerHTML = '<span class="chip-status chip-sm success">부서 작성본 사용</span> <b>' + esc(o.formFile.name) + '</b>';
+        toast('부서 작성본을 검토파일로 씁니다');
+    }
     function onPickReview(files) {
+        RV_FROM_FORM = '';
         var f = files && files[0]; if (!f) return;
         var el = document.getElementById('roc-rv-name');
         if (el) el.value = f.name;
@@ -866,7 +947,9 @@
         if (!by) { toast('검토한 안전관리자 이름을 입력하세요.'); if (byEl) byEl.focus(); return; }
         var at = ((atEl && atEl.value) || '').trim();
         if (at && at > D().today()) { toast('검토일은 오늘(' + D().today() + ') 이전 날짜로 적습니다.'); if (atEl) atEl.focus(); return; }
-        var rv = D().setOccReviewFile(id, name, by, at);
+        var o2 = D().occasionalOf(id);
+        var fromForm = RV_FROM_FORM === id && o2 && o2.formFile && name === o2.formFile.name;
+        var rv = D().setOccReviewFile(id, name, by, at, fromForm);
         if (rv && rv.error) { toast(rv.error); return; }
         V().closeModal(); toast('안전관리자 검토파일 등록 · 검토완료 처리'); render();
     }
@@ -891,7 +974,7 @@
     /* =============== 이력 =============== */
     function openView(id) {
         var o = D().occasionalOf(id); if (!o) return;
-        var LABELS = { REGISTER:'등록', REVIEW:'검토', NOTIFY:'알림', STATUS:'상태변경' };
+        var LABELS = { REGISTER:'등록', REVIEW:'검토', NOTIFY:'알림', STATUS:'상태변경', FORM:'작성본' };
         var rows = (o.history || []).map(function (h) {
             return '<div style="display:flex;gap:12px;padding:8px 0;border-bottom:1px dashed var(--card-line);font-size:13px;">' +
                 '<span style="width:130px;font-size:12px;color:var(--text-gray);">' + esc(h.at) + '</span>' +
@@ -936,7 +1019,8 @@
         hzPickFacil: hzPickFacil, hzClearFacil: hzClearFacil, hzNaFacil: hzNaFacil,
         openImp: openImp, remindOne: remindOne,
         /* 안전관리자 검토 — 서명 파일 등록이 곧 검토 완료 */
-        openReviewFile: openReviewFile, onPickReview: onPickReview, doReviewFile: doReviewFile, clearReviewFile: clearReviewFile, doClearReviewFile: doClearReviewFile,
+        openReviewFile: openReviewFile, onPickReview: onPickReview, useFormAsReview: useFormAsReview,
+        openReplace: openReplace, onPickReplace: onPickReplace, doReplace: doReplace, doReviewFile: doReviewFile, clearReviewFile: clearReviewFile, doClearReviewFile: doClearReviewFile,
         openView: openView
     };
     wireHazardHooks();   /* 행별 uploadDrop/ORGPICK 진입점을 RSKOCC 에 붙인다 */

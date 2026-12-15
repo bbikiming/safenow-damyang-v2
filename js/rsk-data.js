@@ -1960,11 +1960,13 @@
         var deptCount = deptPayload.length;
         /* 설문 제출 기한(2026-11-11 2차 교육 반영안 ②) — 점검일(용역 방문일)과 다른 값이다.
            점검일은 부서에 알리는 일정이고, 설문 기한은 부서가 작성본을 내야 하는 마감이다. */
-        var surveyDue = o.surveyDue || '';
+        var surveyDue = o.noSurvey ? '' : (o.surveyDue || '');
         var a = {
             id: 'RA-' + o.year + '-' + String(10 + d.seqAsmt).slice(-2),
             year: o.year, type: 'REGULAR', status: 'IN_PROGRESS',
             title: o.year + '년 정기 위험성평가', createdAt: today(), surveyDue: surveyDue,
+            /* 설문 단계 없음(2026-12-15) — 외부 용역으로 이미 실시한 평가. 설문조사표 요청 없이 보고서부터 받는다 */
+            noSurvey: o.noSurvey ? { at: today(), by: o.by || actorNow() } : null,
             targetId: '', scope: 'ALL', method: '4x4', team: [], worker_participation: false,
             change_reason: '', changed_processes: [], completed_at: '', approval: '',
             files: { surveyAll: o.surveyAll || '', report: '' },
@@ -2226,7 +2228,7 @@
     function uploadReport(aid, fileName, dues) {
         var a = assessmentOf(aid); if (!a) return null;
         /* 순서 ③④ → ⑤ — 설문조사표 요청 전에는 받지 않는다. 화면이 버튼을 잠가도 전역 호출로 뚫리지 않게 */
-        if (!surveyRequested(a)) return { error: '설문조사표 요청을 보낸 뒤에 보고서를 첨부합니다.' };
+        if (!surveyRequested(a) && !surveySkipped(a)) return { error: '설문조사표 요청을 보낸 뒤에 보고서를 첨부합니다.' };
         dues = dues || {};
         /* 조치기한은 부서에 주는 기한이다 — 지난 날짜면 요청받는 순간 기한 경과다(화면과 같은 판정) */
         var t0 = today();
@@ -2261,6 +2263,8 @@
      * 알림이 가면 안 된다. 요청은 **[설문조사표 요청]을 보내는 순간** 한 번이고, 보낸 뒤에는
      * 양식을 바꾸지 않는다(바꾸려면 새 평가 · 이력이 갈린다). */
     function surveyRequested(a) { return !!(a && a.surveyReq && a.surveyReq.at); }
+    /* 설문 단계 없이 만든 평가(2026-12-15) — 생성 때 정하고 바꾸지 않는다. 부서에 설문 할 일·알림이 가지 않는다 */
+    function surveySkipped(a) { return !!(a && a.noSurvey && a.noSurvey.at); }
     /* 설문 제출 기한이 지났는데 아직 안 낸 부서 — 보고서 등록 전이면 **그대로 받는다**(2026-11-13 답신 2-5).
        기한은 막는 값이 아니라 «기한 지남» 표시에만 쓴다. 기한 임박·초과 알림은 만들지 않는다. */
     function surveyLate(a, dp) {
@@ -2270,6 +2274,7 @@
     }
     function sendSurveyRequest(aid, doc, by) {
         var a = assessmentOf(aid); if (!a) return null;
+        if (surveySkipped(a)) return { error: '설문 단계 없이 만든 평가입니다 — 설문조사표 요청을 보내지 않습니다.' };
         a.surveyReq = { at: today(), by: by || actorNow(), docs: (a.surveyReq && a.surveyReq.docs || []).concat(doc ? [doc] : []) };
         pushHistory(aid, { type: 'NOTIFY', by: by || actorNow(),
             memo: (a.depts || []).length + '개 부서에 설문조사표 제출 요청' + (a.surveyDue ? ' (제출 기한 ' + a.surveyDue + ')' : '') +
@@ -2485,7 +2490,10 @@
         if (!a) return { ok: false, why: '' };
         if (!a.actionReq || !a.actionReq.at) return { ok: false, why: '추가 조치 요청은 조치 요청을 보낸 뒤에 합니다.' };
         if (a.actionReq.more) return { ok: false, why: '추가 조치 요청은 평가당 한 번만 보냅니다.' };
-        if (latestDoc('A|' + a.id)) return { ok: false, why: '결과 공문을 보낸 뒤에는 추가로 요청하지 않습니다.' };
+        /* 결과 공문이 반려·반송이면 연다(2026-12-15 사용자 결정) — «조치가 빠진 부서가 있다»로 돌아오면 빠진 부서에
+           다시 요청할 길이 있어야 한다. 기안함 전송 · 결재중 · 결재완료면 막는다. */
+        var ld = latestDoc('A|' + a.id);
+        if (ld && ld.status !== '반려' && ld.status !== '반송') return { ok: false, why: '결과 공문을 보낸 뒤에는 추가로 요청하지 않습니다 — 반려·반송됐을 때만 요청합니다.' };
         if (!moreCandidates(a).length) return { ok: false, why: '«지적사항 없음»으로 닫힌 부서가 없습니다.' };
         return { ok: true };
     }
@@ -2530,10 +2538,10 @@
         o = o || {};
         var list = (o.depts || []).filter(function (x) { return x && x.deptId; });
         if (!list.length) return { error: '1개 이상 부서를 선택하세요.' };
-        var due = o.surveyDue || '';
-        if (!due) return { error: '설문조사표 제출 기한을 정하세요.' };
+        var due = surveySkipped(a) ? '' : (o.surveyDue || '');
+        if (!due && !surveySkipped(a)) return { error: '설문조사표 제출 기한을 정하세요.' };
         /* 바꾼 값만 검사한다 — 생성 뒤 날짜가 지나 옛 기한이 «지난 날짜»가 돼도 다른 수정을 막지 않는다(§1-7) */
-        if (due !== a.surveyDue && due < today()) return { error: '설문조사표 제출 기한은 오늘(' + today() + ') 이후로 정합니다.' };
+        if (due && due !== a.surveyDue && due < today()) return { error: '설문조사표 제출 기한은 오늘(' + today() + ') 이후로 정합니다.' };
         var miss = list.filter(function (x) { return !x.inspectDate; }).length;
         if (miss) return { error: '점검일자가 비어있는 부서가 있습니다 (' + miss + '개).' };
         var old = {}; (a.depts || []).forEach(function (dp) { old[dp.deptId] = dp; });
@@ -3224,7 +3232,7 @@
     /* reviewedAt 은 **안전관리자가 검토한 날**이지 우리가 파일을 올린 날이 아니다.
      * 외부 용역이 검토를 마친 뒤 며칠 지나 첨부하는 것이 실제 업무라, 업로드일로
      * 자동 기록하면 법정 기록으로서 날짜가 틀린다. 입력받되 비면 등록일로 떨어진다. */
-    function setOccReviewFile(id, fileName, reviewer, reviewedAt) {
+    function setOccReviewFile(id, fileName, reviewer, reviewedAt, fromForm) {
         var it = occasionalOf(id); if (!it) return null;
         /* 검토일은 검토를 마친 날 — 앞날로 적으면 하지 않은 검토를 했다고 남는다 */
         if (fileName && reviewedAt && reviewedAt > today()) return { error: '검토일은 오늘(' + today() + ') 이전 날짜로 적습니다.' };
@@ -3233,11 +3241,24 @@
         if (fileName) {
             it.status = 'REVIEWED'; it.reviewedAt = reviewedAt || today();
             it.history.push({ type: 'REVIEW', at: nowTs(), by: reviewer || '안전관리자',
-                memo: '안전관리자 검토파일 등록 · ' + fileName + ' → 검토 완료' });
+                memo: '안전관리자 검토파일 등록 · ' + fileName + (fromForm ? '(부서 작성본 사용)' : '') + ' → 검토 완료' });
         } else {
             it.status = 'REGISTERED'; it.reviewedAt = '';
             it.history.push({ type: 'REVIEW', at: nowTs(), by: actorNow(), memo: '검토파일 삭제 · 검토 완료 해제' });
         }
+        save(); return it;
+    }
+    /* 작성본 교체(2026-12-15) — 양식 방식 · 검토 완료 전만. 이전 파일은 formHist 에 남기고 이력에 적는다.
+       누가 바꿀 수 있는지는 화면(그 부서 명의로 등록할 수 있는 사람)이 다시 본다. */
+    function replaceOccFormFile(id, file, by) {
+        var it = occasionalOf(id); if (!it) return { error: '수시평가를 찾을 수 없습니다.' };
+        if (it.mode !== 'form' || !it.formFile) return { error: '양식 방식으로 등록한 건만 작성본을 바꿉니다.' };
+        if (it.status === 'REVIEWED') return { error: '검토가 끝난 건의 작성본은 바꾸지 않습니다 — 검토파일을 해제한 뒤 바꿉니다.' };
+        if (!file || !file.name) return { error: '새 작성본을 고르세요.' };
+        var old = it.formFile;
+        it.formHist = (it.formHist || []).concat([{ name: old.name, size: old.size || 0, key: old.key || '', until: today(), by: by || actorNow() }]);
+        it.formFile = { name: file.name, size: file.size || 0, key: file.key || '' };
+        it.history.push({ type: 'FORM', at: nowTs(), by: by || actorNow(), memo: '작성본 교체 · ' + old.name + ' → ' + file.name });
         save(); return it;
     }
     function reviewOccasional(id, by) {
@@ -3353,7 +3374,7 @@
         reviewSet: reviewSet, reviewDel: reviewDel, reviewAdd: reviewAdd,
         deliverFromReview: deliverFromReview,
         /* 2026-11-11 흐름 전환 — 설문 요청 · 보고서+기한 · 조치 요청(2026-12-14 공문 걷음) · 부서 직접 입력 */
-        setDeptDue: setDeptDue, surveyRequested: surveyRequested, surveyLate: surveyLate, sendSurveyRequest: sendSurveyRequest,
+        setDeptDue: setDeptDue, surveyRequested: surveyRequested, surveySkipped: surveySkipped, surveyLate: surveyLate, sendSurveyRequest: sendSurveyRequest,
         requestAction: requestAction, inputOpen: inputOpen, validDeptRows: validDeptRows,
         setInputDone: setInputDone, undoInputDone: undoInputDone,
         deptStage: deptStage,
@@ -3378,7 +3399,7 @@
         /* 공문(온나라 이관) */
         docs: docs, docsFor: docsFor, latestDoc: latestDoc, pushDoc: pushDoc, receiveDoc: receiveDoc,
         addOccasional: addOccasional, occImprovements: occImprovements, occImpCount: occImpCount, reviewOccasional: reviewOccasional, OCC_REASONS: OCC_REASONS,
-        OCC_BASIS: OCC_BASIS, OCC_FORM_FILE: OCC_FORM_FILE, OCC_FORM_READY: OCC_FORM_READY, occForm: occForm, occFormHistory: occFormHistory, setOccForm: setOccForm, clearOccForm: clearOccForm, setOccReviewFile: setOccReviewFile,
+        OCC_BASIS: OCC_BASIS, OCC_FORM_FILE: OCC_FORM_FILE, OCC_FORM_READY: OCC_FORM_READY, occForm: occForm, occFormHistory: occFormHistory, setOccForm: setOccForm, clearOccForm: clearOccForm, setOccReviewFile: setOccReviewFile, replaceOccFormFile: replaceOccFormFile,
         /* 메타 */
         SRC_META: SRC_META, STATUS_META: STATUS_META,
         /* 레거시 호환 */

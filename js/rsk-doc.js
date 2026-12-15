@@ -284,7 +284,11 @@
         var lk = lockOf(aid); if (lk) { toast('결과 공문을 이미 보냈습니다 (' + lk + ') — 반려·반송될 때만 다시 보냅니다.'); return; }
         if (!D().docReady(aid)) {
             var c = D().confirmCount(aid);
-            toast('전 건 확인 완료 후 기안할 수 있습니다 — 확인 대기 ' + c.wait + '건 · 반려 ' + c.returned + '건');
+            /* 조치를 요청받은 부서가 아직 입력 완료 전이면 그 사실을 먼저 말한다(반려 뒤 추가 조치 요청 등, 2026-12-15) */
+            var writing = (a.depts || []).filter(function (dp) { return dp.request && !dp.inputDone; }).length;
+            toast(writing
+                ? '조치를 요청한 부서 ' + writing + '곳이 아직 입력을 마치지 않았습니다 — 입력 완료와 확인이 끝나면 기안합니다.'
+                : '전 건 확인 완료 후 기안할 수 있습니다 — 확인 대기 ' + c.wait + '건 · 반려 ' + c.returned + '건');
             return;
         }
         var t = totals(a);
@@ -335,6 +339,24 @@
         capture();
         F.files = F.files.concat(files).slice(0, V().FILE_LIMITS.maxCount);
         renderDraft(); toast('붙임 ' + files.length + '건 추가');
+    }
+    /* 진행 경과 한 줄 — 평가 기록에서만 센다(설문조사표 요청 · 조치 요청 · 추가 조치 요청 · 평가 종결 · 부서 입력 완료).
+       기록이 하나도 없으면 빈 문자열(조각을 내지 않는다). */
+    function progressText(a) {
+        if (!a) return '';
+        var parts = [];
+        var nDept = (a.depts || []).length;
+        if (a.surveyReq && a.surveyReq.at) parts.push('설문조사표 요청 ' + a.surveyReq.at + '(대상 ' + nDept + '개 부서' + (a.surveyDue ? ' · 제출 기한 ' + a.surveyDue : '') + ')');
+        if (a.noAction && a.noAction.at) parts.push('평가 종결(조치 대상 없음) ' + a.noAction.at);
+        if (a.actionReq && a.actionReq.at) parts.push('조치 요청 ' + a.actionReq.at + '(' + ((a.actionReq.depts || []).length) + '개 부서)');
+        if (a.actionReq && a.actionReq.more && a.actionReq.more.at) parts.push('추가 조치 요청 ' + a.actionReq.more.at + '(' + ((a.actionReq.more.depts || []).length) + '개 부서)');
+        var asked = (a.depts || []).filter(function (dp) { return dp.request; });
+        var done = asked.filter(function (dp) { return dp.inputDone && dp.inputDone.at; });
+        if (asked.length) {
+            var last = done.map(function (dp) { return dp.inputDone.at; }).sort().pop();
+            parts.push('부서 입력 완료 ' + done.length + ' / ' + asked.length + '곳' + (last ? '(마지막 ' + last + ')' : ''));
+        }
+        return parts.length ? '진행 경과: ' + parts.join(' → ') : '';
     }
     /* 수치 삽입 — 문장은 사람이 치되, 숫자는 DYRSK 파생이라 화면과 어긋나지 않는다 */
     function insert(text) {
@@ -408,6 +430,15 @@
         }).join('');
 
         var orgN = 0; try { orgN = (D().deptCandidates() || []).length; } catch (e) {}
+        /* 진행 경과 — 요청 공문 3종을 걷어(2026-12-14) 온나라에는 이 결과 공문만 남는다. 요청·입력 날짜를
+           기록에서 세어 «삽입 조각»으로 건넨다(2026-12-15 사용자 결정). 누르기 전에는 본문에 들어가지 않는다. */
+        var prog = progressText(a);
+        var progChip = prog
+            ? '<div class="rskdoc-inslist"><span class="rskdoc-inslead">진행 경과</span>' +
+                '<button type="button" class="rskdoc-ins" title="' + esc(prog) + '" onclick="DYRSKDOC.insert(\'' +
+                    esc(prog.replace(/\\/g, '\\\\').replace(/'/g, "\\'")) + '\')">＋ 진행 경과</button></div>' +
+              '<p class="file-hint">' + esc(prog) + '</p>'
+            : '';
 
         var body =
             '<div class="rskdoc-draft">' +
@@ -446,6 +477,7 @@
                 '</div>' +
                 '<div class="rskdoc-inslist"><span class="rskdoc-inslead">' + (na ? '문장 삽입' : '수치 삽입') + '</span>' + chips + '</div>' +
                 (na ? '<p class="file-hint">' + esc(noActSentence(a)) + '</p>' : '') +
+                progChip +
                 '<p class="file-hint">표준 항목 체계는 <b>1. → 가. → 1) → 가)</b> 순이고 상위 항목보다 두 칸씩 들여 씁니다. ' +
                     '문서 끝의 <b>끝.</b> 표시는 붙임 유무에 따라 지면에서 자동으로 붙습니다.</p></div>' +
 

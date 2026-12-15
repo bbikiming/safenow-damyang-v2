@@ -317,9 +317,10 @@
                 lab: '설문조사표 작성·제출',
                 mine: true,
                 done: !!dp.reportFile,
-                skip: survOff,
+                skip: survOff || D().surveySkipped(a),
                 note: dp.reportFile
                     ? '제출 ' + (dp.reportAt || '') + (dp.reportBy ? ' · ' + dp.reportBy : '')
+                    : D().surveySkipped(a) ? '설문 단계 없음 — 외부 용역으로 이미 실시한 평가입니다'
                     : (survOff ? '미제출 · 마감(보고서 등록)'
                     : (!D().surveyRequested(a) ? ownerLabel + '의 설문조사표 요청을 기다립니다'
                         : '기한 ' + (a.surveyDue || '-') + (dp.inspectDate ? ' · 점검일 ' + dp.inspectDate : '') +
@@ -330,7 +331,7 @@
                    개발할 수 없다. '내 할일'은 여러 도메인 할 일을 **모아 보는 곳**이지
                    유일한 수행 경로가 아니어야 한다(개선조치가 rsk-imp-detail 에
                    자족 경로를 갖는 것과 같다). */
-                act: (closed || survOff || !D().surveyRequested(a)) ? '' : (isStaff
+                act: (closed || survOff || !D().surveyRequested(a) || D().surveySkipped(a)) ? '' : (isStaff
                     ? '<button type="button" class="btn btn-primary btn-sm" data-tour="rsk-submit" ' +
                       'onclick="RSKLIST.openMySubmit()">' +
                       (dp.reportFile ? '제출본 교체' : '지금 제출하기') + '</button>'
@@ -433,7 +434,7 @@
             if (!a) return T('.rl-empty [data-tour="rsk-create"]', state.year + '년 정기평가를 생성합니다 — 대상 부서 · 점검일 · 설문 제출 기한');
             if (a.status !== 'COMPLETED' || cfmLeft(a)) {
                 var st = stageOf(a), sp = D().surveyProgress(a.id);
-                if (!D().surveyRequested(a)) return (sp.total && sp.done === sp.total)
+                if (!D().surveyRequested(a) && !D().surveySkipped(a)) return (sp.total && sp.done === sp.total)
                     ? T('.rl-summary [data-tour="rsk-survey"]', '설문조사표 요청을 보냅니다 — 보내는 순간 대상 부서에 할 일과 알림이 갑니다')
                     : T('.rl-summary [data-tour="rsk-survey"]', '설문조사표 양식을 붙입니다');
                 if (st === 'NONE') {
@@ -441,7 +442,7 @@
                        아직 못 낸 부서의 제출 수단이 사라진다. 버튼은 그대로 둔다(강조만 하지 않는다). */
                     var rp = D().deptReportProgress(a);
                     var tdy = (global.DYV2 && global.DYV2.today) ? global.DYV2.today() : '';
-                    if (rp.done < rp.total && (!a.surveyDue || !tdy || a.surveyDue >= tdy)) {
+                    if (!D().surveySkipped(a) && rp.done < rp.total && (!a.surveyDue || !tdy || a.surveyDue >= tdy)) {
                         return W('설문 제출 ' + rp.done + ' / ' + rp.total + (a.surveyDue ? ' (기한 ' + a.surveyDue.slice(5) + ')' : '') +
                             ' — 다 들어오면 용역 보고서와 조치기한을 올립니다');
                     }
@@ -455,7 +456,8 @@
                 if (c.wait) return T('.rl-cfm-bar [data-tour="rsk-confirm"]', '부서가 완료한 개선조치 ' + c.wait + '건을 확인합니다');
             }
             var ld = D().latestDoc('A|' + a.id);
-            if (ld && (ld.status === '반려' || ld.status === '반송')) return T('.rl-doc-bar [data-tour="rsk-doc"]', '결과 공문이 ' + ld.status + '됐습니다 — [결재 상태]에서 사유를 보고 다시 보냅니다');
+            /* 반려 뒤 추가 조치 요청을 보냈으면 부서 입력·확인이 끝난 뒤에 다시 보낸다(docReady) */
+            if (ld && (ld.status === '반려' || ld.status === '반송') && D().docReady(a.id)) return T('.rl-doc-bar [data-tour="rsk-doc"]', '결과 공문이 ' + ld.status + '됐습니다 — [결재 상태]에서 사유를 보고 다시 보냅니다');
             if (D().docReady(a.id) && !ld) return T('.rl-doc-bar .btn-primary[data-tour="rsk-doc"]',
                 D().confirmCount(a.id).total ? '전 건 확인이 끝났습니다 — 결과 공문을 기안합니다' : '조치 대상 없음으로 끝났습니다 — 결과 공문(«조치 대상 없음» 보고)을 기안합니다');
         }
@@ -491,9 +493,9 @@
             return null;
         }
         if (!dp) return null;
-        if (!D().surveyRequested(a)) return W('재난안전과의 설문조사표 요청을 기다립니다');
+        if (!D().surveyRequested(a) && !D().surveySkipped(a)) return W('재난안전과의 설문조사표 요청을 기다립니다');
         var st2 = stageOf(a);
-        if (st2 === 'NONE') return W('제출했습니다 — 재난안전과의 보고서 등록을 기다립니다');
+        if (st2 === 'NONE') return W(D().surveySkipped(a) ? '재난안전과의 용역 보고서 등록을 기다립니다' : '제출했습니다 — 재난안전과의 보고서 등록을 기다립니다');
         if (st2 === 'REVIEW') return W('재난안전과가 조치를 요청할 부서를 고르는 중입니다');
         if (!dp.request) return F('우리 부서는 조치 요청 대상이 아닙니다(지적사항 없음)');
         var mc = D().confirmCount(a.id, mine);
@@ -750,6 +752,8 @@
     function formLocked(a) { return surveyLocked(a) || D().surveyRequested(a); }
     var FORM_LOCKED = '설문조사표 요청을 보낸 뒤에는 양식을 바꿀 수 없습니다.';
     function surveySummaryCell(a) {
+        /* 설문 단계 없이 만든 평가(2026-12-15) — 양식 · 요청 수단을 그리지 않고 그 사실만 말한다 */
+        if (D().surveySkipped(a)) return '<span>설문 단계 <b>없음</b><span class="rl-survey-prog">외부 용역으로 이미 실시한 평가 — 용역 보고서부터 받습니다</span></span>';
         var p = D().surveyProgress(a.id);
         var locked = formLocked(a);
         var req = D().surveyRequested(a);
@@ -1724,10 +1728,13 @@
     /* =============== 보고서 업로드·취소·검수 상호작용 =============== */
     /* 통합 보고서 첨부 — 여기서도 실제 파일을 고른다(구: 파일명 자동 생성). */
     var REPORT_WAIT = '설문조사표 요청을 보낸 뒤에 보고서를 첨부합니다.';
+    /* 보고서를 받을 수 있는가 — 설문조사표 요청을 보냈거나, 설문 단계 없이 만든 평가(2026-12-15) */
+    function reportOpen(a) { return D().surveyRequested(a) || D().surveySkipped(a); }
+    var NO_SURVEY = '설문 단계 없이 만든 평가입니다 — 설문조사표 요청을 보내지 않습니다.';
     function uploadReport() {
         if (!canManage()) { denyToast(); return; }
         var a = (D().assessments(state.year) || [])[0]; if (!a) return;
-        if (!D().surveyRequested(a)) { toast(REPORT_WAIT); return; }
+        if (!reportOpen(a)) { toast(REPORT_WAIT); return; }
         /* 보고서와 조치기한을 한 창에서 받는다(2차 교육 반영안 ⑤) — 부서가 기한을 알고 일하게 */
         var rows = (a.depts || []).map(function (dp) {
             return '<tr><td>' + esc(D().deptName(dp.deptId)) + '</td><td><input type="date" class="form-input rl-rep-due" data-dept="' + esc(dp.deptId) + '" min="' + todayIso() + '"' +
@@ -1755,7 +1762,7 @@
         var a = (D().assessments(state.year) || [])[0]; if (!a) return;
         /* 첨부는 아직 보고서가 없을 때만 — 작성·전달 뒤에 다시 올리면 작성표가 비워진다 */
         if (!manageGate(a, stageOf(a) === 'NONE', '이미 통합 보고서가 첨부되어 있습니다 — 다시 올리려면 [보고서 취소] 후 첨부하세요.')) return;
-        if (!manageGate(a, D().surveyRequested(a), REPORT_WAIT)) return;
+        if (!manageGate(a, reportOpen(a), REPORT_WAIT)) return;
         var name = surveyNameInput(a.year + '_정기평가_통합보고서.pdf');
         if (!name) { toast('파일을 고르거나 파일명을 입력하세요.'); return; }
         var deptDues = {}, missing = 0;
@@ -1838,6 +1845,7 @@
     }
     function openSurveyReq() {
         var a = current();
+        if (!manageGate(a, !D().surveySkipped(a), NO_SURVEY)) return;
         if (!manageGate(a, !D().surveyRequested(a) && stageOf(a) === 'NONE', '설문조사표 요청은 이미 보냈습니다.')) return;
         var p = D().surveyProgress(a.id);
         if (!p.total || p.done < p.total) { toast('설문조사표 양식이 없는 부서가 있습니다 — 공통 양식을 먼저 붙이세요.'); return; }
@@ -1912,6 +1920,7 @@
             });
         };
         if (kind === 'S') {
+            if (!manageGate(a, !D().surveySkipped(a), NO_SURVEY)) return;
             if (!manageGate(a, !D().surveyRequested(a) && stageOf(a) === 'NONE', '설문조사표 요청은 이미 보냈습니다.')) return;
             var sp = D().surveyProgress(a.id);
             if (!sp.total || sp.done < sp.total) { toast('설문조사표 양식이 없는 부서가 있습니다.'); return; }
@@ -2425,7 +2434,7 @@
         var sel = {}, dates = {};
         (a.depts || []).forEach(function (dp) { sel[dp.deptId] = true; dates[dp.deptId] = dp.inspectDate || ''; });
         W = { step: 1, year: a.year, editId: a.id, deptSel: sel, deptDates: dates, bulkDate: '',
-              surveyDue: a.surveyDue || '', origDue: a.surveyDue || '', candidates: D().deptCandidates() };
+              surveyDue: a.surveyDue || '', origDue: a.surveyDue || '', noSurvey: D().surveySkipped(a), candidates: D().deptCandidates() };
         renderWizard();
     }
     function doEdit() {
@@ -2447,7 +2456,7 @@
         if (!D().infoEditable(a)) { toast(INFO_LOCKED); return; }
         V().openModal('평가 삭제',
             '<p style="font-size:var(--fs-13);line-height:1.6;"><b>' + esc(a.title) + '</b>' + josa(a.title, '을', '를') + ' 지웁니다. 대상 부서 ' + (a.depts || []).length + '개 · 점검일 · 설문 제출 기한 · 붙인 양식이 함께 사라지고 <b>되돌릴 수 없습니다</b>.</p>' +
-            '<div class="check-notice" style="margin-top:10px;">아직 설문조사표 요청을 보내지 않아 부서에 간 것은 없습니다. 지운 뒤 같은 해 평가를 다시 생성할 수 있습니다.</div>',
+            '<div class="check-notice" style="margin-top:10px;">아직 부서에 요청을 보내지 않아 부서에 간 것은 없습니다. 지운 뒤 같은 해 평가를 다시 생성할 수 있습니다.</div>',
             '<button type="button" class="btn btn-secondary" onclick="DYV2.closeModal()">취소</button>' +
             '<button type="button" class="btn btn-primary" onclick="RSKLIST.doDelete(\'' + esc(a.id) + '\')">삭제</button>');
     }
@@ -2466,7 +2475,7 @@
     function wizardBody() {
         var stepBar =
             '<div class="rl-wiz-step">' +
-                ['1. 부서 선정', '2. 점검일 · 설문 기한'].map(function (s, i) {
+                ['1. 부서 선정', W.noSurvey ? '2. 점검일' : '2. 점검일 · 설문 기한'].map(function (s, i) {
                     var n = i + 1;
                     var cls = W.step === n ? 'on' : (W.step > n ? 'done' : '');
                     return '<span class="wz ' + cls + '">' + (W.step > n ? '✓ ' : '') + s + '</span>';
@@ -2530,11 +2539,19 @@
             return '<tr><td>' + esc(name) + '</td><td><input type="date" class="form-input" value="' + esc(v) +
                 '" onchange="RSKLIST.wizSetDate(\'' + id + '\', this.value)"></td></tr>';
         }).join('');
-        return '<div class="rl-modal-row">' +
+        /* 설문 단계 없음(2026-12-15) — 외부 용역으로 이미 실시한 평가. 생성 때만 고르고 수정에서는 바꾸지 않는다 */
+        var skipRow = W.editId
+            ? (W.noSurvey ? '<p class="file-hint" style="margin:0 0 10px;">설문 단계 없이 만든 평가입니다 — 이 설정은 바꾸지 않습니다.</p>' : '')
+            : '<div class="rl-modal-row"><label style="display:flex;gap:8px;align-items:flex-start;cursor:pointer;">' +
+                '<input type="checkbox" id="rl-w-nosurvey"' + (W.noSurvey ? ' checked' : '') + ' onchange="RSKLIST.wizSetNoSurvey(this.checked)" style="margin-top:3px;">' +
+                '<span><b>이미 실시한 외부 용역 평가 — 설문 단계 없음</b>' +
+                '<span class="file-hint" style="display:block;">용역으로 평가를 마치고 보고서를 받은 경우입니다. 설문조사표 요청을 보내지 않고 생성한 뒤 바로 용역 보고서와 조치기한을 올립니다. 점검일에는 실제 실시일을 넣습니다.</span></span>' +
+              '</label></div>';
+        return skipRow + (W.noSurvey ? '' : '<div class="rl-modal-row">' +
             '<label class="form-label" for="rl-w-survdue">설문조사표 제출 기한 <span style="color:var(--status-danger-fg)">*</span></label>' +
             '<input type="date" class="form-input" id="rl-w-survdue" style="max-width:200px;" min="' + todayIso() + '" value="' + esc(W.surveyDue) + '" onchange="RSKLIST.wizSetSurveyDue(this.value)">' +
             '<p class="file-hint">부서가 설문조사표 작성본을 내야 하는 날입니다. 부서 요청과 할 일에 이 기한이 실립니다.</p>' +
-        '</div>' +
+        '</div>') +
         '<div class="rl-modal-row">' +
             '<label class="form-label">일괄 점검일자 (선택 부서 전체에 적용)</label>' +
             '<div class="rl-bulk">' +
@@ -2545,7 +2562,9 @@
             '<table class="rl-dates-table"><thead><tr><th>부서</th><th>점검일자</th></tr></thead>' +
                 '<tbody>' + rows + '</tbody></table>' +
             '<p id="rl-w-datewarn" role="status" style="font-size:var(--fs-12);color:var(--status-warning-fg);margin-top:8px;">' + wizDateWarn() + '</p>' +
-            '<p style="font-size:12px;color:var(--text-gray);margin-top:10px;">' + (W.editId
+            '<p style="font-size:12px;color:var(--text-gray);margin-top:10px;">' + (W.noSurvey
+                ? (W.editId ? '아직 조치 요청을 보내지 않아 부서에 간 것은 없습니다.' : '생성한 뒤 <b>[보고서 첨부]</b>로 용역 보고서와 부서별 조치기한을 올리고, 개선이 필요한 부서에 <b>[조치 요청]</b>을 보냅니다. 생성만으로는 부서에 아무것도 가지 않습니다.')
+                : W.editId
                 ? '아직 설문조사표 요청을 보내지 않아 부서에 간 것은 없습니다. 고친 점검일·기한은 부서 요청에 실립니다. 새로 넣은 부서는 양식 적용 상태를 다시 확인하세요.'
                 : '생성한 뒤 설문조사표 양식을 붙이고 <b>[설문조사표 요청]</b>을 보내면 대상 부서에 제출 요청이 갑니다. 생성만으로는 부서에 아무것도 가지 않습니다.') + '</p>' +
         '</div>';
@@ -2560,7 +2579,7 @@
     /* 설문 기한이 점검일보다 늦으면 그 부서는 점검 때 설문 결과를 함께 보지 못한다 — 막지는 않는다
        (부서 사정으로 점검 뒤에 받을 수도 있다). 알리기만 하고, 다시 그리지 않고 그 자리만 바꾼다. */
     function wizDateWarn() {
-        if (!W || !W.surveyDue) return '';
+        if (!W || !W.surveyDue || W.noSurvey) return '';
         var early = Object.keys(W.deptSel).filter(function (id) {
             return W.deptSel[id] && W.deptDates[id] && W.deptDates[id] < W.surveyDue;
         });
@@ -2571,6 +2590,11 @@
     function wizSyncWarn() { var el = document.getElementById('rl-w-datewarn'); if (el) el.innerHTML = wizDateWarn(); }
     function wizSetDate(id, v) { W.deptDates[id] = v; wizSyncWarn(); }
     function wizSetSurveyDue(v) { W.surveyDue = v; wizSyncWarn(); }
+    function wizSetNoSurvey(on) {
+        if (!W || W.editId) return;
+        var sd = document.getElementById('rl-w-survdue'); if (sd) W.surveyDue = sd.value;
+        W.noSurvey = !!on; renderWizard();
+    }
 
     function wizBack() { if (W && W.step > 1) { W.step--; renderWizard(); } }
     function wizNext() {
@@ -2583,9 +2607,9 @@
         }
         if (W.step === 2) {
             var sd = document.getElementById('rl-w-survdue'); if (sd) W.surveyDue = sd.value;
-            if (!W.surveyDue) { toast('설문조사표 제출 기한을 정하세요.'); return; }
+            if (!W.noSurvey && !W.surveyDue) { toast('설문조사표 제출 기한을 정하세요.'); return; }
             /* 고칠 때는 바꾼 값만 검사한다 — 생성 뒤 날짜가 지나 옛 기한이 지난 날짜가 돼도 다른 수정을 막지 않는다 */
-            if (pastDate(W.surveyDue) && !(W.editId && W.surveyDue === W.origDue)) { toast(PAST_DUE('설문조사표 제출 기한')); return; }
+            if (!W.noSurvey && pastDate(W.surveyDue) && !(W.editId && W.surveyDue === W.origDue)) { toast(PAST_DUE('설문조사표 제출 기한')); return; }
             var missing = selIds.filter(function (id) { return !W.deptDates[id]; });
             if (missing.length) { toast('점검일자가 비어있는 부서가 있습니다 (' + missing.length + '개).'); return; }
             if (W.editId) { doEdit(); return; }
@@ -2602,15 +2626,15 @@
             V().closeModal(); toast(W.year + '년 정기 위험성평가가 이미 있습니다.'); render(); return;
         }
         /* 저장에도 진입과 같은 판정 — 마법사 밖에서 doCreate 를 불러도 지난 기한으로 만들지 않는다 */
-        if (!W.surveyDue || pastDate(W.surveyDue)) { toast(PAST_DUE('설문조사표 제출 기한')); return; }
+        if (!W.noSurvey && (!W.surveyDue || pastDate(W.surveyDue))) { toast(PAST_DUE('설문조사표 제출 기한')); return; }
         var selIds = Object.keys(W.deptSel).filter(function (k) { return W.deptSel[k]; });
         /* 설문조사표는 비운 채 생성 — 목록에서 첨부한다 */
         var deptsPayload = selIds.map(function (id) {
             return { deptId: id, inspectDate: W.deptDates[id] || '', surveyFile: '' };
         });
-        var a = D().addRegular({ year: W.year, depts: deptsPayload, surveyAll: '', surveyDue: W.surveyDue });
+        var a = D().addRegular({ year: W.year, depts: deptsPayload, surveyAll: '', surveyDue: W.noSurvey ? '' : W.surveyDue, noSurvey: !!W.noSurvey, by: remindBy() });
         V().closeModal();
-        toast('정기평가 생성 · ' + selIds.length + '개 부서 — 설문조사표 양식을 붙이고 [설문조사표 요청]을 보내세요');
+        toast('정기평가 생성 · ' + selIds.length + '개 부서 — ' + (W.noSurvey ? '설문 단계 없음 · [보고서 첨부]로 용역 보고서와 조치기한을 올리세요' : '설문조사표 양식을 붙이고 [설문조사표 요청]을 보내세요'));
         state.tab = 'depts';
         state.reviewOpen = {};
         render();
@@ -2688,7 +2712,7 @@
          * 설문조사표는 마법사 단계가 아니라 생성 후 목록에서 첨부한다 */
         openWizard: openWizard, wizBack: wizBack, wizNext: wizNext,
         wizToggleDept: wizToggleDept, wizToggleAllDepts: wizToggleAllDepts, wizSelDepts: wizSelDepts,
-        wizApplyBulkDate: wizApplyBulkDate, wizSetDate: wizSetDate, wizSetSurveyDue: wizSetSurveyDue,
+        wizApplyBulkDate: wizApplyBulkDate, wizSetDate: wizSetDate, wizSetSurveyDue: wizSetSurveyDue, wizSetNoSurvey: wizSetNoSurvey,
         /* 유해위험요인 설문조사표 첨부 (등록 이후) */
         openSurveyAll: openSurveyAll, doSurveyAll: doSurveyAll,
         clearSurveyAll: clearSurveyAll, doClearSurveyAll: doClearSurveyAll,
