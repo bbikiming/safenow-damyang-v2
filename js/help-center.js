@@ -58,7 +58,7 @@
             tour: 'RSKTOUR', reset: 'RSKLIST'
         },
         'rsk-occ': {
-            lead: '사고·설비 변경처럼 사유가 생겼을 때 부서가 올리는 수시 평가입니다. 재난안전과 양식에 작성해 올리거나 시스템에서 직접 입력합니다. 주관부서가 안전관리자 검토를 붙입니다.',
+            lead: '사고·설비 변경처럼 사유가 생겼을 때 부서가 올리는 수시 평가입니다. 양식(재난안전과 양식 또는 안전관리자가 작성한 파일)을 올리거나 시스템에서 직접 입력합니다. 주관부서가 안전관리자 검토를 붙입니다.',
             tasks: [{ t: '수시평가 등록하기', go: "RSKOCC && RSKOCC.openReasonGate && RSKOCC.openReasonGate()" },
                     { t: '수시평가 양식 올리기·바꾸기(재난안전과)', go: "RSKOCC && RSKOCC.openFormAdmin && RSKOCC.openFormAdmin()" }],
             tour: 'OCCTOUR', reset: 'RSKOCC'

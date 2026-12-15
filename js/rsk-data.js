@@ -3087,7 +3087,8 @@
      * 종전에는 서식 파일이 코드에 박힐 날을 기다리며 OCC_FORM_READY=false 로 숨겼다(운영 T31).
      * 지금은 재난안전과 담당자가 수시평가 화면 [양식 관리]에서 현행 양식 1개를 올리고 바꾼다.
      * 새로 올리면 판(ver)이 오르고 이전 판은 이력으로 남는다 — 부서가 어느 판으로 작성했는지 등록 기록에 남긴다.
-     * 양식이 없으면 등록 창의 «양식에 작성해 올리기»를 고를 수 없다(없는 양식을 설명하지 않는다 — T31 취지 유지).
+     * 양식이 없어도 «양식에 작성해 올리기»는 고른다 — 위탁 안전관리자가 작성한 파일을 올리는 길이다(2026-12-15, 12-07 회의).
+     *   그때 판 번호는 남기지 않는다(formVer 0 — 등록 당시 현행 양식이 없었다).
      * 첫 판은 예시 자료다(파일 없음 — 내려받기는 «예시 자료라 파일이 없습니다»로 밝힌다). */
     function occFormStore() {
         var d = load();
@@ -3129,9 +3130,8 @@
     function addOccasional(o) {
         /* 부서에 주는 기한은 오늘 이후(정기평가와 같은 판정) — 지난 날짜로 등록하면 등록 즉시 기한 초과가 된다 */
         if (o.due && o.due < today()) return { error: '조치기한은 오늘(' + today() + ') 이후로 정합니다.' };
-        /* 양식 방식은 작성한 양식 파일이 있어야 한다 — 화면 검사를 전역 호출이 건너뛰지 못하게 */
-        if (o.mode === 'form' && !(o.formFile && o.formFile.name)) return { error: '작성한 양식 파일을 올리세요.' };
-        if (o.mode === 'form' && !occForm()) return { error: '재난안전과가 올린 양식이 없어 «양식에 작성해 올리기»로 등록할 수 없습니다.' };
+        /* 양식 방식은 작성한 파일(재난안전과 양식 또는 안전관리자 파일)이 있어야 한다 — 화면 검사를 전역 호출이 건너뛰지 못하게 */
+        if (o.mode === 'form' && !(o.formFile && o.formFile.name)) return { error: '작성한 파일을 올리세요.' };
         var d = load(); d.seqOcc++;
         var it = {
             id: 'OCC-' + o.year + '-' + String(10 + d.seqOcc).slice(-2),
@@ -3163,7 +3163,7 @@
             /* 안전관리자 검토 — 아래 setOccReviewFile 참고 */
             reviewFile: '', reviewer: '',
             history: [{ type: 'REGISTER', at: nowTs(), by: deptName(o.deptId), memo: '수시평가 등록 (사유: ' + (OCC_REASONS[o.reason] || {}).label + ' · ' +
-                (o.mode === 'form' ? '양식 작성 v' + (o.formVer || '?') + ' — ' + ((o.formFile && o.formFile.name) || '') : '시스템 직접 입력') + ')' }]
+                (o.mode === 'form' ? '양식 작성' + (o.formVer ? ' v' + o.formVer : '') + ' — ' + ((o.formFile && o.formFile.name) || '') : '시스템 직접 입력') + ')' }]
         };
         d.occasionals.push(it); save();
         /* 수시평가는 '실시했다'로 끝나지 않는다 — 고시 §15②·③의 트리거로 실시한 평가도

@@ -3,7 +3,8 @@
    · 연도 셀렉트 + 실시 사유 필터 (고시 §15② 1~5호 + ③ 법정 6종)
    · [＋등록] → **실시 사유 선택**을 먼저 거친 뒤 등록 폼으로 (빈 폼 직행 금지)
    · 작성 방식 둘 중 하나를 고른다(2026-12-14 사용자 지시)
-       ① 양식에 작성해 올리기 — 재난안전과가 [양식 관리]에서 올린 현행 양식을 내려받아 작성한 뒤 올린다.
+       ① 양식에 작성해 올리기 — 재난안전과 현행 양식(있으면)이나 위탁 안전관리자가 작성해 준 파일을 올린다.
+          현행 양식이 없어도 고를 수 있다(2026-12-15 — 12-07 회의 «안전관리자가 만들어 놓은 파일에 고쳐서 넣는다»).
           개선조치로 추적할 요인·대책 두 칸만 함께 적는다(원인·시설물·사진은 받지 않는다 — 양식에 있다).
        ② 시스템에서 직접 입력 — 종전 등록 폼 그대로(요인·원인·감소대책·시설물·담당자·사진).
        두 방식 모두 요인·대책 행이 개선조치가 된다. 방식을 바꿔도 적어 둔 값은 남는다.
@@ -289,7 +290,8 @@
             '<button type="button" class="btn btn-secondary" onclick="DYV2.closeModal()">취소</button>');
     }
     /* ===== 양식 — 재난안전과가 올린 현행 양식 (DYRSK.occForm, 2026-12-14) =====
-       양식이 없으면 내려받기 버튼·«양식에 작성해 올리기»를 내지 않는다(운영 T31 취지 — 없는 양식을 설명하지 않는다). */
+       양식이 없으면 내려받기 버튼을 내지 않는다(운영 T31 취지 — 없는 양식을 설명하지 않는다).
+       «양식에 작성해 올리기»는 양식이 없어도 고른다 — 안전관리자 파일을 올리는 길이다(2026-12-15). */
     function formReady() { return !!D().occForm(); }
     function fileOpen(key, name) {
         if (key && D().hasFile && D().hasFile(key)) { D().downloadFile(key, name); return; }
@@ -329,7 +331,7 @@
                     '<button type="button" class="btn btn-outline btn-sm" onclick="RSKOCC.downloadForm()">📥 내려받기</button>' +
                     '<button type="button" class="btn btn-outline btn-sm" onclick="RSKOCC.confirmClearForm()">양식 내리기</button>' +
                 '</div></div>'
-            : '<div class="v2-empty" style="padding:14px;">올린 양식이 없습니다 — 양식이 없으면 부서는 «시스템에서 직접 입력»으로만 등록합니다.</div>';
+            : '<div class="v2-empty" style="padding:14px;">올린 양식이 없습니다 — 부서는 내려받을 양식 없이, 안전관리자가 작성한 파일을 올리거나 시스템에서 직접 입력합니다.</div>';
         var rows = hist.map(function (h, i) {
             return '<tr><td>v' + esc(h.ver) + '</td><td><button type="button" class="roc-link" onclick="RSKOCC.downloadFormVer(' + i + ')">' + esc(h.name) + '</button></td>' +
                 '<td>' + esc(h.by || '') + '</td><td>' + esc(h.at || '') + ' ~ ' + esc(h.endedAt || '') + '</td></tr>';
@@ -362,9 +364,9 @@
         V().openModal('양식 내리기',
             '<p style="font-size:var(--fs-13);line-height:1.6;">현행 양식(<b>v' + esc(f.ver) + ' · ' + esc(f.name) + '</b>)을 내립니다.</p>' +
             '<ul style="font-size:var(--fs-13);line-height:1.7;margin:6px 0 0 18px;list-style:disc;">' +
-                '<li>이후 새 등록은 «시스템에서 직접 입력»으로만 할 수 있습니다.</li>' +
+                '<li>이후 부서는 양식을 내려받을 수 없습니다 — 안전관리자가 작성한 파일을 올리거나 시스템에서 직접 입력합니다.</li>' +
                 '<li>이미 양식으로 등록된 건과 그 파일은 그대로 남습니다.</li>' +
-                '<li>내린 판은 이력에 남고, 새 판을 올리면 다시 고를 수 있습니다.</li></ul>',
+                '<li>내린 판은 이력에 남고, 새 판을 올리면 부서가 다시 내려받을 수 있습니다.</li></ul>',
             '<button type="button" class="btn btn-secondary" onclick="RSKOCC.openFormAdmin()">취소</button>' +
             '<button type="button" class="btn btn-primary" onclick="RSKOCC.doClearForm()">내리기</button>');
     }
@@ -372,7 +374,7 @@
         if (!canReview()) return;
         var by = (R() && R().current) ? R().current().name : '';
         D().clearOccForm(by);
-        toast('양식을 내렸습니다 — 새 등록은 직접 입력으로만 받습니다');
+        toast('양식을 내렸습니다 — 부서는 내려받을 양식 없이 등록합니다');
         openFormAdmin(); render();
     }
 
@@ -424,7 +426,7 @@
             hazards: [newHazard()],
             due: '',
             /* 작성 방식 — 지난번 고른 방식을 기억한다. 양식이 없으면 직접 입력뿐 */
-            mode: (lastMode() === 'form' && formReady()) ? 'form' : 'direct',
+            mode: lastMode() === 'form' ? 'form' : 'direct',
             formFile: null
         };
         renderRegister();
@@ -522,7 +524,6 @@
     function lastMode() { try { return global.localStorage.getItem(MODE_KEY) || ''; } catch (e) { return ''; } }
     function setMode(m) {
         captureRegister();
-        if (m === 'form' && !formReady()) { toast('재난안전과가 올린 양식이 없어 고를 수 없습니다.'); return; }
         F.mode = m === 'form' ? 'form' : 'direct';
         try { global.localStorage.setItem(MODE_KEY, F.mode); } catch (e) {}
         renderRegister();
@@ -540,8 +541,8 @@
         return '<div class="roc-modal-row"><span class="form-label" id="roc-mode-lab">작성 방식 <span style="color:var(--status-danger-fg)">*</span></span>' +
             '<div class="roc-mode-grid" role="radiogroup" aria-labelledby="roc-mode-lab">' +
                 card('form', '📄', '양식에 작성해 올리기',
-                    f ? '재난안전과 양식(v' + esc(f.ver) + ')을 내려받아 작성한 뒤 올립니다. 개선조치로 챙길 요인·대책만 따로 적습니다.'
-                      : '재난안전과가 양식을 올리면 고를 수 있습니다.', !f) +
+                    (f ? '재난안전과 양식(v' + esc(f.ver) + ')이나 안전관리자가 작성한 파일을 올립니다.'
+                       : '안전관리자가 작성한 파일을 그대로 올립니다.') + ' 개선조치로 챙길 요인·대책만 따로 적습니다.', false) +
                 card('direct', '⌨', '시스템에서 직접 입력',
                     '유해위험요인·원인·감소대책·시설물·사진을 이 창에서 바로 적습니다.', false) +
             '</div>' +
@@ -569,12 +570,16 @@
         var filled = F.formFile
             ? '<div class="roc-filled"><span class="chip-status success chip-sm">올림</span> <b>' + esc(F.formFile.name) + '</b>' +
                 ' <button type="button" class="roc-link" onclick="RSKOCC.clearFilled()">빼기</button></div>'
-            : V().uploadDrop('<b>작성한 양식을 끌어다 놓거나 눌러서 선택</b>', null, { pick: 'RSKOCC.onPickFilled', hint: true, profile: 'occform' });
+            : V().uploadDrop('<b>작성한 파일을 끌어다 놓거나 눌러서 선택</b>', null, { pick: 'RSKOCC.onPickFilled', hint: true, profile: 'occform' });
         return '<div class="roc-mode-sec">' +
-            '<div class="roc-step"><span class="roc-step-no">1</span><div class="roc-step-body"><b>양식 내려받기</b>' +
-                '<div class="roc-files">' + esc(f ? f.name : '') + ' · v' + esc(f ? f.ver : '') + ' · ' + esc(f ? f.at : '') + '</div>' +
-                '<button type="button" class="btn btn-outline btn-sm" style="margin-top:6px;" onclick="RSKOCC.downloadForm()">📥 양식 내려받기</button></div></div>' +
-            '<div class="roc-step"><span class="roc-step-no">2</span><div class="roc-step-body"><b>작성한 양식 올리기 <span class="roc-req">*</span></b>' +
+            '<div class="roc-step"><span class="roc-step-no">1</span><div class="roc-step-body">' + (f ? '<b>양식 내려받기</b> <span class="file-hint">(선택)</span>' : '<b>재난안전과 양식 없음</b>') +
+                (f
+                    ? '<div class="roc-files">' + esc(f.name) + ' · v' + esc(f.ver) + ' · ' + esc(f.at) + '</div>' +
+                      '<button type="button" class="btn btn-outline btn-sm" style="margin-top:6px;" onclick="RSKOCC.downloadForm()">📥 양식 내려받기</button>' +
+                      '<p class="file-hint" style="margin-top:4px;">안전관리자가 작성해 준 파일이 있으면 내려받지 않고 2단계에서 바로 올립니다.</p>'
+                    : '<p class="file-hint" style="margin-top:2px;">재난안전과가 올린 양식이 없습니다 — 안전관리자가 작성해 준 파일을 2단계에서 바로 올립니다.</p>') +
+                '</div></div>' +
+            '<div class="roc-step"><span class="roc-step-no">2</span><div class="roc-step-body"><b>작성한 파일 올리기 <span class="roc-req">*</span></b>' +
                 '<div style="margin-top:6px;">' + filled + '</div></div></div>' +
             '<div class="roc-step"><span class="roc-step-no">3</span><div class="roc-step-body"><b>개선조치로 챙길 항목 <span class="roc-req">*</span></b>' +
                 '<p class="file-hint" style="margin-top:2px;">양식의 감소대책 중 실제로 조치할 것을 한 줄씩 적습니다. 여기 적은 행이 <b>개선조치</b>가 되어 완료 사진까지 챙깁니다.</p>' +
@@ -588,13 +593,12 @@
         var key = 'occfill:' + Date.now() + ':' + file.name;
         D().stashFile(key, file);
         F.formFile = { name: file.name, size: file.size, key: key };
-        renderRegister(); toast('작성한 양식을 올렸습니다');
+        renderRegister(); toast('작성한 파일을 올렸습니다');
     }
     function clearFilled() { captureRegister(); F.formFile = null; renderRegister(); }
 
     function renderRegister() {
         /* 양식이 그사이 내려졌으면 직접 입력으로 돌린다 — 없는 양식으로 등록하지 않게 */
-        if (F.mode === 'form' && !formReady()) F.mode = 'direct';
         var reasonOpts = Object.keys(D().OCC_REASONS).map(function (k) {
             return '<option value="' + k + '"' + (F.reason === k ? ' selected' : '') + '>' + esc(D().OCC_REASONS[k].label) + '</option>';
         }).join('');
@@ -763,7 +767,7 @@
             if (!F.resumeDate) { toast('작업 재개 예정일을 입력하세요 — 그 전까지 평가를 마쳐야 합니다.'); var r2 = document.getElementById('roc-r-resume'); if (r2) r2.focus(); return; }
         }
         /* 양식 방식은 작성한 양식이 있어야 한다 */
-        if (F.mode === 'form' && !F.formFile) { toast('작성한 양식을 올리세요 — 2단계'); return; }
+        if (F.mode === 'form' && !F.formFile) { toast('작성한 파일을 올리세요 — 2단계'); return; }
         var hz = F.hazards.filter(function (h) {
             return String(h.name || '').trim() && String(h.action || '').trim();
         });
