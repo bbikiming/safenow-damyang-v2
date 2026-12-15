@@ -690,9 +690,9 @@
         };
         try {
             (D.assessments() || []).forEach(a => {
-                const href = 'rsk-list.html?year=' + a.year;
-                (a.history || []).forEach(h => push(h.at, own, h.type, a.year + '년 정기 위험성평가', href));
-                (a.depts || []).forEach(dp => push(dp.reportAt, dp.deptId, 'SUBMIT', a.year + '년 정기 위험성평가',
+                const href = D.asmtHref ? D.asmtHref(a) : 'rsk-list.html?year=' + a.year;
+                (a.history || []).forEach(h => push(h.at, own, h.type, a.title || (a.year + '년 정기 위험성평가'), href));
+                (a.depts || []).forEach(dp => push(dp.reportAt, dp.deptId, 'SUBMIT', a.title || (a.year + '년 정기 위험성평가'),
                     href + '&dept=' + encodeURIComponent(dp.deptId)));
             });
             (D.improvements() || []).forEach(m => {
@@ -702,7 +702,7 @@
                     href = 'rsk-occ.html' + (o ? '?year=' + o.year : '');
                 } else {
                     const a = D.assessmentOf ? D.assessmentOf(m.assessment_id) : null;
-                    href = 'rsk-list.html' + (a ? '?year=' + a.year + '&dept=' + encodeURIComponent(m.dept_id) : '');
+                    href = a ? D.asmtHref(a, '&dept=' + encodeURIComponent(m.dept_id)) : 'rsk-list.html';
                 }
                 const subj = (m.hazard && m.hazard.name) || m.hazard_risk_factor || '개선조치';
                 (m.history || []).forEach(h => push(h.at, m.dept_id, h.type, subj, href));

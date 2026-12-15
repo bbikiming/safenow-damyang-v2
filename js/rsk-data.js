@@ -29,7 +29,7 @@
      *       안전관리자 검토파일(occ.reviewFile) · 개선조치 완료일·전자서명 추가. 시드 변경 시 버전 범프. */
     /* r13 (2026-11-13) — 운영 기록형 예시 자료: 2024·2025 정기평가 8단계 완료 기록 · 수시 2025 4건/2026 10건 ·
      *       개선조치 34건(진행 7 · 기한 경과 2). 2026 정기평가는 등록하지 않는다. r12 — 시설물 3상태 연결. */
-    var SKEY = 'damyangRskV2r20';   /* r20 (2026-12-14 QA) — 예시 결과 공문 생산등록번호·관련 문구 · r19 (2026-12-14) — 부서 요청 공문(설문·조치·추가)을 걷었다(예시 요청 공문 · 연계 번호 제거) · 수시평가 작성 방식(양식/직접) · 결과 공문 기안함 전송 · r18 (2026-11-16) — 근로자 공유 기록을 거뒀다(예시 이력 포함) · r17 — 입력 완료 기록·예시 이력에서 참여 근로자를 뺐다(결정 D-6 거둠) · r15 (2026-11-13) — D-1·D-3·D-4·D-6: 종결·추가 요청·생성 뒤 고치기·근로자 공유 */
+    var SKEY = 'damyangRskV2r21';   /* r21 (2026-12-15 통화) — 정기평가 상반기·하반기(half) · r20 (2026-12-14 QA) — 예시 결과 공문 생산등록번호·관련 문구 · r19 (2026-12-14) — 부서 요청 공문(설문·조치·추가)을 걷었다(예시 요청 공문 · 연계 번호 제거) · 수시평가 작성 방식(양식/직접) · 결과 공문 기안함 전송 · r18 (2026-11-16) — 근로자 공유 기록을 거뒀다(예시 이력 포함) · r17 — 입력 완료 기록·예시 이력에서 참여 근로자를 뺐다(결정 D-6 거둠) · r15 (2026-11-13) — D-1·D-3·D-4·D-6: 종결·추가 요청·생성 뒤 고치기·근로자 공유 */
 
     /* ================= 스토어 ================= */
     var db = null;
@@ -119,10 +119,10 @@
             assessments: [
                 {
                     id: "RA-2025-01",
-                    year: 2025,
+                    year: 2025, half: "H1",
                     type: "REGULAR",
                     status: "COMPLETED",
-                    title: "2025년 정기 위험성평가",
+                    title: "2025년 상반기 정기 위험성평가",
                     createdAt: "2025-03-27",
                     surveyDue: "2025-04-25",
                     targetId: "",
@@ -171,10 +171,10 @@
                 },
                 {
                     id: "RA-2024-01",
-                    year: 2024,
+                    year: 2024, half: "H1",
                     type: "REGULAR",
                     status: "COMPLETED",
-                    title: "2024년 정기 위험성평가",
+                    title: "2024년 상반기 정기 위험성평가",
                     createdAt: "2024-03-20",
                     surveyDue: "2024-04-19",
                     targetId: "",
@@ -1934,10 +1934,20 @@
     }
 
     /* ================= 위험성평가 (정기) ================= */
-    function assessments(year) {
+    /* 정기평가는 반기마다 한 건이다(2026-12-15 임영준 주무관 통화 — «상반기와 하반기를 나눠서».
+       내용·절차는 두 반기가 같다). half 가 없는 옛 기록은 상반기로 읽는다. */
+    var HALF_LABEL = { H1: '상반기', H2: '하반기' };
+    function normHalf(h) { return h === 'H2' ? 'H2' : 'H1'; }
+    function halfOf(a) { return normHalf(a && a.half); }
+    function halfLabel(a) { return HALF_LABEL[halfOf(a)]; }
+    function asmtName(a) { return a ? a.year + '년 ' + halfLabel(a) + ' 정기 위험성평가' : ''; }
+    function asmtHref(a, extra) { return 'rsk-list.html?year=' + ((a && a.year) || '') + (a ? '&half=' + halfOf(a) : '') + (extra || ''); }
+    function assessments(year, half) {
         var d = load();
-        return d.assessments.filter(function (a) { return a.type === 'REGULAR' && (!year || a.year === year); })
-            .sort(function (a, b) { return b.year - a.year || (a.id < b.id ? 1 : -1); });
+        return d.assessments.filter(function (a) {
+                return a.type === 'REGULAR' && (!year || a.year === year) && (!half || halfOf(a) === normHalf(half));
+            })
+            .sort(function (a, b) { return b.year - a.year || (halfOf(b) < halfOf(a) ? -1 : halfOf(b) > halfOf(a) ? 1 : 0) || (a.id < b.id ? 1 : -1); });
     }
     function assessmentOf(id) { var d = load(); for (var i = 0; i < d.assessments.length; i++) if (d.assessments[i].id === id) return d.assessments[i]; return null; }
     function assessmentYears() {
@@ -1962,9 +1972,9 @@
            점검일은 부서에 알리는 일정이고, 설문 기한은 부서가 작성본을 내야 하는 마감이다. */
         var surveyDue = o.noSurvey ? '' : (o.surveyDue || '');
         var a = {
-            id: 'RA-' + o.year + '-' + String(10 + d.seqAsmt).slice(-2),
-            year: o.year, type: 'REGULAR', status: 'IN_PROGRESS',
-            title: o.year + '년 정기 위험성평가', createdAt: today(), surveyDue: surveyDue,
+            id: 'RA-' + o.year + '-' + normHalf(o.half) + '-' + String(10 + d.seqAsmt).slice(-2),
+            year: o.year, half: normHalf(o.half), type: 'REGULAR', status: 'IN_PROGRESS',
+            title: o.year + '년 ' + HALF_LABEL[normHalf(o.half)] + ' 정기 위험성평가', createdAt: today(), surveyDue: surveyDue,
             /* 설문 단계 없음(2026-12-15) — 외부 용역으로 이미 실시한 평가. 설문조사표 요청 없이 보고서부터 받는다 */
             noSurvey: o.noSurvey ? { at: today(), by: o.by || actorNow() } : null,
             targetId: '', scope: 'ALL', method: '4x4', team: [], worker_participation: false,
@@ -2126,7 +2136,7 @@
             basis: 'osh-36',
             title: '위험성평가 조치기한 재촉 — ' + ((m.hazard && m.hazard.name) || '') +
                 ' (기한 ' + (m.due || m.due_date || '-') + (by ? ' · ' + by : '') + ')',
-            href: aa ? 'rsk-list.html?year=' + (aa.year || '') + '&dept=' + m.dept_id : 'rsk-occ.html',
+            href: aa ? asmtHref(aa.year ? aa : null, '&dept=' + m.dept_id) : 'rsk-occ.html',
             work: 'my-work.html?cat=improve' }));
     }
     function hasFile(name) { return !!(name && (MEMF[name] || fileStore()[name])); }
@@ -2382,9 +2392,9 @@
         /* 완료 체크된 행은 완료 상태로 생긴다 — 그 건도 «완료 확인 요청» 대상이다(확정본 §1-6) */
         var done = ms.filter(function (m) { return m.status === 'DONE'; });
         if (done.length) notify({ toDept: OWNER, toTier: ['staff'], basis: 'osh-36',
-            title: a.year + '년 정기 위험성평가 — ' + deptName(deptId) + ' 개선조치 완료 확인 요청 — ' +
+            title: asmtName(a) + ' — ' + deptName(deptId) + ' 개선조치 완료 확인 요청 — ' +
                 ((done[0].hazard && done[0].hazard.name) || '') + (done.length > 1 ? ' 외 ' + (done.length - 1) + '건' : ''),
-            href: 'rsk-list.html?year=' + a.year + '&confirm=1', work: 'my-work.html' });
+            href: asmtHref(a, '&confirm=1'), work: 'my-work.html' });
     }
     /* «개선조치 담당자 지정» 알림 — 지정·변경 즉시 그 사람에게(본인 지정 제외, SCR-ADMIN-002 §4-1).
        작성표 행(입력 완료 순간) · 조치 카드 [담당자 지정] · 수시 등록이 같은 함수를 부른다. */
@@ -2395,9 +2405,9 @@
         if (!uid || uid === me) return;
         var a = m.assessment_id ? assessmentOf(m.assessment_id) : null;
         notify({ toUids: [uid], basis: 'osh-36',
-            title: (a ? a.year + '년 정기 위험성평가' : '수시 위험성평가') + ' — 개선조치 담당자 지정: ' + ((m.hazard && m.hazard.name) || '') +
+            title: (a ? asmtName(a) : '수시 위험성평가') + ' — 개선조치 담당자 지정: ' + ((m.hazard && m.hazard.name) || '') +
                 ' (조치기한 ' + (m.due || m.due_date || '-') + ')',
-            href: a ? 'rsk-list.html?year=' + a.year + '&dept=' + m.dept_id : 'rsk-occ.html', work: 'my-work.html?cat=improve' });
+            href: a ? asmtHref(a, '&dept=' + m.dept_id) : 'rsk-occ.html', work: 'my-work.html?cat=improve' });
     }
     function undoInputDone(aid, deptId, by) {
         var a = assessmentOf(aid), dp = deptOf(a, deptId);
@@ -2470,8 +2480,8 @@
         var to = inputRemindTo(deptId);
         dp.inputReminds = (dp.inputReminds || []).concat([{ at: nowTs(), by: by, to: to.text }]);
         if (to.uids.length) notify({ toUids: to.uids, basis: 'osh-36',
-            title: a.year + '년 정기 위험성평가 조치 입력 재촉 — 우리 부서 개선조치를 작성표에 적고 [입력 완료]를 눌러 주세요(조치기한 ' + (dp.dueDate || '-') + ' · ' + by + ')',
-            href: 'rsk-list.html?year=' + a.year + '&dept=' + deptId, work: 'my-work.html?cat=risk' });
+            title: asmtName(a) + ' 조치 입력 재촉 — 우리 부서 개선조치를 작성표에 적고 [입력 완료]를 눌러 주세요(조치기한 ' + (dp.dueDate || '-') + ' · ' + by + ')',
+            href: asmtHref(a, '&dept=' + deptId), work: 'my-work.html?cat=risk' });
         pushHistory(aid, { type: 'REMIND', by: by,
             memo: deptName(deptId) + ' 조치 입력 재촉 (조치기한 ' + (dp.dueDate || '-') + ') · 받는 사람 ' + to.text });
         save();
@@ -2572,7 +2582,7 @@
         d.improvements = d.improvements.filter(function (m) { return m.assessment_id !== aid; });
         if (d.docs) d.docs = d.docs.filter(function (x) { return x.aid !== aid; });
         save();
-        return { ok: true, year: a.year };
+        return { ok: true, year: a.year, half: halfOf(a) };
     }
 
     /* D-6 근로자 공유 기록(공유일 · 방법 · 증빙)은 2026-11-16 에 거뒀다 — 지금 운영에 없는 단계이고
@@ -2873,9 +2883,9 @@
             var aa = assessmentOf(m.assessment_id) || {};
             var rd = m.confirm.round || 1;
             notify({ toDept: OWNER, toTier: ['staff'], basis: 'osh-36',
-                title: (aa.year ? aa.year + '년 정기 위험성평가 — ' : '') + deptName(m.dept_id) + ' 개선조치 완료 확인 요청 — ' +
+                title: (aa.year ? asmtName(aa) + ' — ' : '') + deptName(m.dept_id) + ' 개선조치 완료 확인 요청 — ' +
                     ((m.hazard && m.hazard.name) || '') + (rd > 1 ? ' (재제출 ' + rd + '회차)' : ''),
-                href: 'rsk-list.html?year=' + (aa.year || '') + '&confirm=1', work: 'my-work.html' });
+                href: asmtHref(aa.year ? aa : null, '&confirm=1'), work: 'my-work.html' });
         }
         return m;
     }
@@ -2932,9 +2942,9 @@
         var fb = (global.DYADM && global.DYADM.deptContacts) ? global.DYADM.deptContacts(m.dept_id).people.map(function (x) { return x && x.uid; }).filter(Boolean) : null;
         notify(Object.assign(uid ? { toUids: [uid] } : (fb ? { toUids: fb } : { toDept: m.dept_id, toTier: ['staff'] }), {
             basis: 'osh-36',
-            title: (ra.year ? ra.year + '년 정기 위험성평가 — ' : '') + '개선조치 확인 반려 — ' +
+            title: (ra.year ? asmtName(ra) + ' — ' : '') + '개선조치 확인 반려 — ' +
                 ((m.hazard && m.hazard.name) || '') + ' (사유: ' + r + ')',
-            href: 'rsk-list.html?year=' + (ra.year || '') + '&dept=' + m.dept_id, work: 'my-work.html?cat=improve' }));
+            href: asmtHref(ra.year ? ra : null, '&dept=' + m.dept_id), work: 'my-work.html?cat=improve' }));
         return m;
     }
     /* 확인 취소 — 상신 전에만. 잠금 판정은 화면(DYRSKDOC.lockOf)이 하고 여기선 상태만 되돌린다. */
@@ -3361,7 +3371,8 @@
         demoShot: function (kind) { return T[(kind === 'before' ? 'b' : 'a') + '2']; },
         /* 이 세션에 올린 파일 내려받기 (양식 받기 실습) */
         stashFile: stashFile, hasFile: hasFile, downloadFile: downloadFile, remindNotify: remindNotify, notifyOwner: notifyOwner,
-        assessments: assessments, assessmentOf: assessmentOf, assessmentYears: assessmentYears,
+        assessments: assessments, assessmentOf: assessmentOf,
+        halfOf: halfOf, halfLabel: halfLabel, asmtName: asmtName, asmtHref: asmtHref, HALF_LABEL: HALF_LABEL, assessmentYears: assessmentYears,
         addRegular: addRegular, addAssessment: addAssessment, saveAssessment: saveAssessment,
         assessmentProgress: assessmentProgress, deptImpCount: deptImpCount,
         refreshAssessmentStatus: refreshAssessmentStatus, pushHistory: pushHistory,

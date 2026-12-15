@@ -211,11 +211,13 @@
         if (tpl.deptSource === 'RSK' && global.DYRSK) {
             try {
                 var yr = +String(periodKey || today()).slice(0, 4);
-                var a = (global.DYRSK.assessments() || []).filter(function (x) {
-                    return x.type === 'REGULAR' && x.year === yr;
-                })[0];
-                if (a) return (a.depts || []).map(function (d) { return d.deptId; });
-                return [];        /* 평가가 아직 없으면 발행할 대상도 없다 */
+                /* 정기평가는 반기마다 한 건(2026-12-15) — 그 해 두 반기 대상 부서를 합친다 */
+                var seen = {}, out = [];
+                (global.DYRSK.assessments() || []).forEach(function (x) {
+                    if (x.type !== 'REGULAR' || x.year !== yr) return;
+                    (x.depts || []).forEach(function (d) { if (!seen[d.deptId]) { seen[d.deptId] = 1; out.push(d.deptId); } });
+                });
+                return out;       /* 평가가 아직 없으면 발행할 대상도 없다 */
             } catch (e) {}
         }
         var attrs = tpl.scopeAttr || [];
@@ -526,10 +528,24 @@
             if (kind === 'RSK') {
                 var K = global.DYRSK; if (!K) return null;
                 var yr = +String(periodKey).slice(0, 4);
-                var a = (K.assessments() || []).filter(function (x) {
+                /* 정기평가는 반기마다 한 건(2026-12-15) — 그 부서가 대상인 그 해 반기 평가를 모두 본다.
+                   대상인 반기가 하나라도 미완료면 미완료, 어느 반기에도 대상이 아니면 판정 불가(null) */
+                var regs = (K.assessments() || []).filter(function (x) {
                     return x.type === 'REGULAR' && x.year === yr;
-                })[0];
-                if (!a) return false;                          /* 평가가 아직 생성되지 않았다 */
+                });
+                if (!regs.length) return false;                /* 평가가 아직 생성되지 않았다 */
+                var hits = regs.filter(function (x) { return (x.depts || []).some(function (d) { return d.deptId === deptId; }); });
+                if (hits.length > 1) {
+                    var allDone = true;
+                    for (var hi = 0; hi < hits.length; hi++) {
+                        var hdp = hits[hi].depts.filter(function (x) { return x.deptId === deptId; })[0];
+                        var ok = arg === 'survey' ? !!hdp.reportFile
+                            : (function (c) { return !c || c.total === 0 || c.done >= c.total; })(K.deptImpCount(hits[hi].id, deptId));
+                        if (!ok) { allDone = false; break; }
+                    }
+                    return allDone;
+                }
+                var a = hits[0] || regs[0];
                 var dp = (a.depts || []).filter(function (x) { return x.deptId === deptId; })[0];
                 /* 그 회차 대상 부서가 아니면 **완료로 세지 않는다**(null = 판정 불가).
                  * true 를 돌려주면 아무것도 안 한 부서가 완료로 잡혀 회수율이 부풀고,

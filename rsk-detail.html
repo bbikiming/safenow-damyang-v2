@@ -10,9 +10,10 @@
             var q = new URLSearchParams(location.search);
             var id = q.get('id') || '';
             var year = '';
-            var m = /RA-(\d{4})-/.exec(id);
+            var m = /RA-(\d{4})-(H[12]-)?/.exec(id);
             if (m) year = m[1];
-            var url = 'rsk-list.html' + (year ? '?year=' + year : '');
+            /* 반기가 든 식별값(2026-12-15 — 정기평가 상반기·하반기)이면 반기도 넘긴다 */
+            var url = 'rsk-list.html' + (year ? '?year=' + year + (m[2] ? '&half=' + m[2].slice(0, 2) : '') : '');
             location.replace(url);
         })();
     </script>

@@ -49,7 +49,7 @@
             tour: ['RSKTOUR', 'OCCTOUR']
         },
         'rsk-list': {
-            lead: '연 1회 정기 위험성평가를 주관부서가 열고 시스템 요청으로 부서에 설문·조치를 요청합니다. 요청받은 부서가 개선조치를 적고 마치면 주관부서가 확인해 결과 공문(온나라 한 번)으로 마무리합니다.',
+            lead: '상반기·하반기마다 정기 위험성평가를 주관부서가 열고 시스템 요청으로 부서에 설문·조치를 요청합니다. 요청받은 부서가 개선조치를 적고 마치면 주관부서가 확인해 결과 공문(온나라 한 번)으로 마무리합니다.',
             tasks: [
                 { t: '올해 평가 생성하기', go: "RSKLIST && RSKLIST.openWizard && RSKLIST.openWizard()" },
                 { t: '평가 정보 고치기(설문조사표 요청 전)', go: "RSKLIST && RSKLIST.openEdit && RSKLIST.openEdit()" },

@@ -193,7 +193,7 @@
                             due: dp.dueDate || '',
                             status: dp.inputDone ? 'DONE' : 'IN_PROGRESS',
                             dept: dp.deptId, dept_label: D().deptName(dp.deptId),
-                            href: 'rsk-list.html?year=' + a.year + '&dept=' + encodeURIComponent(dp.deptId),
+                            href: D().asmtHref(a, '&dept=' + encodeURIComponent(dp.deptId)),
                             atype: 'menu', action: '작성하러 가기', destLabel: '정기 위험성평가',
                             doneDate: dp.inputDone ? dp.inputDone.at : '', doneBy: dp.inputDone ? (dp.inputDone.by || '') : '',
                             doneText: dp.inputDone ? '입력 완료 · ' + (dp.inputDone.count ? dp.inputDone.count + '건' : '조치 대상 없음') : '',
@@ -224,7 +224,7 @@
                         due: a.surveyDue || dp.inspectDate || '',
                         status: done ? 'DONE' : 'IN_PROGRESS',
                         dept: dp.deptId, dept_label: D().deptName(dp.deptId),
-                        href: 'rsk-list.html?year=' + a.year,
+                        href: D().asmtHref(a),
                         atype: 'rskreport',
                         rsk: { aid: a.id, deptId: dp.deptId, form: f, file: dp.reportFile || '' },
                         doneDate: dp.reportAt || '',
@@ -484,7 +484,7 @@
                         due: '',
                         status: 'IN_PROGRESS',
                         dept: own, dept_label: D().deptName(own),
-                        href: 'rsk-list.html?year=' + a.year + '&confirm=1',
+                        href: D().asmtHref(a, '&confirm=1'),
                         atype: 'menu', action: '확인하러 가기', destLabel: '정기 위험성평가',
                         remind: false
                     });
@@ -557,7 +557,7 @@
                         return;
                     }
                     if (t.kind === 'close') {
-                        push({ id: 'EDU-CLOSE-' + cc.id, title: cc.desc + ' — 참석 확인', sub: '참석을 확인하고 종료해야 집합교육 시간이 인정됩니다', due: t.due, href: det, action: '참석 확인하러 가기', destLabel: '교육 상세' });
+                        push({ id: 'EDU-CLOSE-' + cc.id, title: cc.desc + ' — 집합교육 이수증 등록', sub: '이수증을 올리고 참석자를 확인해야 집합교육 시간이 인정됩니다', due: t.due, href: det, action: '이수증 등록하러 가기', destLabel: '교육 상세' });
                         return;
                     }
                     if (t.kind === 'sign') {

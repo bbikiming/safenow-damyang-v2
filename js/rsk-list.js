@@ -1,7 +1,7 @@
 /* =====================================================================
    rsk-list.js · 정기 위험성평가 목록·상세 통합 (RSK01-L, 재설계 v1.1 §6.1)
    ---------------------------------------------------------------------
-   · 연도 셀렉트 + 전체 완료율 요약 (정기평가는 연 1건 원칙 → 목록·상세 통합)
+   · 연도 셀렉트 + 전체 완료율 요약 (정기평가는 반기마다 1건(2026-12-15) → 목록·상세 통합)
    · 흐름 8단계 (2026-11-11 2차 교육 반영안 — docs/planning/기획-위험성평가·교육-흐름전환-2차교육반영-20261112-v2.md)
        ① 평가 생성 ② 대상 부서·점검일·설문 기한(마법사) ③ 설문조사표 양식 → [설문조사표 요청](시스템 알림, 공문 없음)
        ④ 부서 제출 ⑤ 용역 보고서 + 조치기한 ⑥ 개선 필요 부서 선택 → [조치 요청](시스템 알림, 공문 없음)
@@ -39,8 +39,17 @@
 
     /* 기본 연도 = 기준일(DYV2.today)의 연도 — 화면이 실제 시계나 고정 연도를 보지 않는다(§11) */
     function curYear() { try { return +String(global.DYV2.today()).slice(0, 4); } catch (e) { return new Date().getFullYear(); } }
+    /* 기준일의 반기 — 정기평가는 반기마다 한 건(2026-12-15 통화) */
+    function curHalf() { try { return +String(global.DYV2.today()).slice(5, 7) > 6 ? 'H2' : 'H1'; } catch (e) { return new Date().getMonth() > 5 ? 'H2' : 'H1'; } }
+    /* 연도를 고르면 그 해 등록된 반기 중 늦은 쪽, 없으면 올해는 지금 반기·지난해는 상반기를 연다 */
+    function halfFor(y) {
+        var l = D().assessments(y) || [];
+        if (l.length) return D().halfOf(l[0]);
+        return y === curYear() ? curHalf() : 'H1';
+    }
+    function halfName(y, h) { return y + '년 ' + D().HALF_LABEL[h === 'H2' ? 'H2' : 'H1']; }
     var state = {
-        mount: null, year: curYear(), tab: 'depts',
+        mount: null, year: curYear(), half: curHalf(), tab: 'depts',
         reviewOpen: {}, /* 검수 화면 부서별 접힘 상태 { deptId: true } */
         fromFacil: null, /* 시설물 위험도에서 넘어온 시설물 {no, name} — 부서 입력 첫 항목에 한 번 쓴다 */
         reqSel: null,    /* 조치 요청 부서 선택 {aid, sel:{deptId:true}} — 요청을 보내면 비운다 */
@@ -87,7 +96,7 @@
     }
     /* 확인 대기 건만 모아 한 화면에서 처리 — 부서를 건너다니지 않는다 */
     function openConfirmQueue() {
-        var a = (D().assessments(state.year) || [])[0]; if (!a) return;
+        var a = current(); if (!a) return;
         if (!global.IMPCARD) return;
         IMPCARD.open({
             key: 'confirm:' + a.id,
@@ -242,7 +251,7 @@
                '아래는 대상 부서의 진행 상황'이라고 쓰면 없는 것을 가리키게 된다 */
             var scoped = global.DYROLE.scope && global.DYROLE.scope() !== 'all';
             why = '<b>' + esc(p.deptName || '') + '</b>' + josa(p.deptName, '은', '는') + ' ' +
-                  esc(a.year) + '년 평가 <b>대상 부서가 아닙니다</b>' +
+                  esc(halfName(a.year, a.half)) + ' 평가 <b>대상 부서가 아닙니다</b>' +
                   (scoped ? '.' : ' — 아래는 대상 부서의 진행 상황입니다.');
         } else if (closed) {
             why = (p.tier === 'staff' ? '내 부서' : '소속 부서') + ' 진행 결과는 위 <b>진행 상황</b>에서 확인하세요.';
@@ -431,7 +440,7 @@
         var W = function (text) { return { wait: text }; };
         var F = function (text) { return { wait: text, fin: true }; };   /* 끝난 상태 — «기다리는 중»이 아니다 */
         if (canManage()) {
-            if (!a) return T('.rl-empty [data-tour="rsk-create"]', state.year + '년 정기평가를 생성합니다 — 대상 부서 · 점검일 · 설문 제출 기한');
+            if (!a) return T('.rl-empty [data-tour="rsk-create"]', halfName(state.year, state.half) + ' 정기평가를 생성합니다 — 대상 부서 · 점검일 · 설문 제출 기한');
             if (a.status !== 'COMPLETED' || cfmLeft(a)) {
                 var st = stageOf(a), sp = D().surveyProgress(a.id);
                 if (!D().surveyRequested(a) && !D().surveySkipped(a)) return (sp.total && sp.done === sp.total)
@@ -538,7 +547,7 @@
     }
     function render() {
         renderBody();
-        try { markNow((D().assessments(state.year) || [])[0] ? D().assessmentOf((D().assessments(state.year) || [])[0].id) : null); } catch (e) {}
+        try { markNow(current() ? D().assessmentOf(current().id) : null); } catch (e) {}
     }
     function renderBody() {
         if (!state.mount) return;
@@ -549,7 +558,7 @@
         if (thisYear && years.indexOf(thisYear) === -1) years.push(thisYear);
         years.sort(function (a, b) { return b - a; });
 
-        var a = (D().assessments(state.year) || [])[0];
+        var a = current();
 
         var head = renderToolbar(years, a);
 
@@ -559,7 +568,7 @@
             state.mount.innerHTML = head + fromFacilNote(null) +
                 '<div class="v2-empty rl-empty">' +
                     '<div class="rl-empty-icon">📄</div>' +
-                    '<div class="rl-empty-title">' + state.year + '년 정기 위험성평가가 등록되지 않았습니다</div>' +
+                    '<div class="rl-empty-title">' + halfName(state.year, state.half) + ' 정기 위험성평가가 등록되지 않았습니다</div>' +
                     '<div class="rl-empty-steps">' +
                         '<span class="rl-empty-step">① 대상 부서 선정</span>' +
                         '<span class="rl-empty-arrow">→</span>' +
@@ -584,7 +593,7 @@
            전 부서를 보는 계정(군수·재난안전과)은 대상 여부와 무관하게 전체를 본다. */
         if (notTargetView(a)) {
             state.mount.innerHTML = head + fromFacilNote(a) +
-                '<div class="rl-ro" role="note">우리 부서는 ' + esc(a.year) + '년 정기 위험성평가 대상이 아닙니다.</div>';
+                '<div class="rl-ro" role="note">우리 부서는 ' + esc(D().asmtName(a)) + ' 대상이 아닙니다.</div>';
             return;
         }
 
@@ -617,14 +626,14 @@
                 ? '<button type="button" class="btn btn-primary" data-tour="rsk-create" onclick="RSKLIST.openWizard()">＋ 정기평가 생성</button>'
                 : '<span style="font-size:var(--fs-12);color:var(--text-gray);">재난안전과 담당자가 생성하면 여기에 표시됩니다</span>';
         } else if (!shownClosed(a)) {
-            right = '<span style="font-size:var(--fs-12);color:var(--text-gray);">정기평가는 연 1회 등록 원칙</span>' +
+            right = '<span style="font-size:var(--fs-12);color:var(--text-gray);">정기평가는 반기마다 1건 — 상반기·하반기 절차는 같습니다</span>' +
                 /* 설문조사표 요청 전에는 부서에 간 것이 없어 고치고 지울 수 있다(D-4). 보낸 뒤에는 버튼이 없다 */
                 ((canManage() && D().infoEditable(a))
                     ? ' <button type="button" class="btn btn-outline btn-sm" onclick="RSKLIST.openEdit()">평가 정보 수정</button>' +
                       ' <button type="button" class="btn btn-outline btn-sm" onclick="RSKLIST.openDelete()">평가 삭제</button>'
                     : '');
         } else {
-            right = '<span class="chip-mini st-done">' + esc(a.year) + '년 평가 완료 (' + esc(a.completed_at || '') + ')</span>';
+            right = '<span class="chip-mini st-done">' + esc(halfName(a.year, a.half)) + ' 평가 완료 (' + esc(a.completed_at || '') + ')</span>';
         }
         /* 예시 데이터 되돌리기 — 세션 데이터 초기화 후 빈 상태로 복귀 (DYRSK.reset 재활용).
            '조회 전용'이라 안내해 놓고 전 부서 데이터를 날리는 버튼을 남겨 두면 안내가 거짓이 된다.
@@ -638,9 +647,25 @@
                     '<select class="form-select" onchange="RSKLIST.setYear(+this.value)">' +
                         years.map(function (y) { return '<option value="' + y + '"' + (y === state.year ? ' selected' : '') + '>' + y + '년</option>'; }).join('') +
                     '</select>' +
+                    halfSeg() +
                 '</div>' +
                 '<div class="rl-tb-right">' + right + resetBtn + '</div>' +
             '</div>';
+    }
+
+    /* 상반기·하반기 고르기 — 반기마다 평가가 따로 있다. 고르기 전에 그 반기 상태를 함께 보인다
+       (어느 반기가 비었는지 눌러 보지 않고 안다). */
+    function halfSeg() {
+        return '<span class="cmp-seg" role="group" aria-label="반기">' +
+            ['H1', 'H2'].map(function (h) {
+                var x = (D().assessments(state.year, h) || [])[0];
+                var st = !x ? '미등록' : (shownClosed(D().assessmentOf(x.id) || x) ? '완료' : '진행 중');
+                var on = state.half === h;
+                return '<button type="button" class="cmp-seg-btn' + (on ? ' is-on' : '') + '" aria-pressed="' + on + '"' +
+                    ' onclick="RSKLIST.setHalf(\'' + h + '\')">' + D().HALF_LABEL[h] +
+                    ' <span style="font-weight:var(--fw-regular);opacity:.85;">· ' + st + '</span></button>';
+            }).join('') +
+        '</span>';
     }
 
     /* 예시 데이터 되돌리기 — 확인 후 sessionStorage 위험성평가 데이터 초기화 */
@@ -663,7 +688,7 @@
         V().closeModal();
         state.tab = 'depts';
         state.reviewOpen = {};
-        state.year = curYear();
+        state.year = curYear(); state.half = curHalf();
         /* 투어 커서도 함께 되돌린다 — 데이터만 지우면 패널이 "9. 결재 결과 수신"을
            가리킨 채 남아, 두 번째 시연이 마지막 단계에서 시작하는 것처럼 보인다.
            stop() 이 커서·고정 관점을 함께 푼다(다음 start() 가 1단계부터 잡는다). */
@@ -1051,7 +1076,7 @@
     }
 
     /* 현재 연도의 평가 (설문조사표 핸들러 공통 진입점) */
-    function current() { return (D().assessments(state.year) || [])[0]; }
+    function current() { return (D().assessments(state.year, state.half) || [])[0]; }
 
     /* ===== 보고서 첨부·교체 (개선 건수 확인 단계) — 파일만 갱신, 작성 내역은 건드리지 않는다 ===== */
     function openReportAttach() {
@@ -1480,7 +1505,7 @@
         /* 유해위험요인은 조치 요청을 받은 부서가 입력한다 — 시설물은 그 부서가 다음에 추가하는 항목에 붙는다 */
         var mine = global.DYROLE && global.DYROLE.deptId ? global.DYROLE.deptId() : '';
         var why = !a
-            ? state.year + '년 정기평가가 아직 없습니다. 조치 요청을 받은 부서가 유해위험요인을 입력할 때 이 시설물이 붙습니다.'
+            ? halfName(state.year, state.half) + ' 정기평가가 아직 없습니다. 조치 요청을 받은 부서가 유해위험요인을 입력할 때 이 시설물이 붙습니다.'
             : (a.status === 'COMPLETED')
                 ? '이 평가는 끝났습니다 — 다음 해 평가에서 이 시설물을 지정합니다.'
             : (mine && canWriteReview(mine)) || (canManage() && writingDepts(a).length)
@@ -1724,7 +1749,8 @@
     }
 
     function setTab(t) { state.tab = t; render(); }
-    function setYear(y) { state.year = y; state.tab = 'depts'; state.reviewOpen = {}; render(); }
+    function setYear(y) { state.year = y; state.half = halfFor(y); state.tab = 'depts'; state.reviewOpen = {}; state.reqSel = null; state.more = null; render(); }
+    function setHalf(h) { state.half = h === 'H2' ? 'H2' : 'H1'; state.tab = 'depts'; state.reviewOpen = {}; state.reqSel = null; state.more = null; render(); }
 
     /* =============== 보고서 업로드·취소·검수 상호작용 =============== */
     /* 통합 보고서 첨부 — 여기서도 실제 파일을 고른다(구: 파일명 자동 생성). */
@@ -1734,7 +1760,7 @@
     var NO_SURVEY = '설문 단계 없이 만든 평가입니다 — 설문조사표 요청을 보내지 않습니다.';
     function uploadReport() {
         if (!canManage()) { denyToast(); return; }
-        var a = (D().assessments(state.year) || [])[0]; if (!a) return;
+        var a = current(); if (!a) return;
         if (!reportOpen(a)) { toast(REPORT_WAIT); return; }
         /* 보고서와 조치기한을 한 창에서 받는다(2차 교육 반영안 ⑤) — 부서가 기한을 알고 일하게 */
         var rows = (a.depts || []).map(function (dp) {
@@ -1760,7 +1786,7 @@
         Array.prototype.forEach.call(document.querySelectorAll('.rl-rep-due'), function (el) { el.value = v; });
     }
     function doUploadReport() {
-        var a = (D().assessments(state.year) || [])[0]; if (!a) return;
+        var a = current(); if (!a) return;
         /* 첨부는 아직 보고서가 없을 때만 — 작성·전달 뒤에 다시 올리면 작성표가 비워진다 */
         if (!manageGate(a, stageOf(a) === 'NONE', '이미 통합 보고서가 첨부되어 있습니다 — 다시 올리려면 [보고서 취소] 후 첨부하세요.')) return;
         if (!manageGate(a, reportOpen(a), REPORT_WAIT)) return;
@@ -1787,7 +1813,7 @@
     /* 보고서 취소 — 조치 요청 전에만. 부서에 간 것이 없으므로 보고서와 기한만 풀린다 */
     function clearReport() {
         if (!canManage()) { denyToast(); return; }
-        var a = (D().assessments(state.year) || [])[0]; if (!a) return;
+        var a = current(); if (!a) return;
         V().openModal('보고서 취소',
             '<p style="font-size:var(--fs-13);">보고서 첨부와 부서별 조치기한을 지웁니다.</p>' +
             '<div class="check-notice" style="margin-top:10px;">아직 조치 요청을 보내지 않아 부서에 간 것은 없습니다.</div>',
@@ -1913,7 +1939,7 @@
         var a = current(); var t = a && reqTarget(kind, a.id); if (!t) return;
         /* 저장 함수에도 진입과 같은 판정 — 전역 호출로 뚫리지 않게 */
         if (!canManage()) { denyToast(); return; }
-        var ids = reqDeptIds(t), by = remindBy(), y = a.year;
+        var ids = reqDeptIds(t), by = remindBy(), nm = D().asmtName(a);
         var push = function (id, title, href) {
             if (global.DYLayout && DYLayout.ntfPush) DYLayout.ntfPush({
                 cat: 'risk', catLabel: '위험성평가', toUids: contactUids(id), basis: 'osh-36',
@@ -1926,7 +1952,7 @@
             var sp = D().surveyProgress(a.id);
             if (!sp.total || sp.done < sp.total) { toast('설문조사표 양식이 없는 부서가 있습니다.'); return; }
             D().sendSurveyRequest(a.id, null, by);
-            ids.forEach(function (id) { push(id, y + '년 정기 위험성평가 — 유해위험요인 설문조사표 제출 요청(기한 ' + (a.surveyDue || '-') + ')', 'rsk-list.html?year=' + y); });
+            ids.forEach(function (id) { push(id, nm + ' — 유해위험요인 설문조사표 제출 요청(기한 ' + (a.surveyDue || '-') + ')', D().asmtHref(a)); });
         } else if (kind === 'X') {
             var g = D().moreOpen(a); if (!g.ok) { toast(g.why); return; }
             if (!ids.length) { toast('추가로 요청할 부서를 1곳 이상 고르세요.'); return; }
@@ -1934,7 +1960,7 @@
             if (ids.some(function (id) { return !dues[id] || pastDate(dues[id]); })) { toast('조치기한이 없거나 지난 부서가 있습니다.'); return; }
             var rx = D().requestMore(a.id, ids, dues, null, by);
             if (rx && rx.error) { toast(rx.error); return; }
-            ids.forEach(function (id) { push(id, y + '년 정기 위험성평가 — 개선조치 요청(추가): 보고서를 보고 유해위험요인·조치 내용을 입력하세요(기한 ' + (dues[id] || '-') + ')', 'rsk-list.html?year=' + y + '&dept=' + id); });
+            ids.forEach(function (id) { push(id, nm + ' — 개선조치 요청(추가): 보고서를 보고 유해위험요인·조치 내용을 입력하세요(기한 ' + (dues[id] || '-') + ')', D().asmtHref(a, '&dept=' + id)); });
             state.more = null;
         } else {
             if (!manageGate(a, stageOf(a) === 'REVIEW', '조치 요청은 보고서 등록 뒤 한 번 보냅니다.')) return;
@@ -1942,7 +1968,7 @@
             if (!D().requestAction(a.id, ids, null, by)) { toast('조치기한이 없거나 지난 부서가 있어 보내지 않았습니다.'); return; }
             ids.forEach(function (id) {
                 var dp = (a.depts || []).filter(function (x) { return x.deptId === id; })[0] || {};
-                push(id, y + '년 정기 위험성평가 — 개선조치 요청: 보고서를 보고 유해위험요인·조치 내용을 입력하세요(기한 ' + (dp.dueDate || '-') + ')', 'rsk-list.html?year=' + y + '&dept=' + id);
+                push(id, nm + ' — 개선조치 요청: 보고서를 보고 유해위험요인·조치 내용을 입력하세요(기한 ' + (dp.dueDate || '-') + ')', D().asmtHref(a, '&dept=' + id));
             });
             state.reqSel = null;
         }
@@ -1957,7 +1983,7 @@
     }
     function reviewSet(deptId, i, k, v) {
         if (!canWriteReview(deptId)) { denyToast(deptId); return; }
-        var a = (D().assessments(state.year) || [])[0]; if (!a) return;
+        var a = current(); if (!a) return;
         var before = D().validDeptRows ? D().validDeptRows(a, deptId).length : 0;
         D().reviewSet(a.id, deptId, i, k, v);
         /* 입력 칸은 다시 그리지 않는다(쓰던 칸의 포커스를 지킨다) — 다만 유효 행 수가 바뀌면 «n건 작성»과
@@ -1977,13 +2003,13 @@
     }
     function reviewDel(deptId, i) {
         if (!canWriteReview(deptId)) { denyToast(deptId); return; }
-        var a = (D().assessments(state.year) || [])[0]; if (!a) return;
+        var a = current(); if (!a) return;
         D().reviewDel(a.id, deptId, i);
         render();
     }
     function reviewAdd(deptId) {
         if (!canWriteReview(deptId)) { denyToast(deptId); return; }
-        var a = (D().assessments(state.year) || [])[0]; if (!a) return;
+        var a = current(); if (!a) return;
         D().reviewAdd(a.id, deptId);
         /* 시설물 위험도에서 넘어왔으면 새 행에 그 시설물을 미리 채운다 —
            담당자가 방금 고른 시설물을 다시 찾게 하지 않는다. 한 번만 쓰고 비운다. */
@@ -2259,8 +2285,8 @@
         state.inDoneFor = '';
         if (global.DYLayout && DYLayout.ntfPush) DYLayout.ntfPush({
             cat: 'risk', catLabel: '위험성평가', toDept: OWNER_DEPT, toTier: ['staff'], basis: 'osh-36',
-            title: a.year + '년 정기 위험성평가 — ' + D().deptName(deptId) + ' 조치 입력 완료(' + (r.inputDone.count ? r.inputDone.count + '건' : '조치 대상 없음') + ')',
-            href: 'rsk-list.html?year=' + a.year + '&dept=' + deptId, work: 'my-work.html'
+            title: D().asmtName(a) + ' — ' + D().deptName(deptId) + ' 조치 입력 완료(' + (r.inputDone.count ? r.inputDone.count + '건' : '조치 대상 없음') + ')',
+            href: D().asmtHref(a, '&dept=' + deptId), work: 'my-work.html'
         });
         toast('입력 완료 · ' + (r.inputDone.count ? '개선조치 ' + r.inputDone.count + '건이 만들어졌습니다 — 조치를 마치면 [개선조치 완료 처리]에서 사진 · 완료일을 올립니다' : '조치 대상 없음') + ' · 재난안전과에 알렸습니다');
         render();
@@ -2288,7 +2314,7 @@
         if (global.DYROLE && global.DYROLE.inScope && !global.DYROLE.inScope(deptId)) {
             toast('소속 부서 소관이 아닙니다.'); return;
         }
-        var a = (D().assessments(state.year) || [])[0]; if (!a) return;
+        var a = current(); if (!a) return;
         var dp = (a.depts || []).find(function (x) { return x.deptId === deptId; });
         if (!dp) return;
         if (!global.IMPCARD) { toast('개선조치 상세 모듈을 불러오지 못했습니다.'); return; }
@@ -2372,7 +2398,7 @@
     function remindDept(deptId) {
         if (!inScopeDept(deptId)) { toast('소속 부서 소관이 아닙니다.'); return; }
         if (!canRemindDept(deptId)) { toast(REMIND_DENY); return; }
-        var a = (D().assessments(state.year) || [])[0]; if (!a) return;
+        var a = current(); if (!a) return;
         var ms = D().improvementsFor(a.id, deptId).filter(function (m) { return D().isOverdue(m); });
         if (!ms.length) { toast('기한초과 항목이 없습니다.'); return; }
         ms.forEach(function (m) {
@@ -2400,11 +2426,11 @@
     /* =============== 생성 마법사 (단일 모달, STEP 교체) =============== */
     function openWizard() {
         if (!canManage()) { denyToast(); return; }
-        var year = state.year;
-        var dup = D().assessments(year);
+        var year = state.year, half = state.half;
+        var dup = D().assessments(year, half);
         if (dup.length) {
-            V().openModal(year + '년 정기평가 이미 존재',
-                '<p style="font-size:13px;">이미 <b>' + year + '년 정기 위험성평가</b>가 등록되어 있습니다.<br>다른 연도로 셀렉트를 바꿔서 생성하세요.</p>',
+            V().openModal(halfName(year, half) + ' 정기평가 이미 존재',
+                '<p style="font-size:13px;">이미 <b>' + halfName(year, half) + ' 정기 위험성평가</b>가 등록되어 있습니다.<br>위에서 다른 반기나 연도를 골라 생성하세요.</p>',
                 '<button type="button" class="btn btn-primary" onclick="DYV2.closeModal()">확인</button>');
             return;
         }
@@ -2415,7 +2441,7 @@
         /* 설문조사표 단계는 마법사에서 제외 — 생성 후 목록에서 공통/부서별로 첨부한다.
          * (설문조사표 확정이 늦어져 부서 선정·점검일자 통보까지 막히던 문제를 끊는다) */
         W = {
-            step: 1, year: year,
+            step: 1, year: year, half: half,
             deptSel: deptSel,     /* {deptId: true} — 기본값 전체선택 */
             deptDates: {},        /* {deptId: 'YYYY-MM-DD'} */
             bulkDate: '',
@@ -2436,7 +2462,7 @@
         if (!D().infoEditable(a)) { toast(infoLocked(a)); return; }
         var sel = {}, dates = {};
         (a.depts || []).forEach(function (dp) { sel[dp.deptId] = true; dates[dp.deptId] = dp.inspectDate || ''; });
-        W = { step: 1, year: a.year, editId: a.id, deptSel: sel, deptDates: dates, bulkDate: '',
+        W = { step: 1, year: a.year, half: D().halfOf(a), editId: a.id, deptSel: sel, deptDates: dates, bulkDate: '',
               surveyDue: a.surveyDue || '', origDue: a.surveyDue || '', noSurvey: D().surveySkipped(a), candidates: D().deptCandidates() };
         renderWizard();
     }
@@ -2469,11 +2495,11 @@
         V().closeModal();
         if (r && r.error) { toast(r.error); render(); return; }
         state.reqSel = null; state.more = null; state.tab = 'depts';
-        toast(r.year + '년 정기 위험성평가를 지웠습니다 — 다시 생성할 수 있습니다');
+        toast(halfName(r.year, r.half) + ' 정기 위험성평가를 지웠습니다 — 다시 생성할 수 있습니다');
         render();
     }
     function renderWizard() {
-        V().openModal(W.year + '년 정기평가 ' + (W.editId ? '정보 수정' : '생성 마법사'), wizardBody(), wizardFoot());
+        V().openModal(halfName(W.year, W.half) + ' 정기평가 ' + (W.editId ? '정보 수정' : '생성 마법사'), wizardBody(), wizardFoot());
     }
     function wizardBody() {
         var stepBar =
@@ -2624,9 +2650,9 @@
     }
     function doCreate() {
         if (!W || !canManage()) { V().closeModal(); denyToast(); return; }
-        /* 마법사를 연 뒤 같은 연도가 생겼으면(다른 탭 등) 두 번 만들지 않는다 — 연 1회 원칙 */
-        if ((D().assessments(W.year) || []).length) {
-            V().closeModal(); toast(W.year + '년 정기 위험성평가가 이미 있습니다.'); render(); return;
+        /* 마법사를 연 뒤 같은 반기가 생겼으면(다른 탭 등) 두 번 만들지 않는다 — 반기마다 1건 */
+        if ((D().assessments(W.year, W.half) || []).length) {
+            V().closeModal(); toast(halfName(W.year, W.half) + ' 정기 위험성평가가 이미 있습니다.'); render(); return;
         }
         /* 저장에도 진입과 같은 판정 — 마법사 밖에서 doCreate 를 불러도 지난 기한으로 만들지 않는다 */
         if (!W.noSurvey && (!W.surveyDue || pastDate(W.surveyDue))) { toast(PAST_DUE('설문조사표 제출 기한')); return; }
@@ -2635,9 +2661,9 @@
         var deptsPayload = selIds.map(function (id) {
             return { deptId: id, inspectDate: W.deptDates[id] || '', surveyFile: '' };
         });
-        var a = D().addRegular({ year: W.year, depts: deptsPayload, surveyAll: '', surveyDue: W.noSurvey ? '' : W.surveyDue, noSurvey: !!W.noSurvey, by: remindBy() });
+        var a = D().addRegular({ year: W.year, half: W.half, depts: deptsPayload, surveyAll: '', surveyDue: W.noSurvey ? '' : W.surveyDue, noSurvey: !!W.noSurvey, by: remindBy() });
         V().closeModal();
-        toast('정기평가 생성 · ' + selIds.length + '개 부서 — ' + (W.noSurvey ? '설문 단계 없음 · [보고서 첨부]로 용역 보고서와 조치기한을 올리세요' : '설문조사표 양식을 붙이고 [설문조사표 요청]을 보내세요'));
+        toast(halfName(W.year, W.half) + ' 정기평가 생성 · ' + selIds.length + '개 부서 — ' + (W.noSurvey ? '설문 단계 없음 · [보고서 첨부]로 용역 보고서와 조치기한을 올리세요' : '설문조사표 양식을 붙이고 [설문조사표 요청]을 보내세요'));
         state.tab = 'depts';
         state.reviewOpen = {};
         render();
@@ -2653,6 +2679,9 @@
         var q = new URLSearchParams(location.search);
         var yr = q.get('year');
         if (yr) state.year = +yr;
+        /* 반기는 주소의 half 를 따르고, 없으면 그 해 등록된 반기(옛 주소 호환) */
+        var hf = q.get('half');
+        state.half = (hf === 'H1' || hf === 'H2') ? hf : halfFor(state.year);
         /* 시설물 위험도(SCR-FAC-003)에서 [평가 착수]로 넘어오면 시설물번호가 함께 온다.
            종전에는 year 만 읽어 넘어온 시설물이 화면에서 그대로 사라졌다 —
            버튼은 눌리는데 아무 일도 안 일어나는 상태였다.
@@ -2670,7 +2699,7 @@
         /* 내 할일의 «완료 확인 대기»에서 넘어오면 확인 대기 목록을 곧바로 연다(기획확인 4차 3-5).
            확인할 사람이 아니거나 대기 건이 없으면 열지 않는다 — 목록 화면 그대로가 맞는 답이다. */
         if (q.get('confirm') === '1' && canManage()) {
-            var a0 = (D().assessments(state.year) || [])[0];
+            var a0 = current();
             var cc = a0 && D().confirmCount ? D().confirmCount(a0.id) : null;
             if (cc && (cc.wait || cc.returned)) openConfirmQueue();
             return;
@@ -2680,14 +2709,14 @@
            그 부서가 그 해 대상이 아니거나 조회 범위 밖이면 열지 않는다 — 목록 화면 그대로가 맞는 답이다. */
         var qd = q.get('dept');
         if (qd) {
-            var a1 = (D().assessments(state.year) || [])[0];
+            var a1 = current();
             var inScope = !global.DYROLE || !global.DYROLE.inScope || global.DYROLE.inScope(qd);
             if (a1 && inScope && (a1.depts || []).some(function (x) { return x.deptId === qd; }) && !canWriteReview(qd)) openDept(qd);
         }
     }
 
     global.RSKLIST = {
-        init: init, setYear: setYear, setTab: setTab,
+        init: init, setYear: setYear, setHalf: setHalf, setTab: setTab,
         resetDemo: resetDemo, doResetDemo: doResetDemo,
         /* 2026-11-13 결정 — D-4 생성 뒤 고치기·지우기 · D-1 종결 · D-2 입력 재촉 · D-3 추가 요청 · D-6 근로자 공유·참여 근로자는 2026-11-16 거둠 */
         openEdit: openEdit, openDelete: openDelete, doDelete: doDelete,

@@ -467,7 +467,7 @@
             global.DYLayout.ntfPush({
                 cat: 'risk', catLabel: '위험성평가', toDept: (global.DYROLE && global.DYROLE.OWNER_DEPT) || 'safety', toTier: ['staff'],
                 title: D().deptName(r.dept_id) + ' 개선조치 기한 연장 — ' + ((r.hazard && r.hazard.name) || '') + ' → ' + patch.due + ' (사유: ' + why + ')',
-                href: 'rsk-list.html?year=' + (aa.year || '') + '&dept=' + r.dept_id, work: 'my-work.html'
+                href: global.DYRSK.asmtHref(aa.year ? aa : null, '&dept=' + r.dept_id), work: 'my-work.html'
             });
         }
         V().closeModal();

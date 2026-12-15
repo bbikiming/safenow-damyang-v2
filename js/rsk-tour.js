@@ -21,7 +21,9 @@
     var PREF_DEPT = ['water', 'env'];
 
     function year() { return +String(V().today()).slice(0, 4); }
-    function A() { var l = D().assessments(year()) || []; return l[0] || null; }
+    /* 정기평가는 반기마다 한 건 — 안내는 기준일의 반기 평가를 따라간다(2026-12-15) */
+    function half() { return +String(V().today()).slice(5, 7) > 6 ? 'H2' : 'H1'; }
+    function A() { var l = D().assessments(year(), half()) || []; return l[0] || null; }
 
     /* 시연 대상 부서 — 하드코딩하지 않고 **실제 대상 부서에서 고른다**.
        발표자가 마법사에서 물순환사업소를 안 골랐어도 투어가 죽지 않아야 한다.
@@ -72,7 +74,7 @@
                 'STEP2 설문 제출 기한 · 점검일자 [일괄 적용] → [생성]'
             ],
             desc: '대상 부서와 부서별 점검일자, 설문 제출 기한을 정합니다. 생성만으로는 부서에 아무것도 가지 않습니다 — 점검일과 기한은 다음 단계의 설문조사표 요청에 실려 갑니다.',
-            script: '연 1회 정기 위험성평가를 시스템에서 한 건으로 엽니다. 종전에는 부서별로 공문과 엑셀을 따로 돌렸습니다.',
+            script: '반기마다 정기 위험성평가를 시스템에서 한 건으로 엽니다(상반기·하반기 절차는 같습니다). 종전에는 부서별로 공문과 엑셀을 따로 돌렸습니다.',
             modalGuide: '대상 부서가 많으면 뒤에서 <b>결과 공문 기안 조건(전 부서 확인 완료)</b>을 채우느라 끝까지 가지 못합니다. 한 곳만 남기세요.',
             modalAction: { label: '연습용으로 물순환사업소만 선택', fn: 'RSKTOUR.pickDemoDept()' },
             actionLabel: '정기평가 생성 열기',
@@ -231,7 +233,7 @@
             action: function () {
                 var a = A(), d = dp();
                 if (!global.RSKLIST || !a) return;
-                if (d && d.request && !d.inputDone) { location.href = 'rsk-list.html?year=' + a.year; return; }   /* 작성표는 화면에 있다 */
+                if (d && d.request && !d.inputDone) { location.href = D().asmtHref(a); return; }   /* 작성표는 화면에 있다 */
                 global.RSKLIST.openDept(demoDept());
             },
             done: function () {
@@ -323,8 +325,8 @@
 
     var T = global.DYTOUR.define({
         key: 'rsk', ns: 'RSKTOUR', skey: 'dy-tour-rsk-v1', steps: STEPS, ownerPersona: 'staff', pageLabels: { 'rsk-list.html': '정기 위험성평가', 'my-work.html': '내 할일' },
-        kicker: function () { return year() + ' 정기 위험성평가'; },
-        flowTitle: function () { return year() + '년 정기 위험성평가 — 전체 흐름 ' + STEPS.length + '단계'; },
+        kicker: function () { return year() + ' ' + D().HALF_LABEL[half()] + ' 정기 위험성평가'; },
+        flowTitle: function () { return year() + '년 ' + D().HALF_LABEL[half()] + ' 정기 위험성평가 — 전체 흐름 ' + STEPS.length + '단계'; },
         flowNote: function () {
             var R = global.DYROLE;
             if (R && R.inScope && !R.inScope(demoDept())) {

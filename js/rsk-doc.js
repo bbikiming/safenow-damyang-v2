@@ -458,7 +458,7 @@
 
               '<div class="rskdoc-block"><label class="form-label" for="rskdoc-title">제목 <span class="rskdoc-req">*</span></label>' +
                 '<input type="text" class="form-input" id="rskdoc-title" value="' + esc(F.title) + '"' +
-                  ' placeholder="예: 2026년 정기 위험성평가 개선조치 완료 확인 결과 통보">' +
+                  ' placeholder="예: 2026년 하반기 정기 위험성평가 개선조치 완료 확인 결과 통보">' +
                 '<p class="file-hint">제목·본문은 <b>직접 입력</b>합니다. 시스템이 문장을 만들지 않습니다.</p></div>' +
 
               '<div class="rskdoc-block"><label class="form-label" for="rskdoc-to">수신</label>' +
