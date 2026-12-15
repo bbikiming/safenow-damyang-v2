@@ -337,7 +337,7 @@
                 '<td>' + esc(h.by || '') + '</td><td>' + esc(h.at || '') + ' ~ ' + esc(h.endedAt || '') + '</td></tr>';
         }).join('');
         V().openModal('수시 위험성평가 양식 관리',
-            '<p style="font-size:var(--fs-13);line-height:1.6;margin:0 0 10px;">부서가 «양식에 작성해 올리기»를 고르면 여기 올린 <b>현행 양식</b>을 내려받아 작성합니다. ' +
+            '<p style="font-size:var(--fs-13);line-height:1.6;margin:0 0 10px;">부서가 «양식에 작성해 올리기»를 고르면 여기 올린 <b>현행 양식</b>을 내려받아 쓸 수 있습니다(안전관리자가 작성해 준 파일을 바로 올려도 됩니다). ' +
                 '새로 올리면 판이 바뀌고 이전 판은 아래 이력으로 남습니다 — 이미 등록된 건은 작성한 판이 그대로 기록됩니다.</p>' +
             cur +
             '<div class="roc-modal-row" style="margin-top:12px;"><label class="form-label">' + (f ? '새 판 올리기' : '양식 올리기') + '</label>' +
