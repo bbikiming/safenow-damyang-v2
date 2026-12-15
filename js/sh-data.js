@@ -1130,7 +1130,7 @@
         };
         hcFuSync(r);
         var rows = hcFindingRows(r), left = hcFuPending(r).length;
-        pushHist(r, '사후관리 조치 기록 (' + (rows.length - left) + '/' + rows.length + '명)');
+        pushHist(r, '사후관리 조치 기록' + (left ? '' : ' — 전원 기록'));   /* 인원수 없음(SCR-HEX-002) */
         save();
         return { r: r, allDone: before > 0 && left === 0 };
     }
@@ -1465,7 +1465,7 @@
             /* 결과표 받은 날은 노동관서 보고 기한(§210④ 받은 날 + 30일)의 시작점이라 보고 소견이 있을 때만 받는다 */
             r.received = r.laborReport ? (opts.received || TODAY) : '';
             pushHist(r, '검진 실시 완료 (수검 ' + r.examinedCount + '/' + r.targetCount + (r.received ? ' · 결과표 받은 날 ' + r.received : '') + ')'
-                + (r.followupNeeded ? ' · 사후관리 대상' : '') + (r.laborReport ? ' · 노동관서 보고 대상' + (hcFindingRows(r).length ? ' ' + hcFindingRows(r).length + '명' : '') : ''));
+                + (r.followupNeeded ? ' · 사후관리 대상' : '') + (r.laborReport ? ' · 노동관서 보고 대상' : ''));   /* 이력에는 소견 인원수를 싣지 않는다(SCR-HEX-002 — 작은 부서에서 수가 사람을 가리킨다) */
         } else if (hcUnexamined(r) > 0 && r.targets && opts.examinedKeys) {
             /* 명단이 있으면 추가검진은 받은 사람을 체크한다 — 늘리기만 한다 */
             var before = r.examinedCount;

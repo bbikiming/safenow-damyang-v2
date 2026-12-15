@@ -314,7 +314,7 @@
                 '<input type="text" class="form-input" id="we-n-vendor" placeholder="예: (주)한국산업보건환경연구원"></div>' +
             '<div class="ri-modal-row" style="margin-bottom:12px;display:flex;gap:var(--sp-3);flex-wrap:wrap;">' +
                 '<div style="flex:1 1 160px;"><label class="form-label" for="we-n-planned">측정 예정일 <span style="color:var(--status-danger-fg)">*</span></label>' +
-                    '<input type="date" class="form-input" id="we-n-planned" value="' + S().addDays(S().TODAY, 14) + '"></div>' +
+                    '<input type="date" class="form-input" id="we-n-planned" min="' + S().TODAY + '" value="' + S().addDays(S().TODAY, 14) + '"></div>' +
                 '<div style="flex:1 1 140px;"><label class="form-label" for="we-n-time">방문 시간 <span style="color:var(--status-danger-fg)">*</span></label>' +
                     '<input type="time" class="form-input" id="we-n-time" value="10:00"></div></div>' +
             /* 현장 담당자 — 측정기관을 현장에서 맞는 그 부서 사람. 고른 부서 구성원만(ORGPICK memberUid · rootId) */
