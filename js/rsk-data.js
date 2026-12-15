@@ -2534,7 +2534,7 @@
     var INFO_LOCKED = '설문조사표 요청을 보낸 뒤에는 평가 정보를 고치거나 지울 수 없습니다.';
     function updateRegular(aid, o) {
         var a = assessmentOf(aid);
-        if (!infoEditable(a)) return { error: INFO_LOCKED };
+        if (!infoEditable(a)) return { error: surveySkipped(a) ? '용역 보고서를 올린 뒤에는 평가 정보를 고치거나 지울 수 없습니다.' : INFO_LOCKED };
         o = o || {};
         var list = (o.depts || []).filter(function (x) { return x && x.deptId; });
         if (!list.length) return { error: '1개 이상 부서를 선택하세요.' };
@@ -2566,7 +2566,7 @@
     }
     function removeRegular(aid) {
         var a = assessmentOf(aid);
-        if (!infoEditable(a)) return { error: INFO_LOCKED };
+        if (!infoEditable(a)) return { error: surveySkipped(a) ? '용역 보고서를 올린 뒤에는 평가 정보를 고치거나 지울 수 없습니다.' : INFO_LOCKED };
         var d = load();
         d.assessments = d.assessments.filter(function (x) { return x.id !== aid; });
         d.improvements = d.improvements.filter(function (m) { return m.assessment_id !== aid; });

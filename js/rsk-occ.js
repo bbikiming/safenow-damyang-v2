@@ -316,6 +316,7 @@
         if (!o) return;
         if (!inScope(o)) { toast('조회 범위 밖 부서 건입니다.'); return; }
         if (o.status === 'REVIEWED') { toast('검토가 끝난 건의 작성본은 바꾸지 않습니다 — 검토파일을 해제한 뒤 바꿉니다.'); return; }
+        if (!canRegister()) { toast('작성본은 부서 담당자가 바꿉니다 — 관리·감독 계층은 조회만 합니다.'); return; }
         if (!canReplace(o)) { toast(D().deptName(o.deptId) + ' 작성본은 그 부서 담당자가 바꿉니다.'); return; }
         REP = { id: id, file: null };
         renderReplace(o);

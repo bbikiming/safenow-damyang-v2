@@ -1187,9 +1187,10 @@
         var excluded = allDepts.length - visible.length;
 
         var rows = visible.map(function (dp) { return deptRow(a, dp, asking); }).join('');
-        if (!rows) rows = '<tr><td colspan="' + (asking ? 7 : 8) + '" style="text-align:center;color:var(--text-gray);padding:24px;">' +
+        if (!rows) rows = '<tr><td colspan="' + ((asking ? 7 : 8) - (D().surveySkipped(a) ? 2 : 0)) + '" style="text-align:center;color:var(--text-gray);padding:24px;">' +
             (allDepts.length ? '조치 대상 부서가 없습니다. 지적사항이 있는 부서가 발견되지 않았습니다.' : '선정된 부서가 없습니다.') + '</td></tr>';
 
+        var svHead = D().surveySkipped(a) ? '' : '<th>설문조사표 양식</th><th>설문조사표 제출본</th>';
         /* 추가 조치 요청(D-3) — 조치 요청 뒤 «지적사항 없음»으로 닫힌 부서에 평가당 한 번 */
         var mo = D().moreOpen(a);
         var excludedNote = excluded > 0
@@ -1206,8 +1207,8 @@
                 (asking ? '<p style="font-size:var(--fs-12);color:var(--text-gray);margin:0 0 8px;">개선이 필요한 부서를 <b>요청</b>에 체크하고 조치기한을 확인한 뒤 [조치 요청]을 보냅니다. 체크하지 않은 부서는 «지적사항 없음»으로 완료됩니다.</p>' : '') +
                 '<div class="rl-table-scroll"><table class="rl-dept-table"><thead><tr>' +
                     /* 요청 단계에는 개선건수·관리가 늘 비어 있어 그 두 칸 대신 «요청» 칸을 둔다 */
-                    (asking ? '<th style="width:56px;">요청</th><th>부서</th><th>점검일</th><th>설문조사표 양식</th><th>설문조사표 제출본</th><th>조치기한</th><th>상태</th>'
-                            : '<th>부서</th><th>점검일</th><th>설문조사표 양식</th><th>설문조사표 제출본</th><th>개선건수</th><th>조치기한</th><th>상태</th><th>관리</th>') +
+                    (asking ? '<th style="width:56px;">요청</th><th>부서</th><th>점검일</th>' + svHead + '<th>조치기한</th><th>상태</th>'
+                            : '<th>부서</th><th>점검일</th>' + svHead + '<th>개선건수</th><th>조치기한</th><th>상태</th><th>관리</th>') +
                 '</tr></thead><tbody>' + rows + '</tbody></table></div>' +
                 excludedNote +
             '</div>';
@@ -1377,8 +1378,8 @@
                 ' aria-label="' + esc(name) + ' 조치 요청" onchange="RSKLIST.reqToggle(\'' + dp.deptId + '\', this.checked)"></td>' : '') +
             '<td class="rl-dept-name">' + esc(name) + '</td>' +
             '<td>' + esc(dp.inspectDate || '-') + '</td>' +
-            '<td>' + surveyCell + '</td>' +
-            '<td>' + reportCell + '</td>' +
+            /* 설문 단계 없는 평가(2026-12-15)는 설문 두 칸을 그리지 않는다 — 늘 «-»인 칸은 «안 냈다»로 읽힌다 */
+            (D().surveySkipped(a) ? '' : '<td>' + surveyCell + '</td>' + '<td>' + reportCell + '</td>') +
             (asking ? '' : '<td>' + impCell + '</td>') +
             '<td>' + dueCell + '</td>' +
             '<td><span class="chip-mini ' + stCls + '">' + stLbl + '</span>' +
@@ -2427,10 +2428,12 @@
      * 설문조사표 요청을 보내기 전에는 부서에 간 것이 없으므로 같은 마법사로 대상 부서·점검일·설문 기한을
      * 고치고, 평가를 지울 수 있다. 판정은 DYRSK.infoEditable 한 곳(저장 함수도 다시 본다). 보낸 뒤에는 버튼이 없다. */
     var INFO_LOCKED = '설문조사표 요청을 보낸 뒤에는 평가 정보를 고치거나 지울 수 없습니다.';
+    /* 설문 단계 없는 평가는 보고서가 잠그는 시점이다(2026-12-15) */
+    function infoLocked(a) { return D().surveySkipped(a) ? '용역 보고서를 올린 뒤에는 평가 정보를 고치거나 지울 수 없습니다.' : INFO_LOCKED; }
     function openEdit() {
         if (!canManage()) { denyToast(); return; }
         var a = current(); if (!a) return;
-        if (!D().infoEditable(a)) { toast(INFO_LOCKED); return; }
+        if (!D().infoEditable(a)) { toast(infoLocked(a)); return; }
         var sel = {}, dates = {};
         (a.depts || []).forEach(function (dp) { sel[dp.deptId] = true; dates[dp.deptId] = dp.inspectDate || ''; });
         W = { step: 1, year: a.year, editId: a.id, deptSel: sel, deptDates: dates, bulkDate: '',
@@ -2440,7 +2443,7 @@
     function doEdit() {
         if (!W || !W.editId || !canManage()) { V().closeModal(); denyToast(); return; }
         var a = D().assessmentOf(W.editId);
-        if (!D().infoEditable(a)) { V().closeModal(); toast(INFO_LOCKED); render(); return; }
+        if (!D().infoEditable(a)) { V().closeModal(); toast(infoLocked(a)); render(); return; }
         var ids = Object.keys(W.deptSel).filter(function (k) { return W.deptSel[k]; });
         var r = D().updateRegular(W.editId, { depts: ids.map(function (id) { return { deptId: id, inspectDate: W.deptDates[id] || '' }; }),
             surveyDue: W.surveyDue, by: remindBy() });
@@ -2453,10 +2456,10 @@
     function openDelete() {
         if (!canManage()) { denyToast(); return; }
         var a = current(); if (!a) return;
-        if (!D().infoEditable(a)) { toast(INFO_LOCKED); return; }
+        if (!D().infoEditable(a)) { toast(infoLocked(a)); return; }
         V().openModal('평가 삭제',
             '<p style="font-size:var(--fs-13);line-height:1.6;"><b>' + esc(a.title) + '</b>' + josa(a.title, '을', '를') + ' 지웁니다. 대상 부서 ' + (a.depts || []).length + '개 · 점검일 · 설문 제출 기한 · 붙인 양식이 함께 사라지고 <b>되돌릴 수 없습니다</b>.</p>' +
-            '<div class="check-notice" style="margin-top:10px;">아직 부서에 요청을 보내지 않아 부서에 간 것은 없습니다. 지운 뒤 같은 해 평가를 다시 생성할 수 있습니다.</div>',
+            '<div class="check-notice" style="margin-top:10px;">아직 부서에 요청을 보내지 않아 간 것이 없습니다. 지운 뒤 같은 해 평가를 다시 생성할 수 있습니다.</div>',
             '<button type="button" class="btn btn-secondary" onclick="DYV2.closeModal()">취소</button>' +
             '<button type="button" class="btn btn-primary" onclick="RSKLIST.doDelete(\'' + esc(a.id) + '\')">삭제</button>');
     }
