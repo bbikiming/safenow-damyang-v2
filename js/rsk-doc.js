@@ -531,10 +531,13 @@
         var p = persona();
         var out = src.docType === '외부발송';
         var no = doc && doc.no ? doc.no : '';
-        var noCell = no
-            ? esc(no) + '(' + esc(doc.at ? String(doc.at).slice(0, 10) : D().today()) + ')' +
-              ' <span class="pdf-note">임시 채번 — 실제 번호는 온나라가 부여</span>'
-            : '<span class="pdf-dash">(결재 후 온나라가 부여)</span>';
+        /* 번호 칸 — 결재완료 기록 뒤에는 문서번호(생산등록번호)·결재일, 그 전에는 연계 번호(2026-12-15 «임시 채번» 걷음).
+           결재 상태 창과 같은 말을 쓴다. */
+        var noCell = (doc && doc.regNo)
+            ? esc(doc.regNo) + (doc.approvedAt ? '(' + esc(doc.approvedAt) + ')' : '')
+            : no
+                ? '연계 번호 ' + esc(no) + ' <span class="pdf-note">(문서번호는 결재 후 온나라가 부여)</span>'
+                : '<span class="pdf-dash">(결재 후 온나라가 부여)</span>';
 
         return '<div class="pdf-paper pdf-doc pdf-gm">' +
             /* ① 행정기관명 */
