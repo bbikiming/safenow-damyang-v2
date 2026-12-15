@@ -240,7 +240,8 @@
         var histCard = '<div class="edu-card"><div class="edu-card-title">이력</div><div class="edu-hist">' + hist + '</div></div>';
 
         /* 관리·감독 계층에는 처리 수단 대신 누가 하는지를 밝힌다(담당자에게는 '') */
-        var ro = global.DYROLE && global.DYROLE.readOnlyNote ? global.DYROLE.readOnlyNote('참석자 등록·종료 처리') : '';
+        /* 관리감독자 교육은 재난안전과가 집합교육 이수증을 등록한다 — «담당자 본인이 수행»이 맞지 않아 목록과 같은 안내를 쓴다(2026-12-15) */
+        var ro = sup ? EDUSUP.roNote() : global.DYROLE && global.DYROLE.readOnlyNote ? global.DYROLE.readOnlyNote('참석자 등록·종료 처리') : '';
         state.mount.innerHTML = ro + summary + (sup ? EDUSUP.detailTable(c) : enrollTable) + histCard;
     }
 

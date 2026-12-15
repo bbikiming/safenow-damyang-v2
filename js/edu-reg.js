@@ -412,7 +412,7 @@
             var moveWhy = dateMoveIssue(before, S.sessions);
             if (moveWhy) { toast(moveWhy); return; }
             /* 이수증이 붙은 교육의 일자를 바꾸면 우편교육 순서·연도가 틀어진다 */
-            if (SUP_MODE && E().supCerts({ courseId: F.edit }).length && prevDate !== S.date) { toast('이수증이 등록된 교육은 교육일을 바꾸지 않습니다.'); return; }
+            if (SUP_MODE && (E().supCerts({ courseId: F.edit }).length || (before.groupCert && before.groupCert.file)) && prevDate !== S.date) { toast('이수증이 등록된 교육은 교육일을 바꾸지 않습니다.'); return; }
             if (SUP_MODE && before.status === 'DONE' && String(prevDate).slice(0, 4) !== String(S.date).slice(0, 4)) { toast('종료한 교육은 다른 해로 옮기지 않습니다.'); return; }
             var oldT = SUP_MODE ? E().supRoster(before) : [];
             /* 진행 중인 집합교육의 일시·장소를 바꾸면 대상 부서에 «변경 안내» 알림이 간다(공문 없음 — 2026-11-23) */
@@ -663,7 +663,7 @@
         if (c.status !== 'OPEN') return '종료한 교육은 지우지 않습니다.';
         if (E().enrolls(c.id).length) return '부서가 참석자 등록부를 올린 교육은 지우지 않습니다 — 부서 기록이 함께 사라집니다.';
         if (E().isGroupCourse(c) && E().courseTargetDepts(c).some(function (dp) { return E().noAttendOf(c.id, dp); })) return '«참석자 없음»으로 끝낸 부서가 있는 교육은 지우지 않습니다 — 부서 기록이 함께 사라집니다.';
-        if (E().supCerts({ courseId: c.id }).length) return '이수증이 등록된 교육은 지우지 않습니다.';
+        if (E().supCerts({ courseId: c.id }).length || (c.groupCert && c.groupCert.file)) return '이수증이 등록된 교육은 지우지 않습니다.';
         if (c.trip || (c.signSheet && c.signSheet.file)) return '출장 결과 보고서나 서명부를 올린 교육은 지우지 않습니다.';
         return '';
     }
