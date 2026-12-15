@@ -339,7 +339,7 @@
                 '새로 올리면 판이 바뀌고 이전 판은 아래 이력으로 남습니다 — 이미 등록된 건은 작성한 판이 그대로 기록됩니다.</p>' +
             cur +
             '<div class="roc-modal-row" style="margin-top:12px;"><label class="form-label">' + (f ? '새 판 올리기' : '양식 올리기') + '</label>' +
-                V().uploadDrop('<b>양식 파일을 끌어다 놓거나 눌러서 선택</b>', null, { pick: 'RSKOCC.onPickForm', hint: true }) +
+                V().uploadDrop('<b>양식 파일을 끌어다 놓거나 눌러서 선택</b>', null, { pick: 'RSKOCC.onPickForm', hint: true, profile: 'occform' }) +
                 '<p class="file-hint">양식에 <b>안전관리자 확인·서명란</b>을 넣어 두면 검토 서명을 같은 파일로 받습니다.</p></div>' +
             (rows ? '<div class="roc-modal-row"><label class="form-label">이전 판</label>' +
                 '<div class="roc-table-scroll"><table class="table-figma table-compact"><thead><tr><th style="width:56px;">판</th><th>파일</th><th>올린 사람</th><th>사용 기간</th></tr></thead><tbody>' + rows + '</tbody></table></div></div>' : ''),
@@ -569,7 +569,7 @@
         var filled = F.formFile
             ? '<div class="roc-filled"><span class="chip-status success chip-sm">올림</span> <b>' + esc(F.formFile.name) + '</b>' +
                 ' <button type="button" class="roc-link" onclick="RSKOCC.clearFilled()">빼기</button></div>'
-            : V().uploadDrop('<b>작성한 양식을 끌어다 놓거나 눌러서 선택</b>', null, { pick: 'RSKOCC.onPickFilled', hint: true });
+            : V().uploadDrop('<b>작성한 양식을 끌어다 놓거나 눌러서 선택</b>', null, { pick: 'RSKOCC.onPickFilled', hint: true, profile: 'occform' });
         return '<div class="roc-mode-sec">' +
             '<div class="roc-step"><span class="roc-step-no">1</span><div class="roc-step-body"><b>양식 내려받기</b>' +
                 '<div class="roc-files">' + esc(f ? f.name : '') + ' · v' + esc(f ? f.ver : '') + ' · ' + esc(f ? f.at : '') + '</div>' +

@@ -432,6 +432,9 @@
         /* 용역 보고서 — 정기 위험성평가의 용역 통합 보고서 칸만 쓴다(2026-11-10). 외부 용역 보고서가
            수백 쪽이라 20MB 를 넘는다(2026 보고서 755쪽 · 24MB). 형식·개수는 일반 증빙과 같고 용량만 다르다. */
         report: { formats: FILE_LIMITS.formats, extensions: FILE_LIMITS.extensions, maxMB: 30, maxCount: FILE_LIMITS.maxCount },
+        /* 수시 위험성평가 양식 — 재난안전과 현행 양식 · 부서 작성본 두 칸만 쓴다(2026-12-15 확정).
+           한 건에 양식 한 벌이라 1개만 받는다. 형식·용량은 일반 증빙과 같다. */
+        occform: { formats: FILE_LIMITS.formats, extensions: FILE_LIMITS.extensions, maxMB: FILE_LIMITS.maxMB, maxCount: 1 },
     };
     function limitsOf(profile) { return FILE_PROFILES[profile] || FILE_LIMITS; }
     /* 업로드 영역 하단에 붙이는 안내 문구 HTML — profile 을 주지 않으면 일반 증빙 */
