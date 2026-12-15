@@ -3,7 +3,7 @@
    ---------------------------------------------------------------------
    정본: docs/planning/기획-관리감독자정기교육-우편교육·이수증·이수현황연계-20261201-v1.md
    목록(EDUR)·상세(EDURD)가 관리감독자 교육일 때 쓴다: 작년 산업재해 줄 · 사람 고르기 · 우편교육 탭 ·
-   참석 확인(종료·정정) · 이수증 등록. 판정·저장은 전부 DYEDU(supStatus 등) 한 곳이다.
+   집합교육 이수증 등록(= 종료 · 정정, 이수증 파일 + 참석자) · 사람별 이수증 등록. 판정·저장은 전부 DYEDU(supStatus 등) 한 곳이다.
    로드: edu-data → edu-filter → edu-form → edu-sup → 화면 모듈
    ===================================================================== */
 (function (global) {
@@ -288,14 +288,15 @@
     function clearCourse() { M.course = ''; refresh(); }
     function mailHref(y, courseId) { return 'edu-sup.html?tab=mail&year=' + y + (courseId ? '&course=' + encodeURIComponent(courseId) : ''); }
 
-    /* ===== 참석 확인 — 종료 · 정정 ===== */
+    /* ===== 집합교육 이수증 등록 — 종료 · 정정 ===== */
     var A = null;
     function openAttend(cid) {
         var c = E().courseOf(cid), why = c ? E().supAttendIssue(c, []) : '교육을 찾을 수 없습니다.';
         /* 빈 목록으로 묻는 것은 사람·때 판정만 — 이수증 검사는 저장할 때 본다 */
-        if (why && !/이수증/.test(why)) { toast(why); return; }
+        if (why && !/이수증이 있습니다/.test(why)) { toast(why); return; }
         var legacy = {}; E().enrolls(cid).forEach(function (e) { e.workerIds.forEach(function (w) { legacy[w] = 1; }); });
-        A = { cid: cid, done: c.status === 'DONE', reason: '', why: '', rows: E().supRoster(c).map(function (id) {
+        var gc = c.groupCert && c.groupCert.file ? { file: c.groupCert.file, fid: c.groupCert.fid || '', size: c.groupCert.size || null, saved: true } : null;
+        A = { cid: cid, done: c.status === 'DONE', reason: '', why: '', cert: gc, rows: E().supRoster(c).map(function (id) {
             var w = E().workerOf(id), gone = !w || !w.active;
             return { id: id, name: w ? w.name : id, dept: w ? E().deptName(w.deptId) : '', gone: gone,
                      on: !gone && (c.status === 'DONE' ? !!legacy[id] : true), h: legacy[id] ? E().supAttendHours(c, id) : c.hours };
@@ -309,33 +310,47 @@
     }
     function attSync() { attCap(); var n = A.rows.filter(function (r) { return r.on; }).length, el = document.getElementById('esa-n'); if (el) el.innerHTML = attText(n); }
     function attText(n) { return '참석 <b>' + n + '명</b>에게 집합교육 시간을 인정합니다' + (A.rows.length - n ? ' · 불참 <b>' + (A.rows.length - n) + '명</b>은 다음 집합교육에서 다시 고릅니다.' : '.'); }
+    /* 집합교육 이수증 등록 = 종료(2026-12-15 2차 통화 — «참석 확인 버튼을 이름을 집합교육 이수증 등록으로 … 첨부 파일 첨부해놓고 … 참석자 등록까지»).
+       이수증 파일 하나 + 참석자 표를 한 창에서 받는다. 참석자 표를 지우지 않는 이유 — 참석한 사람이 정해져야 우편교육 대상이 나온다 */
+    function attPick(items) { attCap(); var k = items && items[0] ? FORM().keep(items[0]) : null; if (k && A) { A.cert = { file: k.name, fid: k.fid, size: k.size }; A.why = ''; } renderAttend(); }
+    function attClear() { attCap(); if (A) A.cert = null; renderAttend(); }
     function renderAttend() {
         var c = E().courseOf(A.cid), n = A.rows.filter(function (r) { return r.on; }).length;
-        V().openModal(A.done ? '참석 확인 정정' : '교육 종료 처리 — 참석 확인',
+        var certRow = '<div class="edu-modal-row"><label class="form-label">집합교육 이수증 ' + (A.done ? '<span class="file-hint">(바꿀 때만)</span>' : '<span style="color:var(--status-danger-fg)">*</span>') + '</label>' +
+            (A.cert ? '<div style="font-size:var(--fs-12);margin-bottom:6px;">' + FORM().fileLink({ name: A.cert.file, fid: A.cert.fid, size: A.cert.size }) +
+                (A.cert.saved ? ' <span class="file-hint">등록된 파일</span>' : '') +
+                ' <button type="button" class="btn btn-sm btn-outline" onclick="EDUSUP.attClear()" aria-label="이수증 파일 빼기">×</button></div>'
+                : V().uploadDrop('<b>집합교육 이수증을 끌어다 놓거나 눌러서 선택</b>', null, { hint: true, pick: 'EDUSUP.attPick' })) +
+            '<p class="file-hint">교육기관이 준 집합교육 이수증 파일 하나를 올립니다. 우편교육 이수증은 우편교육 탭에서 따로 올립니다.</p></div>';
+        V().openModal(A.done ? '집합교육 이수증 · 참석 정정' : '집합교육 이수증 등록',
             '<p style="font-size:var(--fs-13);margin:0 0 8px;"><b>' + esc(c.desc) + '</b> · ' + esc(E().courseDateTime(c)) + ' · ' + c.hours + 'h</p>' +
+            certRow +
+            '<div class="edu-modal-row"><span class="form-label">참석자 <span style="color:var(--status-danger-fg)">*</span></span>' +
             '<p class="file-hint" style="margin:0 0 8px;">안 온 사람은 체크를 풀고, 일찍 나간 사람만 시간을 고칩니다.</p>' +
             '<div class="edu-scroll" style="max-height:320px;overflow-y:auto;"><table class="table-figma table-compact table-nowrap"><thead><tr><th>참석</th><th>이름</th><th>부서</th><th>참석시간</th></tr></thead><tbody>' +
             A.rows.map(function (r, i) {
                 return '<tr><td><input type="checkbox" id="esa-k' + i + '"' + (r.on ? ' checked' : '') + (r.gone ? ' disabled' : '') + ' onchange="EDUSUP.attSync()" aria-label="' + esc(r.name) + ' 참석"></td><td class="edu-name">' + esc(r.name) + (r.gone ? ' <span class="file-hint">퇴직·제외</span>' : '') + '</td><td>' + esc(r.dept) + '</td>' +
                     '<td><input type="number" class="form-input" id="esa-h' + i + '" min="0.1" step="0.1" max="' + c.hours + '" value="' + esc(r.h) + '" style="width:90px;" aria-label="' + esc(r.name) + ' 참석시간"></td></tr>';
             }).join('') + '</tbody></table></div>' +
-            '<div class="check-notice" id="esa-n" style="margin-top:8px;">' + attText(n) + '</div>' +
+            '<div class="check-notice" id="esa-n" style="margin-top:8px;">' + attText(n) + '</div></div>' +
             (c.signSheet && c.signSheet.file ? '' : '<p class="file-hint">서명부를 아직 올리지 않았습니다 — 종료한 뒤에도 할 일로 남습니다.</p>') +
             (A.done ? '<div class="edu-modal-row"><label class="form-label" for="esa-reason">정정 사유 <span style="color:var(--status-danger-fg)">*</span></label><textarea class="form-textarea" id="esa-reason" rows="2">' + esc(A.reason) + '</textarea></div>' : '') +
             (A.why ? '<div class="check-notice" role="alert">' + esc(A.why) + '</div>' : ''),
-            closeFoot(A.done ? '정정' : '종료 처리', 'EDUSUP.saveAttend()'));
+            closeFoot(A.done ? '정정' : '등록', 'EDUSUP.saveAttend()'));
     }
     function saveAttend() {
         attCap(); if (!A) return;
         var c = E().courseOf(A.cid), list = A.rows.filter(function (r) { return r.on; }).map(function (r) { return { id: r.id, hours: +r.h }; });
-        A.why = E().supAttendIssue(c, list) || (A.done && !A.reason ? '정정 사유를 입력하세요.' : '');
+        var cert = A.cert && !A.cert.saved ? A.cert : null;
+        A.why = E().supAttendIssue(c, list, A.done ? cert : (A.cert || null)) || (A.done && !A.reason ? '정정 사유를 입력하세요.' : '');
         if (A.why) { renderAttend(); return; }
-        var done = A.done, r = E().supAttend(A.cid, list, actor(), A.reason);
+        var done = A.done, r = E().supAttend(A.cid, list, actor(), A.reason, cert);
         if (!r) { A.why = '저장하지 못했습니다.'; renderAttend(); return; }
-        E().pushCourseHistory(A.cid, { type: 'STATUS', by: actor(), memo: (done ? '참석 확인 정정 · 사유 ' + A.reason : '교육 종료 처리 · 참석 확인') + ' · 참석 ' + r.present + '명 · 불참 ' + r.absent + '명' });
+        E().pushCourseHistory(A.cid, { type: 'STATUS', by: actor(), memo: (done ? '집합교육 이수증 · 참석 정정 · 사유 ' + A.reason : '집합교육 이수증 등록(교육 종료)') +
+            (cert ? ' · 이수증 ' + cert.file : '') + ' · 참석 ' + r.present + '명 · 불참 ' + r.absent + '명' });
         if (!done) notifyCert(c, list);
         A = null; V().closeModal();
-        toast(done ? '참석 확인을 정정했습니다.' : '교육을 종료했습니다 · 참석 ' + r.present + '명 · 불참 ' + r.absent + '명'); refresh();
+        toast(done ? '집합교육 이수증 · 참석을 정정했습니다.' : '집합교육 이수증을 등록했습니다 · 참석 ' + r.present + '명 · 불참 ' + r.absent + '명'); refresh();
         if (!done && global.EDUTOUR) global.EDUTOUR.onEvent('closed');
     }
     /* 이수증을 올릴 사람에게 — 할 일이 생긴 사람에게만 */
@@ -359,15 +374,16 @@
     /* ===== 상세 — 사람 표 · 버튼 ===== */
     function detailActions(c, open) {
         if (!E().isOwnerStaff() || !E().isGroupCourse(c)) return '';
-        if (c.status === 'OPEN' && open) return ' <button type="button" class="btn btn-primary" onclick="EDUSUP.openAttend(\'' + c.id + '\')">교육 종료 처리</button>';
-        if (c.status === 'DONE') return ' <button type="button" class="btn btn-outline" onclick="EDUSUP.openAttend(\'' + c.id + '\')">참석 확인 정정</button>';
+        if (c.status === 'OPEN' && open) return ' <button type="button" class="btn btn-primary" onclick="EDUSUP.openAttend(\'' + c.id + '\')">집합교육 이수증 등록</button>';
+        if (c.status === 'DONE') return ' <button type="button" class="btn btn-outline" onclick="EDUSUP.openAttend(\'' + c.id + '\')">이수증 · 참석 정정</button>';
         return '';
     }
     function detailTable(c) {
         var y = yearOf(c), need16 = E().supNeed(y) === 16;
         var ids = E().supRoster(c).filter(function (id) { var w = E().workerOf(id); return w && E().canSeePerson(w.deptId); });
-        /* 16시간인 해에는 집합교육 이수증을 받지 않는다 — 남아 있는 것이 있을 때만 열을 둔다 */
-        var showG = !need16 || ids.some(function (id) { return E().certOf(c.id, id, 'GROUP'); });
+        /* 사람별 집합 이수증 열 — 재난안전과가 교육에 집합교육 이수증을 올렸으면(2026-12-15) 사람별로 받지 않는다. 남아 있는 것이 있을 때만 열을 둔다 */
+        var gcert = c.groupCert && c.groupCert.file;
+        var showG = (!need16 && !gcert) || ids.some(function (id) { return E().certOf(c.id, id, 'GROUP'); });
         var rows = ids.map(function (id) {
             var w = E().workerOf(id), st = E().supStatus(w, y), h = E().supAttendHours(c, id);
             var here = st.parentId === c.id;
@@ -377,7 +393,11 @@
                 (showG ? '<td>' + (gc || '-') + '</td>' : '') + (need16 ? '<td>' + (mc || '-') + '</td>' : '') +
                 '<td>' + chip(st.state) + '</td><td class="col-action">' + (here && st.action === 'GROUP' ? certBtn(w, y, st) : '') + '</td></tr>';
         }).join('');
-        return '<div class="edu-card"><div class="edu-card-title">참석자 (' + ids.length + '명)</div>' + (mailLine(c) ? '<p class="file-hint" style="margin:0 0 10px;">' + mailLine(c) + '</p>' : '') + '<div class="edu-scroll"><table class="table-figma table-compact table-nowrap"><thead><tr><th>부서</th><th>이름</th><th>집합교육</th>' + (showG ? '<th>집합 이수증</th>' : '') +
+        /* 교육에 올린 집합교육 이수증 — 여러 사람 이름이 한 파일에 있어 재난안전과 · 군수만 연다(서명부와 같은 기준) */
+        var seeAll = E().isOwnerStaff() || (global.DYROLE && global.DYROLE.scope && global.DYROLE.scope() === 'all');
+        var gline = gcert ? '<p style="font-size:var(--fs-13);margin:0 0 10px;">집합교육 이수증 ' + (seeAll ? FORM().fileLink({ name: c.groupCert.file, fid: c.groupCert.fid, size: c.groupCert.size }) : '<b>등록됨</b>') +
+            ' <span class="file-hint">' + esc(c.groupCert.by || '') + ' · ' + esc(String(c.groupCert.at || '').slice(0, 10)) + '</span></p>' : '';
+        return '<div class="edu-card"><div class="edu-card-title">참석자 (' + ids.length + '명)</div>' + gline + (mailLine(c) ? '<p class="file-hint" style="margin:0 0 10px;">' + mailLine(c) + '</p>' : '') + '<div class="edu-scroll"><table class="table-figma table-compact table-nowrap"><thead><tr><th>부서</th><th>이름</th><th>집합교육</th>' + (showG ? '<th>집합 이수증</th>' : '') +
             (need16 ? '<th>우편 이수증</th>' : '') + '<th>' + y + '년 상태</th><th></th></tr></thead><tbody>' +
             (rows || '<tr><td colspan="' + (5 + (showG ? 1 : 0) + (need16 ? 1 : 0)) + '"><div class="v2-empty">우리 부서 참석자가 없습니다.</div></td></tr>') + '</tbody></table></div></div>';
     }
@@ -390,9 +410,9 @@
         return l.length === 1 ? certBtn(l[0], y, E().supStatus(l[0], y), 'btn-outline') + ' '
             : '<a class="btn btn-outline btn-sm" href="edu-reg-detail.html?id=' + encodeURIComponent(c.id) + '">집합교육 이수증 등록 (' + l.length + '명)</a> ';
     }
-    /* 목록 카드 — 재난안전과: 교육이 끝났으면 [참석 확인] */
+    /* 목록 카드 — 재난안전과: 교육이 끝났으면 [집합교육 이수증 등록](종료 · 2026-12-15 2차 통화) */
     function cardOwnerBtns(c) {
-        return (c.status === 'OPEN' && E().isOwnerStaff() && E().enrollOpen(c) ? '<button type="button" class="btn btn-primary btn-sm" onclick="EDUSUP.openAttend(\'' + c.id + '\')">참석 확인</button> ' : '') + cardCertBtn(c);
+        return (c.status === 'OPEN' && E().isOwnerStaff() && E().enrollOpen(c) ? '<button type="button" class="btn btn-primary btn-sm" onclick="EDUSUP.openAttend(\'' + c.id + '\')">집합교육 이수증 등록</button> ' : '') + cardCertBtn(c);
     }
     function init(fn) {
         onSaved = fn; M.year = M.year || mailYear();
@@ -409,7 +429,7 @@
         pickHtml: pickHtml, pick: pick, pickLeads: pickLeads, pickTodo: pickTodo, remindMail: remindMail, clearCourse: clearCourse, pickFilter: pickFilter, pickIds: pickIds,
         mailPending: mailPending, roNote: roNote, mailTab: mailTab, setM: setM, resetM: resetM,
         openCert: openCert, openReplace: openReplace, certPick: certPick, certClear: certClear, saveCert: saveCert, confirmCancel: confirmCancel, doCancel: doCancel,
-        openAttend: openAttend, attSync: attSync, saveAttend: saveAttend,
+        openAttend: openAttend, attSync: attSync, saveAttend: saveAttend, attPick: attPick, attClear: attClear,
         detailActions: detailActions, detailTable: detailTable, cardCertBtn: cardCertBtn, cardOwnerBtns: cardOwnerBtns, mailLine: mailLine
     };
 })(window);

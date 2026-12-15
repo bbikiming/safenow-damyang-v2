@@ -15,7 +15,7 @@
 
     /* r5 — 2026-07-30 회의: 기타교육 분류를 법정 3유형으로 재정의(구 5종 폐지) ·
      * 첨부 슬롯(file.slot) 도입. 구 etcType 이 남으면 필터·표시가 어긋나므로 버전 범프. */
-    var SKEY = 'damyangEduV1r25';  /* r25 — 관리감독자 집합교육 예시 제목에서 상·하반기 문구 걷음(2026-12-15 통화) · r23 — 관리감독자 정기교육: 우편교육·이수증·작년 산재·고른 사람(2026-12-01 통화) · r22 — 명단의 «구분»·관리감독자 지정일 걷음, 부서 실시 교육 예시 강사를 관리감독자로 (2026-11-30 통화) · r21 — 관리감독자 기타교육 예시 등록자를 그 부서 담당자로 · 인사기록 이관 기록 데이터 계층 가드(11-23 감사) · r20 — 교육 공문 걷음(11-23): 예시 공문·공문 저장소 제거 · 등록부 flow 표시 제거 · r19 — 관리감독자 정기교육 예시 회차 09:30~17:30(8h, 11-17) · r18 — r18 — 엑셀 업로드 걷음(예시 출처 엑셀 → 직접등록, 11-17) ·  r17 — 2차 통화 검토 반영(11-17): 작업내용 변경 미이수 예시를 물순환사업소로 · 등록일(regAt) */
+    var SKEY = 'damyangEduV1r26';  /* r26 — 관리감독자 집합교육 종료 = 집합교육 이수증 등록(교육 한 건에 파일 하나 · groupCert, 2026-12-15 2차 통화) · r25 — 관리감독자 집합교육 예시 제목에서 상·하반기 문구 걷음(2026-12-15 통화) · r23 — 관리감독자 정기교육: 우편교육·이수증·작년 산재·고른 사람(2026-12-01 통화) · r22 — 명단의 «구분»·관리감독자 지정일 걷음, 부서 실시 교육 예시 강사를 관리감독자로 (2026-11-30 통화) · r21 — 관리감독자 기타교육 예시 등록자를 그 부서 담당자로 · 인사기록 이관 기록 데이터 계층 가드(11-23 감사) · r20 — 교육 공문 걷음(11-23): 예시 공문·공문 저장소 제거 · 등록부 flow 표시 제거 · r19 — 관리감독자 정기교육 예시 회차 09:30~17:30(8h, 11-17) · r18 — r18 — 엑셀 업로드 걷음(예시 출처 엑셀 → 직접등록, 11-17) ·  r17 — 2차 통화 검토 반영(11-17): 작업내용 변경 미이수 예시를 물순환사업소로 · 등록일(regAt) */
     /* r16 — 2차 통화(11-16 17:24): 부서 실시 교육 등록 묶음(batchId) · 현업업무(duties) · 작업내용 변경 이력(dutyLog) · 분기 보고 걷음 */
      /* r15 — 공문 저장을 이 스토어로 옮김(docs) · 과정별 공문 흐름(flow 2) · 12월 집합교육 «안내 공문 전» · 4분기 부서 실시 교육 분기 보고 대상 (2026-11-16 임영준 주무관 통화) */
      /* r14 — 주기 전환을 2027-01-01 로 미룸(답신 3-2): 2026 은 개인별 주기 · 독촉 이력(사람·메모)·재난안전과 현업 시드를 그 기준으로 맞춤 (2026-11-13) */
@@ -1874,13 +1874,15 @@
     /* 한 사람의 그해 상태 — 정기교육·상세·이수현황·내 할일·대시보드·확인서가 모두 이것을 읽는다.
        action — 그 부서가 올릴 이수증('MAIL' | 'GROUP' | '') · parentId — 그 이수증이 딸린 집합교육 */
     function supStatus(w, y) {
-        var need = supNeed(y), g = 0, m = 0, old = false, last = null;
+        var need = supNeed(y), g = 0, m = 0, old = false, gcert = false, last = null;
         supRecords(w, y).forEach(function (r) {
             var c = courseOf(r.courseId);
             if (c && c.kind === 'SUP_MAIL') { m += +r.hours || 0; return; }
             g += +r.hours || 0;
             if (c && c.kind === 'SUP_REG') {
                 if (c.supFlow !== 2) old = true;
+                /* 재난안전과가 종료 때 올린 집합교육 이수증(교육 한 건에 한 파일, 2026-12-15 통화) — 참석한 사람의 집합교육 이수증으로 본다 */
+                if (c.groupCert && c.groupCert.file) gcert = true;
                 if (!last || r.date > last.date) last = { id: c.id, date: r.date };
             }
         });
@@ -1888,7 +1890,7 @@
         var mail = need === SUP_FULL ? Math.min(m, SUP_HALF) : 0;
         var credit = round1(g + mail), target = supTarget(w, y);
         /* 증빙 — 그해 이수증(집합·우편). 이 흐름 전에 끝난 교육에는 이수증을 다시 요구하지 않는다 */
-        var cert = old || supCerts({ workerId: w.id }).some(function (x) { return String(x.year) === String(y); });
+        var cert = old || gcert || supCerts({ workerId: w.id }).some(function (x) { return String(x.year) === String(y); });
         var state = !target ? '대상 아님' : g < SUP_HALF ? (g > 0 ? '집합 시간 부족' : '집합교육 전')
             : need === SUP_FULL ? (credit >= SUP_FULL ? '완료' : '우편교육 중')
             : (cert ? '완료' : '이수증 등록 전');
@@ -1928,9 +1930,12 @@
     }
     function supAttendHours(c, workerId) { var e = enrollOfWorker(c.id, workerId); return e ? enrollHours(e, workerId, c.hours) : 0; }
     /* 참석 확인(종료) · 정정 — list: [{ id, hours }] 는 참석한 사람만. 문제 없으면 '' */
-    function supAttendIssue(c, list) {
-        if (!isSupGroup(c) || !isOwnerStaff()) return '참석 확인은 재난안전과 담당자가 합니다.';
-        if (c.status === 'OPEN' ? !enrollOpen(c) : c.status !== 'DONE') return '교육이 끝난 뒤 참석을 확인합니다.';
+    function supAttendIssue(c, list, cert) {
+        if (!isSupGroup(c) || !isOwnerStaff()) return '집합교육 이수증 등록은 재난안전과 담당자가 합니다.';
+        if (c.status === 'OPEN' ? !enrollOpen(c) : c.status !== 'DONE') return '교육이 끝난 뒤 집합교육 이수증을 등록합니다.';
+        /* 집합교육 이수증 — 교육 한 건에 파일 하나(2026-12-15 통화). 처음 등록(종료)할 때는 꼭 받는다.
+           정정할 때는 있던 파일을 그대로 쓰거나 바꾼다 — 이 흐름 전에 끝난 교육은 파일 없이도 정정한다. cert 를 넘기지 않으면 파일은 보지 않는다(창을 열 때) */
+        if (c.status === 'OPEN' && cert !== undefined && !(cert && cert.file)) return '집합교육 이수증 파일을 올려 주세요.';
         var roster = supRoster(c), seen = {};
         for (var i = 0; i < list.length; i++) {
             var x = list[i], w = workerOf(x.id);
@@ -1951,9 +1956,9 @@
         }
         return '';
     }
-    function supAttend(courseId, list, by, reason) {
+    function supAttend(courseId, list, by, reason, cert) {
         var c = courseOf(courseId);
-        if (!c || supAttendIssue(c, list)) return null;
+        if (!c || supAttendIssue(c, list, cert || null)) return null;
         var correcting = c.status === 'DONE', changed = 0;
         if (correcting && !String(reason || '').trim()) return null;
         var depts = {};
@@ -1975,6 +1980,10 @@
                 recordEnrollCompletion(enrolls(c.id).filter(function (e) { return e.deptId === dp; })[0], c.date);
             });
         } finally { supWriting = false; }
+        if (cert && cert.file && !(c.groupCert && c.groupCert.fid && c.groupCert.fid === cert.fid && c.groupCert.file === cert.file)) {
+            c.groupCert = { file: cert.file, fid: cert.fid || '', size: cert.size || null, by: by || '', at: nowTs() };
+            changed++;
+        }
         c.status = 'DONE'; save();
         return { changed: changed, present: list.length, absent: supRoster(c).length - list.length };
     }

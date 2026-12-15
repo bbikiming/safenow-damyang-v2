@@ -89,7 +89,7 @@
             { type: 'search', id: 'er-q', value: state.q, placeholder: SUP_MODE ? '제목·장소 검색' : '제목·강사·장소 검색', on: "EDUR.setF('q', this.value)" }
         ];
         if (tabKey === 'group') fields.push({ type: 'select', id: 'er-st', value: state.st, label: '상태',
-              options: [['', '상태 전체'], ['UPCOMING', '교육 전'], ['ENROLL', SUP_MODE ? '참석 확인 전' : '등록부 받는 중'], ['DONE', '완료']], on: "EDUR.setF('st', this.value)" });
+              options: [['', '상태 전체'], ['UPCOMING', '교육 전'], ['ENROLL', SUP_MODE ? '이수증 등록 전' : '등록부 받는 중'], ['DONE', '완료']], on: "EDUR.setF('st', this.value)" });
         fields = fields.concat([
             { type: 'select', id: 'er-year', value: state.year, label: '연도',
               options: EDUFILTER.yearOptions(all.map(function (c) { return c.date; })), on: "EDUR.setF('year', this.value)" }
@@ -151,7 +151,7 @@
         var stChip = tabKey !== 'group' ? (c.status === 'DONE' ? chip('완료') : chip('진행중'))
             : gs === 'CANCELLED' ? chip('취소', tone('반려'))
             : gs === 'DONE' ? chip('완료')
-            : gs === 'ENROLL' ? chip(SUP_MODE ? '참석 확인 전' : '등록부 받는 중', tone('진행중')) : chip('교육 전', tone('예정'));
+            : gs === 'ENROLL' ? chip(SUP_MODE ? '이수증 등록 전' : '등록부 받는 중', tone('진행중')) : chip('교육 전', tone('예정'));
         if (tabKey === 'self') stChip = '';
         var sessCnt = E().courseSessions(c).length;
         var enrolls = E().enrolls(c.id);
@@ -165,7 +165,7 @@
         var actions = '';
         if (detailHref) {
             actions += groupActions(c, gs);
-            /* [상세 →]는 보조 버튼 — 채운 버튼은 지금 할 일(참석 확인 등) 하나만 둔다(2026-12-15 사용성 점검) */
+            /* [상세 →]는 보조 버튼 — 채운 버튼은 지금 할 일(집합교육 이수증 등록 등) 하나만 둔다(2026-12-15 사용성 점검) */
             actions += '<a class="btn btn-outline btn-sm" href="' + detailHref + '">상세 →</a> ';
         } else {
             /* 자체교육 — «등록 {사람} · {날짜}» · 그 부서 담당자에게만 [등록 취소](언제든, 묶음 전체 — 2026-11-23 D-1).
@@ -306,7 +306,7 @@
             /* 집합교육 — 부서는 교육이 끝난 뒤 참석자 등록부를 올린다. 언제까지인지를 등록할 때 정한다(2026-11-12) */
             /* 관리감독자 — 이수증 등록 기한 칸은 두지 않는다(2026-12-01 사용자 지시). 기한은 그해 12월 31일 하나다 */
             (SUP_MODE && F.mode === 'group'
-                ? (F.canPick ? EDUSUP.pickHtml(F) : '<div class="check-notice">참석자는 교육 상세의 <b>[참석 확인 정정]</b>에서 고칩니다.</div>')
+                ? (F.canPick ? EDUSUP.pickHtml(F) : '<div class="check-notice">참석자는 교육 상세의 <b>[이수증 · 참석 정정]</b>에서 고칩니다.</div>')
                 : F.mode === 'group'
                 ? '<div class="edu-modal-row"><label class="form-label" for="er-enrolldays">참석자 등록부 기한 <span style="color:var(--status-danger-fg)">*</span></label>' +
                     '<div style="display:flex;align-items:center;gap:8px;">마지막 회차가 끝난 뒤 ' +
