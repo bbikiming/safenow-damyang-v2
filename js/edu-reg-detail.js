@@ -136,7 +136,7 @@
                     '<span>구분 <b>' + esc(E().kindLabel(c.kind)) + '</b></span>' +
                     '<span>일정 <b>' + esc(E().courseDateTime(c)) + '</b></span>' +
                     '<span>시간 <b>' + c.hours + 'h</b>' + (sessions.length > 1 ? ' (' + sessions.length + '일 합계)' : '') + '</span>' +
-                    '<span>강사 <b>' + esc(c.instructor || '-') + '</b></span>' +
+                    (E().isSupGroup(c) ? '' : '<span>강사 <b>' + esc(c.instructor || '-') + '</b></span>') +
                     '<span>장소 <b>' + esc(c.place || '-') + '</b></span>' +
                     (sup ? '<span>' + (c.status === 'DONE' ? '참석 <b>' + enrolledCnt : '선택 <b>' + E().supRoster(c).length) + '명</b></span>' : '<span>등록 <b>' + deptCnt + '개 부서 · ' + enrolledCnt + '명</b></span>') +
                     (!sup && c.status === 'OPEN' && due ? '<span>등록 기한 <b>' + esc(due) + '</b>' + (open ? (dueLeft >= 0 ? ' (D-' + dueLeft + ')' : ' (D+' + (-dueLeft) + ' · 기한 지남)') : '') + '</span>' : '') +
@@ -532,7 +532,7 @@
                 ' <button type="button" class="btn btn-sm btn-outline" onclick="EDURD.tripDel(\'' + kind + '\',' + i + ')" aria-label="빼기">×</button></div>'; }).join('');
         };
         V().openModal('출장 결과 보고서 — ' + esc(c.desc),
-            '<div class="edu-modal-row"><label class="form-label">교육 자료 <span style="color:var(--status-danger-fg)">*</span></label>' + list(TR.files, 'files') +
+            '<div class="edu-modal-row"><label class="form-label">교육 자료 <span class="file-hint">(선택)</span></label>' + list(TR.files, 'files') +
                 V().uploadDrop('<b>교육 자료를 끌어다 놓거나 눌러서 선택</b>', null, { hint: true, multiple: true, pick: 'EDURD.tripPickFiles' }) + '</div>' +
             '<div class="edu-modal-row"><label class="form-label">교육 사진 <span style="color:var(--status-danger-fg)">*</span></label>' + list(TR.photos, 'photos') +
                 V().uploadDrop('<b>교육 사진을 끌어다 놓거나 눌러서 선택</b>', null, { hint: true, multiple: true, pick: 'EDURD.tripPickPhotos' }) +
@@ -565,7 +565,7 @@
     function doTrip() {
         tripCap();
         var c = E().courseOf(state.courseId); if (!c || !E().isOwnerStaff()) return;
-        if (!TR.files.length) { toast('교육 자료를 올려 주세요.'); return; }
+        /* 교육 자료는 선택 — 교육 사진만 있으면 저장한다(2026-12-15 임영준 주무관 통화) */
         if (!TR.photos.length) { toast('교육 사진을 올려 주세요.'); return; }
         if (!(+TR.headcount >= 1)) { toast('참석 인원을 1명 이상 적어 주세요.'); return; }
         var edit = !!c.trip;

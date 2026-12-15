@@ -79,14 +79,14 @@
             if (state.year && String(c.date || '').slice(0, 4) !== state.year) return false;
             if (state.month && String(c.date || '').slice(5, 7) !== state.month) return false;
             if (tabKey === 'self' && state.dept && c.deptId !== state.dept) return false;
-            return EDUFILTER.match(state.q, [c.desc, c.instructor, c.place, E().deptName(c.deptId)]);
+            return EDUFILTER.match(state.q, [c.desc, SUP_MODE ? '' : c.instructor, c.place, E().deptName(c.deptId)]);  /* 관리감독자는 강사를 보이지 않으니 검색도 하지 않는다 */
         });
     }
     function filterFields(all, tabKey) {
         /* 상태는 화면에 보이는 칩과 같은 말로 거른다 — 저장값(진행 중·완료) 둘로는 «교육 전»·«등록부 받는 중»을 못 거른다.
            자체교육은 등록하면 끝이라 상태가 하나뿐이다 — 고를 것이 없는 조건은 두지 않는다(교육 공문 걷음, 2026-11-23) */
         var fields = [
-            { type: 'search', id: 'er-q', value: state.q, placeholder: '제목·강사·장소 검색', on: "EDUR.setF('q', this.value)" }
+            { type: 'search', id: 'er-q', value: state.q, placeholder: SUP_MODE ? '제목·장소 검색' : '제목·강사·장소 검색', on: "EDUR.setF('q', this.value)" }
         ];
         if (tabKey === 'group') fields.push({ type: 'select', id: 'er-st', value: state.st, label: '상태',
               options: [['', '상태 전체'], ['UPCOMING', '교육 전'], ['ENROLL', SUP_MODE ? '참석 확인 전' : '등록부 받는 중'], ['DONE', '완료']], on: "EDUR.setF('st', this.value)" });
@@ -180,7 +180,7 @@
             '<div class="edu-course-meta">' +
                 '<span>일시 <b>' + esc(E().courseDateTime(c)) + '</b></span>' +
                 '<span>시간 <b>' + c.hours + 'h</b>' + (sessCnt > 1 ? ' (' + sessCnt + '일 합계)' : '') + '</span>' +
-                '<span>강사 <b>' + esc(c.instructor || '-') + '</b></span>' +
+                (E().isSupGroup(c) ? '' : '<span>강사 <b>' + esc(c.instructor || '-') + '</b></span>') +
                 '<span>장소 <b>' + esc(c.place || '-') + '</b></span>' +
                 /* 자체교육은 늘 한 부서다 — «1개 부서»는 정보가 없다(C-7). 대상자 수만 */
                 (tabKey === 'self' ? '<span>대상자 <b>' + enrolledCnt + '명</b></span>'
@@ -291,9 +291,11 @@
                     deptField('er-deptfield', F.deptId, 'EDUR.pickDept') + '</div>'
                 : '') +
             EDUFORM.renderSessions(F, 'EDUR', { done: F.mode === 'self', simple: SUP_MODE }) +
+            /* 관리감독자 집합교육에는 강사 칸이 없다(2026-12-15 임영준 주무관 통화 — 강사가 서너 명이고 부서에는 필요 없다) */
+            (SUP_MODE && F.mode === 'group' ? '' :
             '<div class="edu-modal-row"><label class="form-label" for="er-inst">강사</label>' +
                 '<input type="text" class="form-input" id="er-inst" value="' + esc(F.instructor) + '"' + (F.mode === 'self' ? EDUFORM.instructorAria(SUP_MODE, 'er-inst') : '') + '>' +
-                (F.mode === 'self' ? EDUFORM.instructorNote(SUP_MODE, 'er-inst') : '') + '</div>' +
+                (F.mode === 'self' ? EDUFORM.instructorNote(SUP_MODE, 'er-inst') : '') + '</div>') +
             '<div class="edu-modal-row"><label class="form-label" for="er-place">장소</label>' +
                 '<input type="text" class="form-input" id="er-place" value="' + esc(F.place) + '"></div>' +
             /* «내용» → «제목»(2026-11-16 주무관 «이 내용을 제목으로 바꿔주세요») — 이 값이 카드·상세·공문의 교육 제목이다 */
@@ -692,7 +694,7 @@
             '<div style="font-size:var(--fs-13);margin-bottom:10px;">' +
                 '<div style="font-weight:var(--fw-bold);">' + esc(c.desc) + '</div>' +
                 '<div style="color:var(--text-gray);margin-top:4px;">' +
-                    '일정 ' + esc(E().courseDateTime(c)) + ' · ' + c.hours + 'h · 강사 ' + esc(c.instructor || '-') + ' · 장소 ' + esc(c.place || '-') +
+                    '일정 ' + esc(E().courseDateTime(c)) + ' · ' + c.hours + 'h' + (E().isSupGroup(c) ? '' : ' · 강사 ' + esc(c.instructor || '-')) + ' · 장소 ' + esc(c.place || '-') +
                 '</div>' +
                 ((c.files && c.files.length) ? '<div style="font-size:var(--fs-12);margin-top:6px;">' + EDUFORM.fileLinks(c.files) + '</div>' : '') +
                 ((c.photos && c.photos.length) ? '<div style="font-size:var(--fs-12);margin-top:4px;">교육 사진 ' + c.photos.length + '장 · ' + EDUFORM.fileLinks(c.photos, '📷') + '</div>' : '') +
