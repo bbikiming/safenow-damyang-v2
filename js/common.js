@@ -799,6 +799,9 @@
        종전에는 rsk-list.js·tour-core.js 가 같은 함수를 각자 갖고 있었다. */
     function josa(word, withJong, withoutJong) {
         var t = String(word == null ? '' : word).trim();
+        /* 끝의 괄호 덧말은 건너뛴다 — «사후관리 조치 기록(§210)을»(2026-12-15). 조사는 괄호 앞 낱말에 맞춘다 */
+        var bare = t.replace(/\s*[(（][^()（）]*[)）]$/, '');
+        if (bare) t = bare;
         if (!t) return withJong;
         var c = t.charCodeAt(t.length - 1);
         var has;

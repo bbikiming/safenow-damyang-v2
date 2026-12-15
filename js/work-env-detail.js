@@ -115,7 +115,7 @@
                 '<dt>측정 예정일 · 방문 시간</dt><dd>' + esc(r.planned || '-') + (r.visitTime ? ' ' + esc(r.visitTime) : '') + '</dd>' +
                 '<dt>현장 담당자</dt><dd>' + (r.contactName ? esc(r.contactName) : '<span style="color:var(--text-gray)">미지정</span>') + '</dd>' +
                 '<dt>측정(시료채취) 완료일</dt><dd>' + (r.done ? esc(r.done) : '<span style="color:var(--text-gray)">미실시</span>') + '</dd>' +
-                '<dt>담당자</dt><dd>' + esc(r.owner) + '</dd>' +
+                '<dt>업무 담당자</dt><dd>' + esc(r.owner) + '</dd>' +
                 '<dt>대상 근거</dt><dd>' + esc(r.targetBasis || '현업 종사자 · 유해인자 노출') + '</dd>' +
                 '<dt>결과 보존연한</dt><dd><b>' + S().retentionOf(r) + '년</b>' +
                     (r.carcinogen ? ' <span style="color:var(--status-warning-fg)">(고시 대상 물질)</span>' : '') + '</dd>' +

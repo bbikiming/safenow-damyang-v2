@@ -66,7 +66,9 @@
     function stChip(r) { var st = S().effWorkEnv(r); return '<span class="sh-st ' + st.tone + '">' + esc(st.label) + '</span>'; }
     function resBadge(r) {
         if (!r.result) return '<span class="sh-res none">미측정</span>';
-        return r.result === '적정' ? '<span class="sh-res ok">적정</span>' : '<span class="sh-res warn">개선 필요</span>';
+        if (r.result === '적정') return '<span class="sh-res ok">적정</span>';
+        /* 노출기준 초과는 목록에서도 보인다(2026-12-15 통화 — «유해인자가 기준을 넘으면 표시») — 색만이 아니라 글자로 */
+        return '<span class="sh-res warn">개선 필요</span>' + (r.exceed ? '<div class="sh-cellsub" style="color:var(--status-danger-fg);font-weight:var(--fw-semibold);white-space:nowrap;">노출기준 초과</div>' : '');
     }
     function dueCell(r) {
         if (r.result !== '개선 필요' || r.improveDone) return '<span style="color:var(--text-gray)">—</span>';
@@ -161,7 +163,7 @@
             '<td>' + resBadge(r) + '</td>' +
             '<td>' + dueCell(r) + '</td>' +
             '<td>' + stChip(r) + '</td>' +
-            '<td>' + esc(ownerName(r.owner)) + '</td></tr>';
+            '<td class="sh-nowrap">' + esc(ownerName(r.owner)) + '</td></tr>';
     }
 
     function yearOpt(y) { return '<option value="' + y + '"' + (state.year === y ? ' selected' : '') + '>' + y + '년</option>'; }

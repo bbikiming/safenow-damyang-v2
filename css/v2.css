@@ -1556,12 +1556,14 @@ textarea.bgt-in { resize: vertical; min-height: 44px; line-height: 1.5; text-ali
 .sh-st.danger { background: var(--status-danger-bg); color: var(--status-danger-fg); border-color: var(--status-danger-border); }
 
 /* 결과·유형 배지 */
-.sh-res { display: inline-block; padding: 2px 9px; border-radius: var(--radius-md); font-size: var(--fs-12); font-weight: 700; }
+.sh-res { display: inline-block; padding: 2px 9px; border-radius: var(--radius-md); font-size: var(--fs-12); font-weight: 700; white-space: nowrap; /* «개선 / 필요»로 쪼개지지 않게 (2026-12-15) */ }
 .sh-res.ok { background: var(--status-success-bg); color: var(--status-success-fg); border: 1px solid var(--status-success-border); }
 .sh-res.warn { background: var(--status-warning-bg); color: var(--status-warning-fg); border: 1px solid var(--status-warning-border); }
 .sh-res.none { background: var(--status-neutral-bg); color: var(--text-gray); border: 1px solid var(--card-line); }
 .sh-tag { display: inline-block; padding: 2px 8px; border-radius: var(--radius-md); font-size: var(--fs-12); font-weight: 700; background: var(--status-info-bg); color: var(--status-info-fg); border: 1px solid var(--status-info-border); }
 .sh-tag.spec { background: var(--status-purple-bg); color: var(--status-purple-fg); border-color: var(--status-purple-border); }
+/* 짧은 값은 줄을 바꾸지 않는다 — 이름·유형·등록일이 «서담/당» «일반건강/검진»처럼 끊기지 않게(2026-12-15 검수). 긴 기관명·날짜 칸이 대신 접힌다 */
+.sh-tag, .sh-attached, .sh-table .sh-nowrap, .sh-table .sh-rowlink { white-space: nowrap; }
 /* 인라인 링크형 액션 — 시맨틱은 button(키보드 포커스·Enter 확보) */
 .sh-pill-link { display: inline-flex; align-items: center; gap: 4px; background: none; border: 0; min-height: 24px; padding: 4px 2px; margin: -4px 0; font: inherit; color: var(--main-dark); font-weight: 700; text-decoration: none; cursor: pointer; }
 .sh-pill-link:hover { text-decoration: underline; }
@@ -1680,6 +1682,12 @@ textarea.bgt-in { resize: vertical; min-height: 44px; line-height: 1.5; text-ali
 .table-figma.table-compact td { padding: 9px 12px; font-size: var(--fs-13); }
 .table-figma.table-nowrap th, .table-figma.table-nowrap td { white-space: nowrap; }
 .table-figma tr.row-short td { background: var(--status-warning-bg); }
+/* §210 소견 표 — 받지 않은 사람 줄은 흐리게(체크도 잠김, HCT.findSync) */
+.hct-find tr.is-off td { color: var(--text-gray); background: var(--surface-alt); }
+/* 여러 개 고르는 체크 묶음 — 줄을 맞춰 세 칸으로(조치 종류 등) */
+.hct-ckgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); /* 좁은 창에서 «직업병 확진 의뢰 안내»가 두 줄로 꺾이지 않게 */ gap: var(--sp-2) var(--sp-3); margin-top: var(--sp-1); }
+.hct-ckgrid label { display: flex; align-items: center; gap: var(--sp-2); cursor: pointer; }
+.hct-ckgrid input { flex: none; margin: 0; }
 .edu-name { font-weight: var(--fw-bold); }
 .edu-short { color: var(--status-danger-fg); font-weight: var(--fw-bold); }
 .edu-scroll { overflow-x: auto; }

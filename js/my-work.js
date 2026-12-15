@@ -664,25 +664,31 @@
                 }
                 Sh2.hcTodos(state.deptId).forEach(function (t) {
                     if (t.kind === 'labor') {
+                        /* §210 소견이 사람마다 있는 기록은 보고 공문(온나라)으로 낸다 — 부서 조치 기록이 끝나야 기안(2026-12-15 3단계) */
+                        var fr = Sh2.hcFindingRows ? Sh2.hcFindingRows(t.row).length : 0, fp = fr ? Sh2.hcFuPending(t.row).length : 0, ld = fr ? Sh2.hcLaborDoc(t.row) : null;
                         out.push({
                             id: 'HC-LABOR-' + t.row.id, cat: 'inspection',
-                            title: t.row.dept + ' ' + t.row.type + ' — 사후관리 조치결과 노동관서 제출',
-                            sub: '결과표 받은 날 ' + Sh2.hcReceived(t.row) + ' · 30일 안에 조치 증명 서류 또는 실시 계획 제출',
+                            title: t.row.dept + ' ' + t.row.type + ' — ' + (fr ? '노동관서 보고 공문(사후관리 조치결과)' : '사후관리 조치결과 노동관서 제출'),
+                            sub: '결과표 받은 날 ' + Sh2.hcReceived(t.row) + ' · 30일 안에 ' + (fr
+                                ? (ld && (ld.status === '기안함 전송' || ld.status === '결재중') ? '보고 공문 ' + ld.status + ' — 결재 결과를 기록합니다'
+                                    : fp ? '부서 조치 기록 ' + (fr - fp) + '/' + fr + '명 — 끝나면 보고 공문 기안' : '부서 조치 기록 완료 — 보고 공문 기안')
+                                : '조치 증명 서류 또는 실시 계획 제출'),
                             due: t.due, status: 'IN_PROGRESS',
                             dept: state.deptId, dept_label: hcDept,
-                            href: 'health-exam-detail.html?id=' + encodeURIComponent(t.row.id), atype: 'menu', action: '제출일 기록하러 가기', destLabel: '건강검진 상세', remind: false
+                            href: 'health-exam-detail.html?id=' + encodeURIComponent(t.row.id), atype: 'menu', action: fr ? '보고 공문 처리하러 가기' : '제출일 기록하러 가기', destLabel: '건강검진 상세', remind: false
                         });
                         return;
                     }
-                    var r = t.row;
+                    var r = t.row, rfn = t.kind === 'followup' && Sh2.hcFindingRows ? Sh2.hcFindingRows(r).length : 0;
                     out.push({
                         id: 'HC-' + t.kind.toUpperCase() + '-' + r.id, cat: 'improve',
-                        title: r.dept + ' ' + r.type + ' — ' + (t.kind === 'extra' ? '미검진자 추가검진' : '사후관리'),
-                        sub: t.kind === 'extra' ? '미검진 ' + Sh2.hcUnexamined(r) + '명' : (Sh2.hcLaborReport(r) ? '사후관리 대상 조치 — 노동관서 보고 대상(결과표 받은 날부터 30일)' : '사후관리 대상 조치'),
+                        title: r.dept + ' ' + r.type + ' — ' + (t.kind === 'extra' ? '미검진자 추가검진' : rfn ? '사후관리 조치 기록(§210)' : '사후관리'),
+                        /* 이름·소견은 싣지 않는다 — 수만(상세에서 처리하는 사람만 본다) */
+                        sub: t.kind === 'extra' ? '미검진 ' + Sh2.hcUnexamined(r) + '명' : rfn ? '조치 기록 ' + (rfn - Sh2.hcFuPending(r).length) + '/' + rfn + '명 — 조치일 또는 실시 계획 · 근로자 설명 · 노동관서 보고 기한(결과표 받은 날부터 30일)' : (Sh2.hcLaborReport(r) ? '사후관리 대상 조치 — 노동관서 보고 대상(결과표 받은 날부터 30일)' : '사후관리 대상 조치'),
                         due: t.due, status: 'IN_PROGRESS',
                         dept: state.deptId, dept_label: hcDept,
                         href: 'health-exam-detail.html?id=' + encodeURIComponent(r.id),
-                        atype: 'menu', action: t.kind === 'extra' ? '추가검진 반영하러 가기' : '사후관리 완료하러 가기', destLabel: '건강검진 상세', remind: false
+                        atype: 'menu', action: t.kind === 'extra' ? '추가검진 반영하러 가기' : rfn ? '조치 기록하러 가기' : '사후관리 완료하러 가기', destLabel: '건강검진 상세', remind: false
                     });
                 });
             }

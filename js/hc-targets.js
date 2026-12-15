@@ -44,7 +44,10 @@
     }
 
     /* ── 편집기 ── */
-    function card(did) {
+    /* opts.noNote — 여러 부서를 한 창에 그릴 때 «이번 제외» 안내를 부서마다 되풀이하지 않는다(창 아래 한 번, 2026-12-15 검수) */
+    var OUT_NOTE = '뺀 사람은 지우지 않고 «이번 제외»로 남깁니다 — 건강진단은 받아야 하는 것이라(법 §133) 다음 검진 때 챙길 사람입니다.';
+    function card(did, opts) {
+        opts = opts || {};
         var b = box(did); if (!b) return '';
         var types = b.types, g = has(types, '일반건강검진'), sp = has(types, '특수건강진단');
         var id = function (i, k) { return 'hct-' + did + '-' + i + '-' + k; };
@@ -95,7 +98,7 @@
                 (g && pool.length ? '<button type="button" class="btn btn-sm btn-outline" onclick="HCT.act(\'' + did + '\',\'all\')">명단 전원 넣기 (' + pool.length + '명)</button>' : '') +
                 (sp ? '<button type="button" class="btn btn-sm btn-outline" onclick="HCT.act(\'' + did + '\',\'reload\')">작업공정 다시 불러오기</button>' : '') +
             '</div>' +
-            '<p class="file-hint" style="margin-top:var(--sp-1);">뺀 사람은 지우지 않고 «이번 제외»로 남깁니다 — 건강진단은 받아야 하는 것이라(법 §133) 다음 검진 때 챙길 사람입니다.</p>' +
+            (opts.noNote ? '' : '<p class="file-hint" style="margin-top:var(--sp-1);">' + OUT_NOTE + '</p>') +
         '</div>';
     }
     /* 화면의 체크·사유를 명단에 옮긴다 — 다시 그리기 전에 반드시 부른다 */
@@ -189,7 +192,8 @@
         var rows = (targets || []).map(function (t, i) {
             if (t.st !== 'in') return '';
             var on = opts.all ? true : !!t.examined, lock = opts.lockDone && t.examined;
-            return '<label style="min-width:130px;"><input type="checkbox" id="' + prefix + '-' + i + '"' + (on ? ' checked' : '') + (lock ? ' disabled' : '') + '> ' +
+            return '<label style="min-width:130px;"><input type="checkbox" id="' + prefix + '-' + i + '"' + (on ? ' checked' : '') + (lock ? ' disabled' : '') +
+                (opts.onchange ? ' onchange="' + opts.onchange + '"' : '') + '> ' +
                 esc(t.name) + (t.special && t.general ? ' <span class="file-hint">일반·특수</span>' : t.special ? ' <span class="file-hint">특수</span>' : '') + '</label>';
         }).join('');
         return '<div style="display:flex;flex-wrap:wrap;gap:var(--sp-1) var(--sp-3);max-height:180px;overflow:auto;border:1px solid var(--card-line);border-radius:var(--radius-sm);padding:var(--sp-2) var(--sp-3);">' +
@@ -204,6 +208,58 @@
         return out;
     }
 
+    /* ── §210 소견 (결과 등록 · 결과 수정 — 2026-12-15 3단계) ──
+       특수 계열 기록의 대상(in) 줄마다 네 소견을 체크한다. 받지 않은 사람(수검 체크 해제)의 소견은 저장 때 버린다.
+       opts.lock 이면 고칠 수 없다(보고 공문을 보낸 뒤). opts.onchange — 체크할 때 부를 인라인 JS(받은 날 칸 토글 등) */
+    function findHtml(prefix, targets, opts) {
+        opts = opts || {};
+        var F = (global.DYSH && global.DYSH.HC_FINDINGS) || [];
+        var rows = (targets || []).map(function (t, i) {
+            if (t.st !== 'in') return '';
+            var cur = t.findings || [];
+            /* 받지 않은 사람 줄은 처음부터 잠근다 — 고른 뒤 저장에서 거절하지 않는다(2026-12-15 GUI 검수) */
+            var off = opts.byExam && t.examined === false;
+            return '<tr data-row="' + i + '"' + (off ? ' class="is-off"' : '') + '><td><b>' + esc(t.name) + '</b>' + (off ? ' <span class="file-hint">미검진</span>' : '') + '</td>' + F.map(function (f, j) {
+                return '<td style="text-align:center;"><input type="checkbox" id="' + prefix + '-' + i + '-' + j + '" aria-label="' + esc(t.name + ' ' + f) + '"' +
+                    (cur.indexOf(f) >= 0 && !off ? ' checked' : '') + (opts.lock || off ? ' disabled' : '') + (opts.onchange ? ' onchange="' + opts.onchange + '"' : '') + '></td>';
+            }).join('') + '</tr>';
+        }).join('');
+        return '<div style="overflow-x:auto;"><table class="table-figma table-compact hct-find"' + (opts.lock ? ' data-lock="1"' : '') + '><thead><tr><th>이름</th>' +
+            F.map(function (f) { return '<th style="text-align:center;">' + esc(f) + '</th>'; }).join('') + '</tr></thead><tbody>' + rows + '</tbody></table></div>';
+    }
+    function findRead(prefix, targets) {
+        var F = (global.DYSH && global.DYSH.HC_FINDINGS) || [], map = {};
+        (targets || []).forEach(function (t, i) {
+            if (t.st !== 'in') return;
+            var f = F.filter(function (x, j) { var el = document.getElementById(prefix + '-' + i + '-' + j); return el && el.checked; });
+            if (f.length) map[t.key] = f;
+        });
+        return map;
+    }
+    /* 받은 사람 체크가 바뀌면 그 줄의 소견 칸을 열고 닫는다(다시 그리지 않는 창 — 결과 등록·수정 상세) */
+    function findSync(examPrefix, findPrefix) {
+        var F = (global.DYSH && global.DYSH.HC_FINDINGS) || [];
+        var first = document.getElementById(findPrefix + '-0-0') || document.querySelector('input[id^="' + findPrefix + '-"]');
+        var tb = first && first.closest('table'); if (!tb) return;
+        var lock = tb.getAttribute('data-lock') === '1';
+        Array.prototype.forEach.call(tb.querySelectorAll('tr[data-row]'), function (tr) {
+            var i = tr.getAttribute('data-row'), ex = document.getElementById(examPrefix + '-' + i);
+            var off = !!ex && !ex.checked;
+            tr.classList.toggle('is-off', off);
+            var tag = tr.querySelector('td .file-hint');
+            if (off && !tag) tr.cells[0].insertAdjacentHTML('beforeend', ' <span class="file-hint">미검진</span>');
+            if (!off && tag) tag.parentNode.removeChild(tag);
+            F.forEach(function (f, j) {
+                var el = document.getElementById(findPrefix + '-' + i + '-' + j); if (!el) return;
+                if (off) el.checked = false;
+                el.disabled = lock || off;
+            });
+        });
+    }
+    function findAny(prefix) {
+        return !!document.querySelector('input[id^="' + prefix + '-"]:checked');
+    }
+
     global.HCT = { use: use, card: card, capture: capture, act: act, retype: retype, view: view, countLine: countLine, roster: roster,
-        examHtml: examHtml, examKeys: examKeys };
+        examHtml: examHtml, examKeys: examKeys, findHtml: findHtml, findRead: findRead, findAny: findAny, findSync: findSync };
 })(window);

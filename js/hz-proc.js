@@ -47,7 +47,7 @@
             .catch(function () { toast('파일을 열지 못했습니다.'); });
     }
     function fileLink(f) {
-        return '<button type="button" class="edu-file-link" onclick="HZP.openFile(\'' + q(f.fid || '') + '\',\'' + q(f.name) + '\')" title="' + esc(f.name) + ' 내려받기">📎 ' + esc(f.name) + '</button>';
+        return '<button type="button" class="edu-file-link" style="display:inline-flex;align-items:flex-start;gap:var(--sp-1);text-align:left;" onclick="HZP.openFile(\'' + q(f.fid || '') + '\',\'' + q(f.name) + '\')" title="' + esc(f.name) + ' 내려받기">' + S().icon('file', 13) + '<span>' + esc(f.name) + '</span></button>';
     }
 
     /* ===== 권한·범위 — 판정은 DYSH 한 곳(procCanAct · procCanReview · procInScope) ===== */
@@ -59,7 +59,8 @@
     function visible() { return S().procs().filter(S().procInScope); }
 
     function reviewChip(label, v) {
-        var tone = v === '대상' ? 'danger' : (v === '비대상' ? 'neutral' : 'warning');
+        /* «대상»은 잘못이 아니라 «챙길 일이 있다»다 — 빨강(오류)으로 칠하지 않는다. 확인 전만 주의 */
+        var tone = v === '대상' ? 'info' : (v === '비대상' ? 'neutral' : 'warning');
         return '<span class="chip-status chip-sm ' + tone + '">' + esc(label + ' ' + v) + '</span>';
     }
 
@@ -106,10 +107,10 @@
                     '<button type="button" class="btn btn-sm btn-outline" onclick="HZP.askDel(\'' + p.id + '\')">삭제</button> ' : '') +
                 (owner ? '<button type="button" class="btn btn-sm ' + (S().procPending(p) ? 'btn-primary' : 'btn-outline') + '" onclick="HZP.review(\'' + p.id + '\')">대상 확인</button>' : '');
             return '<tr>' +
-                '<td>' + esc(p.dept) + '</td>' +
+                '<td style="white-space:nowrap;">' + esc(p.dept) + '</td>' +
                 '<td>' + (p.site ? '<span class="file-hint">' + esc(p.site) + '</span><br>' : '') + '<b>' + esc(p.proc) + '</b>' + (p.sample ? ' ' + V().sampleChip('예시 자료입니다.') : '') + '</td>' +
                 '<td>' + esc(p.hazards.join(', ')) + '</td>' +
-                '<td>' + (p.msds.length ? p.msds.map(fileLink).join('<br>') : '<span class="file-hint">없음</span>') + '</td>' +
+                '<td>' + (p.msds.length ? p.msds.map(function (f) { return '<div>' + fileLink(f) + '</div>'; }).join('') : '<span class="file-hint">없음</span>') + '</td>' +
                 '<td><b>' + p.workers.length + '명</b><br><span class="file-hint">' + esc(p.workers.map(function (w) { return w.name; }).join(', ')) + '</span></td>' +
                 '<td>' + reviewChip('측정', rv.we || '확인 전') + '<br>' + reviewChip('특수검진', rv.hc || '확인 전') +
                     (rv.note ? '<br><span class="file-hint">' + esc(rv.note) + '</span>' : '') + '</td>' +
@@ -117,17 +118,19 @@
         }).join('');
         var table = list.length
             ? '<div class="sh-wrap"><table class="table-figma table-compact"><thead><tr>' +
-                '<th>부서</th><th>사업장 · 작업 공정</th><th>유해인자</th><th>MSDS</th><th>취급 인원</th><th>대상 확인 (재난안전과)</th><th>관리</th>' +
+                '<th>부서</th><th>사업장 · 작업 공정</th><th>유해인자</th><th style="min-width:180px;">MSDS</th><th>취급 인원</th><th>대상 확인 (재난안전과)</th><th>관리</th>' +
               '</tr></thead><tbody>' + rows + '</tbody></table></div>'
             : '<div class="v2-empty">등록된 작업공정이 없습니다.' + (canRegister() ? ' [＋ 작업공정 등록]으로 시작합니다.' : '') + '</div>';
+        /* wide 변형은 본문을 flex 로 늘어놓는다 — 한 덩어리로 감싸야 안내·도구 줄·표가 위에서부터 붙는다(2026-12-15 GUI 검수) */
         V().openModal('작업공정별 유해인자',
+            '<div style="width:100%;">' +
             '<p class="file-hint" style="margin-bottom:var(--sp-3);">작업 공정마다 유해인자·MSDS·취급 인원을 올리면 재난안전과가 위탁 보건관리 업체에 보내 ' +
                 '작업환경측정·특수건강진단 대상인지 확인합니다. 화학물질을 쓰지 않는 공정(소음·진동 등)은 MSDS 가 없어도 됩니다.</p>' +
             '<div style="display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;justify-content:space-between;margin-bottom:var(--sp-3);">' +
                 '<div style="display:flex;gap:var(--sp-2);align-items:center;">' + filter +
                     '<span class="file-hint">' + list.length + '개 공정' + (owner ? ' · 확인 전 ' + list.filter(S().procPending).length + '개' : '') + '</span></div>' +
                 (canRegister() ? '<button type="button" class="btn btn-primary" onclick="HZP.add()">＋ 작업공정 등록</button>' : '') +
-            '</div>' + table,
+            '</div>' + table + '</div>',
             '<button type="button" class="btn btn-secondary" onclick="DYV2.closeModal()">닫기</button>',
             { variant: 'wide' });
     }
@@ -193,13 +196,13 @@
             '<div style="margin-bottom:var(--sp-3);"><label class="form-label" for="hz-f-hz">유해인자' + req + '</label>' +
                 '<input type="text" class="form-input" id="hz-f-hz" value="' + esc(F.hazards) + '" placeholder="쉼표로 나눕니다 — 예: 염소, 소음">' +
                 '<p class="file-hint">이 공정에서 노출되는 화학물질·소음·분진 등을 적습니다.</p></div>' +
-            '<div style="margin-bottom:var(--sp-3);"><label class="form-label">MSDS</label>' +
+            '<div style="margin-bottom:var(--sp-3);"><label class="form-label">MSDS <span class="file-hint">선택 · 화학물질을 쓰는 공정만 — 재난안전과가 받아 위탁 보건관리 업체에 넘깁니다</span></label>' +
                 (F.msds.length ? '<ul style="margin:0 0 var(--sp-2);padding:0;list-style:none;">' + F.msds.map(function (f, i) {
                     return '<li style="display:flex;gap:var(--sp-2);align-items:center;">' + fileLink(f) +
                         ' <button type="button" class="btn btn-sm btn-outline" onclick="HZP.delMsds(' + i + ')" aria-label="' + esc(f.name) + ' 빼기">빼기</button></li>';
                 }).join('') + '</ul>' : '') +
                 V().uploadDrop('MSDS 파일을 끌어다 놓거나 클릭하여 업로드', null, { hint: true, multiple: true, pick: 'HZP.addMsds' }) +
-                '<p class="file-hint">화학물질을 쓰는 공정만 올립니다. 재난안전과가 받아 위탁 보건관리 업체에 넘깁니다.</p></div>' +
+                '</div>' +
             '<div><label class="form-label">취급 인원' + req + ' <span class="file-hint">' + F.workers.length + '명</span></label>' +
                 (!F.dept ? '<p class="file-hint">부서를 먼저 고르세요.</p>'
                     : (roster.length

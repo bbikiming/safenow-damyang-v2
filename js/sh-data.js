@@ -27,8 +27,9 @@
     /* v10 — 작업환경측정 결과 안내 공문을 걷고(2026-12-15 임영준 주무관 통화) 계획에 현장 담당자·방문 시간을 더했다.
        v11 — 측정 전 예시 2건에 현장 담당자·방문 시간을 채웠다(같은 날 QA).
        v12 — 건강검진 결과 안내 공문을 걷고 계획에 검진 담당자·검진 시간을 더했다 · 작업공정별 유해인자(procs)를 더했다
-             (2026-12-15 2차 통화 — 기획-작업공정별유해인자·MSDS등록·건강검진공문제거-20261215-v1). */
-    var SKEY = 'damyangShV12';
+             (2026-12-15 2차 통화 — 기획-작업공정별유해인자·MSDS등록·건강검진공문제거-20261215-v1).
+       v13 — 건강검진 예시 이력 «결과 통보서 받음» → «결과표 받음»(통보서는 올리지 않는다, 같은 날 통화 점검). */
+    var SKEY = 'damyangShV13';
     /* 기준일·기준연도 — DYV2.today() 단일 출처 (시연일 변경은 common.js DEMO_TODAY 한 줄) */
     var TODAY = (global.DYV2 && global.DYV2.today) ? global.DYV2.today() : '2026-11-13';
     var CURYEAR = Number(TODAY.slice(0, 4));
@@ -317,7 +318,7 @@
               history: [
                 { at: '2026-08-12', actor: '박안전', event: '노동관서 제출 기록 · 2026-08-12 (사후관리 조치결과 보고서)' },
                 { at: '2026-08-04', actor: '한담당', event: '사후관리 완료 · 작업전환 소견 1명 비노출 공정 전환·보호구 지급' },
-                { at: '2026-07-20', actor: '박안전', event: '결과 등록 · 결과 통보서 받음 · 사후관리 대상(작업전환 소견 1) · 노동관서 보고 대상' },
+                { at: '2026-07-20', actor: '박안전', event: '결과 등록 · 결과표 받음 · 사후관리 대상(작업전환 소견 1) · 노동관서 보고 대상' },
                 { at: '2026-07-08', actor: '(주)녹십자헬스케어', event: '특수검진 실시(수검 15/15)' },
                 { at: '2026-06-08', actor: '한담당', event: '미완료 사유 등록(검진기관 예약 지연) · 2026-07-08 재예약' },
                 { at: '2026-05-01', actor: '한담당', event: '특수검진 대상자 선정(15명) · 예정일 2026-06-05' }
@@ -373,7 +374,7 @@
               owner: '환경과 · 최보건', reason: '', extraExamDate: '',
               carcinogen: true, targetBasis: '특수건강진단 대상(자원순환센터 결정질 실리카 분진 노출자)',
               history: [
-                { at: '2026-11-10', actor: '박안전', event: '결과 등록 · 결과 통보서 받음 · 사후관리 대상(직업병 확진 의뢰 소견 1명) · 노동관서 보고 대상' },
+                { at: '2026-11-10', actor: '박안전', event: '결과 등록 · 결과표 받음 · 사후관리 대상(직업병 확진 의뢰 소견 1명) · 노동관서 보고 대상' },
                 { at: '2026-10-29', actor: '(주)녹십자헬스케어', event: '특수검진 실시(수검 6/6)' },
                 { at: '2026-10-05', actor: '최보건', event: '특수검진 대상자 선정(선별라인 분진 노출 6명)' }
               ] },
@@ -548,7 +549,7 @@
                직업병 확진 의뢰 소견이 있는 결과표를 **받은 날**부터 30일 안에 사후관리 조치결과 보고서를
                관할 지방고용노동관서에 낸다(사업주 = 재난안전과). 종전에는 «사후관리 대상 전부 · 실시일 + 30일»
                이라 일반검진에도 법정 기한이 붙고, 결과표가 실시일 + 30일 안에 오는 탓에 받는 날 이미 지나 있었다. */
-            if (hcLaborReport(rec) && rec.done && !rec.laborSubmittedAt) {
+            if (hcLaborReport(rec) && rec.done && !hcLaborDone(rec)) {
                 return { label: '노동관서 제출기한', date: hcLaborDue(rec) };
             }
             return null;
@@ -663,6 +664,14 @@
         return out.filter(function (u) { return !me || u !== me.uid; });
     }
     function weContactOk(dept, uid) { return contactOk(dept, uid); }
+    /* 재난안전과(주관부서) 담당자 — «전담부서» 등급 → 없으면 과장. 보내는 사람 본인은 뺀다 */
+    function ownerRecipients() {
+        var A = global.DYADM, R = global.DYROLE, own = R && R.OWNER_DEPT ? R.OWNER_DEPT : 'safety';
+        var c = A && A.deptContacts ? A.deptContacts(own) : null;
+        var people = c ? c.people : (R && R.leadOf && R.leadOf(own) ? [R.leadOf(own)] : []);
+        var me = R && R.current ? R.current() : null;
+        return people.map(function (p) { return p && p.uid; }).filter(function (u) { return u && (!me || u !== me.uid); });
+    }
     function uidName(uid) {
         var V = global.DYV2, nm = '';
         if (V && V.orgWalk) V.orgWalk(function (n) { (n.members || []).forEach(function (m) { if (m.uid === uid) nm = m.name; }); });
@@ -786,6 +795,9 @@
      *   지금 단계 = 끝나지 않았고 건너뛰지 않는 첫 단계. 그 단계가 내 것이면 그 버튼(data-step=key)에
      *   강조를 걸고, 아니면 «기다리는 중 — 누가 무엇을»을 말한다. 단계는 저장하지 않고 매번 파생한다. */
     function flowCur(steps) {
+        /* urgent — 순서와 상관없이 법정 기한이 걸린 단계가 남았으면 그것이 지금 단계다
+           (건강검진 §210 사후관리: 결과표 받은 날부터 30일 — 미검진자 추가검진보다 먼저, 2026-12-15 GUI 검수) */
+        for (var u = 0; u < steps.length; u++) if (steps[u].urgent && !steps[u].done && !steps[u].skip) return u;
         for (var i = 0; i < steps.length; i++) if (!steps[i].done && !steps[i].skip) return i;
         return -1;
     }
@@ -1026,6 +1038,128 @@
     function hcUnexaminedNames(r) {
         return r && r.targets ? r.targets.filter(function (t) { return t.st === 'in' && !t.examined; }).map(function (t) { return t.name; }) : [];
     }
+    /* ================= §210 사후관리 (2026-12-15 4차 통화 · 3단계) =================
+     * 특수·수시·임시건강진단 결과 근로 금지·제한 · 작업전환 · 근로시간 단축 · 직업병 확진 의뢰 안내 소견이 있으면
+     * (시행규칙 §210③) 부서가 사람마다 조치를 하고 기록하며, 재난안전과가 결과표를 받은 날부터 30일 안에
+     * 사후관리 조치결과 보고서(별지 제86호서식)를 관할 지방고용노동관서에 낸다(§210④).
+     *   소견   — 대상자 줄의 findings[] (명단이 있는 특수 계열 기록만 · 받은 사람만)
+     *   조치   — 대상자 줄의 fu{actions[], etc, doneAt | planDate+planText, explained, files[], by, at}
+     *   보고   — 기록의 laborDocs[](온나라 단순 기안 · 결재완료 = 제출) · 연계 전 대체 수단 laborSubmittedAt(날짜만)
+     * 사람 이름·소견은 처리하는 사람(재난안전과 담당자 · 그 부서 담당자 · 검진 담당자)에게만 보인다(hcFuCanSee).
+     * 이력·알림에는 사람 이름·소견을 싣지 않는다 — 수만. */
+    var HC_FINDINGS = ['근로 금지·제한', '작업전환', '근로시간 단축', '직업병 확진 의뢰 안내'];
+    var HC_ACTIONS = ['근로 금지·제한', '작업 전환', '작업장소 변경', '근로시간 단축', '야간근로 제한', '직업병 확진 의뢰 안내', '그 밖'];
+    function hcUsesFindings(r) { return !!(r && r.targets && hcLegalType(r)); }
+    function hcFindingRows(r) {
+        return r && r.targets ? r.targets.filter(function (t) { return t.st === 'in' && t.examined && t.findings && t.findings.length; }) : [];
+    }
+    function hcFuOk(t) {
+        var f = t && t.fu;
+        return !!(f && f.actions && f.actions.length && (f.doneAt || (f.planDate && f.planText)) && f.explained);
+    }
+    function hcFuPending(r) { return hcFindingRows(r).filter(function (t) { return !hcFuOk(t); }); }
+    /* 소견이 있는 기록의 사후관리 완료 = 소견자 전원 조치 기록(조치일 또는 실시 계획 — §210④ 가 둘 다 인정) */
+    function hcFuSync(r) {
+        var rows = hcFindingRows(r);
+        if (!hcUsesFindings(r) || !rows.length) return;
+        var pend = hcFuPending(r).length;
+        r.followupNeeded = true;
+        r.followupDone = pend === 0;
+        r.followupResult = pend === 0 ? '§210 조치 기록 ' + rows.length + '명' : '';
+    }
+    /* 소견 넣기 — map: 대상자 key → 소견 배열. 받은 사람(examined)만 소견을 갖는다. 소견이 사라진 사람은 조치 기록도 거둔다 */
+    function hcSetFindings(r, map) {
+        if (!hcUsesFindings(r) || !map) return;
+        var had = hcFindingRows(r).length;
+        r.targets.forEach(function (t) {
+            var f = (t.st === 'in' && t.examined && map[t.key]) ? map[t.key].filter(function (x) { return HC_FINDINGS.indexOf(x) >= 0; }) : [];
+            t.findings = f;
+            if (!f.length) delete t.fu;
+        });
+        r.laborReport = hcFindingRows(r).length > 0;
+        if (r.laborReport) hcFuSync(r);
+        else if (had) { r.followupDone = false; r.followupResult = ''; }
+    }
+    function hcLaborDocs(r) { return (r && r.laborDocs) || []; }
+    function hcLaborDoc(r) { var a = hcLaborDocs(r); return a.length ? a[a.length - 1] : null; }
+    /* 보고 공문이 기안함·결재 중이거나 결재완료면 소견·조치 기록·받은 날을 고치지 않는다 — 보낸 보고서와 기록이 갈린다 */
+    function hcLaborLock(r) { var d = hcLaborDoc(r); return !!d && ['기안함 전송', '결재중', '결재완료'].indexOf(d.status) >= 0; }
+    /* 노동관서 보고 끝 = 보고 공문 결재완료(제출) 또는 연계 전 대체 기록(제출일) */
+    function hcLaborDone(r) { var d = hcLaborDoc(r); return !!(r && (r.laborSubmittedAt || (d && d.status === '결재완료'))); }
+    /* 사람 이름·소견을 보는 사람 — 처리하는 사람만(2026-12-15 기획 Q9 권장안) */
+    function hcFuCanSee(r) {
+        var R = global.DYROLE, V = global.DYV2;
+        if (!R || !R.current) return true;
+        var p = R.current(); if (!p || !r) return false;
+        if (r.contactUid && p.uid === r.contactUid) return true;
+        if (p.tier !== 'staff') return false;
+        return p.deptId === R.OWNER_DEPT || p.deptId === (V && V.deptIdOf ? V.deptIdOf(r.dept) : r.dept);
+    }
+    function hcFuIssue(r, t, o) {
+        if (!r || !r.done) return '결과를 먼저 등록하세요.';
+        if (!t || hcFindingRows(r).indexOf(t) < 0) return '사후관리 대상(§210 소견)인 사람이 아닙니다.';
+        if (hcLaborLock(r)) return '노동관서 보고 공문을 보낸 뒤에는 조치 기록을 고치지 않습니다 — 반려·반송되면 다시 열립니다.';
+        o = o || {};
+        var acts = (o.actions || []).filter(function (x) { return HC_ACTIONS.indexOf(x) >= 0; });
+        if (!acts.length) return '조치 종류를 하나 이상 고르세요.';
+        if (acts.indexOf('그 밖') >= 0 && !String(o.etc || '').trim()) return '«그 밖» 조치 내용을 적으세요.';
+        if (o.mode === 'done') {
+            if (!o.doneAt) return '조치일을 고르세요.';
+            if (o.doneAt < r.done || o.doneAt > TODAY) return '조치일은 검진 실시일과 오늘 사이입니다.';
+        } else if (o.mode === 'plan') {
+            if (!o.planDate) return '조치 예정일을 고르세요.';
+            if (o.planDate < TODAY) return '조치 예정일은 오늘 이후입니다 — 이미 한 조치는 «조치 완료»로 적습니다.';
+            if (!String(o.planText || '').trim()) return '실시 계획 내용을 적으세요.';
+        } else return '조치 완료 또는 실시 계획을 고르세요.';
+        if (!o.explained) return '근로자에게 조치 내용을 설명했는지 확인하세요(§210① — 사업주 의무).';
+        return '';
+    }
+    /* 조치 기록 — 그 부서 담당자 · 재난안전과 담당자(측정·검진 처리와 같은 주체). 받는 값은 hcFuIssue 한 곳에서 본다 */
+    function recordHcFu(id, key, o) {
+        var r = healthOf(id); if (!r) return { error: '검진 기록을 찾지 못했습니다.' };
+        if (!procCanAct(r.dept)) return { error: '조치 기록은 ' + r.dept + ' 담당자 또는 재난안전과 담당자가 합니다.' };
+        var t = (r.targets || []).filter(function (x) { return x.key === key; })[0];
+        var why = hcFuIssue(r, t, o); if (why) return { error: why };
+        var before = hcFuPending(r).length;
+        t.fu = {
+            actions: o.actions.filter(function (x) { return HC_ACTIONS.indexOf(x) >= 0; }),
+            etc: String(o.etc || '').trim(),
+            doneAt: o.mode === 'done' ? o.doneAt : '', planDate: o.mode === 'plan' ? o.planDate : '',
+            planText: o.mode === 'plan' ? String(o.planText || '').trim() : '',
+            explained: true, files: (o.files || []).slice(0, 10), by: actorNow(), at: TODAY
+        };
+        hcFuSync(r);
+        var rows = hcFindingRows(r), left = hcFuPending(r).length;
+        pushHist(r, '사후관리 조치 기록 (' + (rows.length - left) + '/' + rows.length + '명)');
+        save();
+        return { r: r, allDone: before > 0 && left === 0 };
+    }
+    /* 노동관서 보고 공문 — 저장·회신(DYDOC 단순 기안 · 위험성평가 결과 공문과 같은 상태 규칙) */
+    function pushHcLaborDoc(id, doc) {
+        var r = healthOf(id); if (!r) return null;
+        (r.laborDocs = r.laborDocs || []).push(doc);
+        doc.log = [{ at: TODAY, st: doc.status, by: doc.by || '', memo: '온나라 연계기안함 전송 (결재선 없음)' }];
+        pushHist(r, '노동관서 보고 공문 보냄 · 연계 번호 ' + doc.no);
+        save(); return doc;
+    }
+    function receiveHcLabor(id, sid, status, memo, extra) {
+        var r = healthOf(id); if (!r) return { error: '검진 기록을 찾지 못했습니다.' };
+        var doc = hcLaborDocs(r).filter(function (x) { return x.sid === sid; })[0];
+        if (!doc) return { error: '문서를 찾지 못했습니다.' };
+        if (hcLaborDoc(r) !== doc) return { error: '다시 보내 최신 건이 아닙니다 — 상태를 바꿀 수 없습니다.' };
+        if (doc.status !== '기안함 전송' && doc.status !== '결재중') return { error: '이미 ' + doc.status + '된 공문입니다.' };
+        if (['결재중', '결재완료', '반려', '반송'].indexOf(status) < 0) return { error: '알 수 없는 상태입니다.' };
+        extra = extra || {};
+        if (status === '결재완료' && !(extra.prodNo && extra.apprDate)) return { error: '생산등록번호와 결재일이 필요합니다.' };
+        if (status === '반려' && !(extra.rejectedAt && String(memo || '').trim())) return { error: '반려일과 사유가 필요합니다.' };
+        if (status === '반송' && !String(memo || '').trim()) return { error: '반송 사유가 필요합니다.' };
+        ['prodNo', 'apprDate', 'rejectedAt'].forEach(function (k) { if (extra[k]) doc[k] = extra[k]; });
+        if (memo) doc.reason = memo;
+        doc.status = status;
+        (doc.log = doc.log || []).push({ at: TODAY, st: status, by: '온나라', memo: memo || '' });
+        pushHist(r, '노동관서 보고 공문 회신 — ' + status + (status === '결재완료' ? ' · ' + extra.prodNo + ' (' + extra.apprDate + ')' : memo ? ' · ' + memo : ''));
+        save(); return doc;
+    }
     function hcPlanRows(planId) { return planId ? health().filter(function (r) { return r.planId === planId; }) : []; }
     /* 대상자 명단 고치기 — 결과 등록 전만 */
     function setHcTargets(id, targets) {
@@ -1072,9 +1206,9 @@
         if (unexamined > 0) {
             return isPast(r.extraExamDate) && r.extraExamDate ? STATUS.OVERDUE : STATUS.SUPPLEMENT;
         }
-        if ((r.followupNeeded && !r.followupDone) || (hcLaborReport(r) && !r.laborSubmittedAt)) {
+        if ((r.followupNeeded && !r.followupDone) || (hcLaborReport(r) && !hcLaborDone(r))) {
             /* 법정 보고 대상만 기한 초과가 된다 — 결과표를 받은 날 + 30일(§210④) */
-            var fdue = hcLaborReport(r) && !r.laborSubmittedAt ? hcLaborDue(r) : '';
+            var fdue = hcLaborReport(r) && !hcLaborDone(r) ? hcLaborDue(r) : '';
             return (fdue && isPast(fdue)) ? STATUS.OVERDUE : STATUS.SUPPLEMENT;
         }
         return STATUS.DONE;
@@ -1097,6 +1231,9 @@
     function hcFollowupDue(r) { return hcLaborReport(r) ? hcLaborDue(r) : ''; }
     function setHcLaborSubmit(id, date) {
         var r = healthOf(id); if (!r || !hcLaborReport(r) || !date) return null;
+        /* 사람별 소견 기록은 부서 조치 기록이 끝나야 보고서를 낼 수 있다 — 보고 공문 기안과 같은 조건(2026-12-15 검수) */
+        if (hcFindingRows(r).length && hcFuPending(r).length) return null;
+        if (hcLaborLock(r)) return null;
         r.laborSubmittedAt = date;
         pushHist(r, '노동관서 제출 기록 · ' + date + ' (사후관리 조치결과 보고서)');
         save(); return r;
@@ -1137,16 +1274,22 @@
         var L = global.DYLayout, V = global.DYV2, R = global.DYROLE;
         if (!r || !L || !L.ntfPush) return [];
         if (R && R.canAct && !R.canAct(V && V.deptIdOf ? V.deptIdOf(r.dept) : r.dept)) return [];
-        var to = contactRecipients(r, kind);
+        var fuN = hcFindingRows(r).length;
+        var to = kind === 'fuDone' ? ownerRecipients() : contactRecipients(r, kind);
         if (!to.length) return [];
-        var title = kind === 'plan'
+        /* 사람 이름·소견·인원수는 싣지 않는다 — 기한만(§132 · 기획 3-5 ⑥ · 작은 부서에서는 수도 사람을 가리킨다) */
+        var title = kind === 'fuDone'
+            ? '[건강검진] ' + r.dept + ' ' + r.type + ' 사후관리 조치 기록이 끝났습니다 — 노동관서 보고 공문을 기안하세요 · 기한 ' + hcLaborDue(r)
+            : (kind === 'result' || kind === 'edit') && fuN && !r.followupDone
+            ? '[건강검진] ' + r.dept + ' ' + r.type + ' 결과가 ' + (kind === 'edit' ? '바뀌었습니다' : '등록됐습니다') + ' — 사후관리 조치 요청(§210) · 기한 ' + hcLaborDue(r) + ' · 조치 내용을 기록해 주세요'
+            : kind === 'plan'
             ? '[건강검진] ' + r.dept + ' ' + r.type + ' ' + hcPeriodText(r) + (r.method === 'clinic' ? ' 내원 검진' : r.method === 'visit' ? ' 출장 검진' : '') + (r.visitTime ? ' ' + r.visitTime : '') +
                 (r.agency && r.agency !== '미지정' ? ' · ' + r.agency : '') + ' — 대상자가 검진을 받도록 안내해 주세요'
             : '[건강검진] ' + r.dept + ' ' + r.type + ' 결과가 ' + (kind === 'edit' ? '바뀌었습니다' : '등록됐습니다') + ' — 미검진자 추가검진·사후관리가 있으면 내 할일에 생깁니다';
         L.ntfPush({ cat: 'workenv', catLabel: '건강검진', title: title, toUids: to,
             href: 'health-exam-detail.html?id=' + encodeURIComponent(r.id), work: 'my-work.html' });
         var names = to.map(uidName);
-        notify('hc', r.id, names.join('·') + (kind === 'plan' ? ' · 검진 일정 안내' : kind === 'edit' ? ' · 바뀐 결과 안내' : ' · 결과 안내'));
+        notify('hc', r.id, names.join('·') + (kind === 'plan' ? ' · 검진 일정 안내' : kind === 'fuDone' ? ' · 사후관리 조치 기록 완료 안내' : kind === 'edit' ? ' · 바뀐 결과 안내' : ' · 결과 안내'));
         return names;
     }
     /* 검진 담당자·검진 시간 지정 — 검진 전 건만(옛 건이 이 길로 담당자를 얻는다). 알림은 호출부가 hcAnnounce 로 */
@@ -1175,11 +1318,17 @@
         if (opts.doneDate) r.done = opts.doneDate;
         if (r.targets && opts.examinedKeys) hcSetExamined(r, opts.examinedKeys, false);
         else if (opts.examinedCount != null) r.examinedCount = Math.min(r.targetCount || 0, opts.examinedCount);
+        var lock = hcLaborLock(r);
         if (opts.followupNeeded != null) { r.followupNeeded = !!opts.followupNeeded; if (!r.followupNeeded) { r.followupDone = false; r.followupResult = ''; } }
-        if (opts.laborReport != null) r.laborReport = !!(r.followupNeeded && opts.laborReport && hcLegalType(r));
-        /* 결과표 받은 날은 보고 소견이 있을 때만 남는다(§210④ 기한의 시작점) */
-        if (r.laborReport) { if (opts.received) r.received = opts.received; if (!r.received) r.received = r.done; }
-        else { r.received = ''; r.laborSubmittedAt = ''; }
+        /* 보고 공문을 보낸 뒤에는 소견·받은 날을 고치지 않는다(보낸 보고서와 갈린다) — 반려·반송되면 다시 열린다 */
+        if (!lock) {
+            if (hcUsesFindings(r) && opts.findings) hcSetFindings(r, opts.findings);
+            else if (opts.laborReport != null) r.laborReport = !!(r.followupNeeded && opts.laborReport && hcLegalType(r));
+            /* 결과표 받은 날은 보고 소견이 있을 때만 남는다(§210④ 기한의 시작점) */
+            if (r.laborReport) { if (opts.received) r.received = opts.received; if (!r.received) r.received = r.done; }
+            else { r.received = ''; r.laborSubmittedAt = ''; }
+        }
+        if (hcFindingRows(r).length) hcFuSync(r);
         pushHist(r, '결과 수정 · ' + before + ' → ' + r.examinedCount + '/' + r.targetCount + (r.followupNeeded ? ' · 사후관리 대상' : ''));
         save(); return r;
     }
@@ -1192,7 +1341,8 @@
             var did = V && V.deptIdOf ? V.deptIdOf(r.dept) : r.dept;
             if (did !== deptId || !r.done) return;
             if (hcUnexamined(r) > 0) out.push({ kind: 'extra', row: r, due: r.extraExamDate || '' });
-            else if (hcFollowup(r)) out.push({ kind: 'followup', row: r, due: hcFollowupDue(r) });
+            /* §210 소견 사후관리는 추가검진을 기다리지 않는다 — 기한이 결과표를 받은 날부터 흐른다(2026-12-15 3단계). 옛 기록은 종전대로 추가검진 뒤 */
+            if (hcFollowup(r) && (hcFindingRows(r).length || hcUnexamined(r) === 0)) out.push({ kind: 'followup', row: r, due: hcFollowupDue(r) });
         });
         if (deptId === owner) {
             /* 노동관서 제출 — 결과를 등록하는 순간 생긴다(작업환경측정 labor 와 같다) */
@@ -1309,11 +1459,13 @@
                검진은 유소견자가 나와도 사후관리 축이 영영 열리지 않았다(완료 버튼이
                hcFollowup 을 보고 나오는데 그 값이 늘 false 였다). */
             if (opts.followupNeeded != null) r.followupNeeded = !!opts.followupNeeded;
-            r.laborReport = !!(r.followupNeeded && opts.laborReport && hcLegalType(r));
+            /* 명단이 있는 특수 계열 기록은 소견을 사람마다 받는다(§210③ — 3단계). 옛 기록은 체크 하나 그대로 */
+            if (hcUsesFindings(r) && opts.findings) hcSetFindings(r, opts.findings);
+            else r.laborReport = !!(r.followupNeeded && opts.laborReport && hcLegalType(r));
             /* 결과표 받은 날은 노동관서 보고 기한(§210④ 받은 날 + 30일)의 시작점이라 보고 소견이 있을 때만 받는다 */
             r.received = r.laborReport ? (opts.received || TODAY) : '';
             pushHist(r, '검진 실시 완료 (수검 ' + r.examinedCount + '/' + r.targetCount + (r.received ? ' · 결과표 받은 날 ' + r.received : '') + ')'
-                + (r.followupNeeded ? ' · 사후관리 대상' : '') + (r.laborReport ? ' · 노동관서 보고 대상' : ''));
+                + (r.followupNeeded ? ' · 사후관리 대상' : '') + (r.laborReport ? ' · 노동관서 보고 대상' + (hcFindingRows(r).length ? ' ' + hcFindingRows(r).length + '명' : '') : ''));
         } else if (hcUnexamined(r) > 0 && r.targets && opts.examinedKeys) {
             /* 명단이 있으면 추가검진은 받은 사람을 체크한다 — 늘리기만 한다 */
             var before = r.examinedCount;
@@ -1327,6 +1479,8 @@
             r.examinedCount = Math.min(r.targetCount, opts.examinedCount);
             pushHist(r, '추가검진 반영 (수검 ' + r.examinedCount + '/' + r.targetCount + ')');
         } else if (hcFollowup(r)) {
+            /* 소견이 있는 기록은 사람마다 조치 기록으로만 끝난다(recordHcFu) — 한 줄 실적으로 닫지 않는다 */
+            if (hcFindingRows(r).length) return null;
             r.followupDone = true;
             r.followupResult = opts.followupResult || r.followupResult || '';
             pushHist(r, '사후관리 완료 · ' + r.followupResult);
@@ -1468,7 +1622,11 @@
         hcReportFiles: hcReportFiles, hcAnnounce: hcAnnounce, setHcVisit: setHcVisit,
         HC_TYPES: HC_TYPES, HC_OUT_REASONS: HC_OUT_REASONS, hcTypes: hcTypes, hcPlanTypes: hcPlanTypes, hcTypeLabel: hcTypeLabel, hcHasType: hcHasType,
         hcCandidates: hcCandidates, hcMergeCandidates: hcMergeCandidates, hcCount: hcCount, hcTargetsIssue: hcTargetsIssue, hcPlanIssue: hcPlanIssue,
-        addHealthPlan: addHealthPlan, hcPlanRows: hcPlanRows, hcUnexaminedNames: hcUnexaminedNames, setHcTargets: setHcTargets, setHcPeriod: setHcPeriod, hcPeriodText: hcPeriodText,
+        addHealthPlan: addHealthPlan, hcPlanRows: hcPlanRows, hcUnexaminedNames: hcUnexaminedNames,
+        HC_FINDINGS: HC_FINDINGS, HC_ACTIONS: HC_ACTIONS, hcUsesFindings: hcUsesFindings, hcFindingRows: hcFindingRows, hcFuOk: hcFuOk,
+        hcFuPending: hcFuPending, hcFuCanSee: hcFuCanSee, hcFuIssue: hcFuIssue, recordHcFu: recordHcFu,
+        hcLaborDocs: hcLaborDocs, hcLaborDoc: hcLaborDoc, hcLaborLock: hcLaborLock, hcLaborDone: hcLaborDone,
+        pushHcLaborDoc: pushHcLaborDoc, receiveHcLabor: receiveHcLabor, setHcTargets: setHcTargets, setHcPeriod: setHcPeriod, hcPeriodText: hcPeriodText,
         editHealthResult: editHealthResult, hcTodos: hcTodos,
         healthSummary: healthSummary, healthLink: healthLink,
         /* 작업공정별 유해인자 */
