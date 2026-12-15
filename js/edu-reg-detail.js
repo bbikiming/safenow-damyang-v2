@@ -126,7 +126,7 @@
         var tripSum = '';
         if (flow2 && ownerView && c.trip) {
             var tp = (c.trip.files || []).filter(function (f) { return f.slot === 'photo'; }).length;
-            tripSum = '<div class="edu-detail-files">🧾 출장 결과 보고서 — 참석 인원 약 <b>' + esc(c.trip.headcount) + '</b>명 · 교육 자료 ' + ((c.trip.files || []).length - tp) + '건 · 교육 사진 ' + tp + '건 · ' + esc(c.trip.by || '') + ' ' + esc(String(c.trip.at || '').slice(0, 16)) +
+            tripSum = '<div class="edu-detail-files">🧾 출장 결과 보고서 — 참석 인원 약 <b>' + esc(c.trip.headcount) + '</b>명 · 교육 사진 ' + tp + '건' + (((c.trip.files || []).length - tp) ? ' · 교육 자료 ' + ((c.trip.files || []).length - tp) + '건' : '') + ' · ' + esc(c.trip.by || '') + ' ' + esc(String(c.trip.at || '').slice(0, 16)) +
                 (c.trip.files && c.trip.files.length ? '<div style="margin-top:4px;">' + FORM().fileLinks(c.trip.files.filter(function (f) { return f.slot !== 'photo'; })) + ' ' + c.trip.files.filter(function (f) { return f.slot === 'photo'; }).map(tripPhotoLink).join(' ') + '</div>' : '') + '</div>';
         }
         var summary =
