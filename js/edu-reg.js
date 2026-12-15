@@ -165,7 +165,8 @@
         var actions = '';
         if (detailHref) {
             actions += groupActions(c, gs);
-            actions += '<a class="btn btn-primary btn-sm" href="' + detailHref + '">상세 →</a> ';
+            /* [상세 →]는 보조 버튼 — 채운 버튼은 지금 할 일(참석 확인 등) 하나만 둔다(2026-12-15 사용성 점검) */
+            actions += '<a class="btn btn-outline btn-sm" href="' + detailHref + '">상세 →</a> ';
         } else {
             /* 자체교육 — «등록 {사람} · {날짜}» · 그 부서 담당자에게만 [등록 취소](언제든, 묶음 전체 — 2026-11-23 D-1).
                [상세]·[수정]은 걷었다(2차 통화) */
@@ -290,6 +291,10 @@
                 ? '<div class="edu-modal-row"><label class="form-label">부서 <span style="color:var(--status-danger-fg)">*</span></label>' +
                     deptField('er-deptfield', F.deptId, 'EDUR.pickDept') + '</div>'
                 : '') +
+            /* «내용» → «제목»(2026-11-16 주무관 «이 내용을 제목으로 바꿔주세요») — 이 값이 카드·상세·공문의 교육 제목이다.
+               필수인 제목을 맨 앞에 둔다(2026-12-15 사용성 점검 — 강사 칸이 빠지자 장소가 첫 입력 칸이 됐다) */
+            '<div class="edu-modal-row"><label class="form-label" for="er-desc">제목 <span style="color:var(--status-danger-fg)">*</span></label>' +
+                '<input type="text" class="form-input" id="er-desc" value="' + esc(F.desc) + '"></div>' +
             EDUFORM.renderSessions(F, 'EDUR', { done: F.mode === 'self', simple: SUP_MODE }) +
             /* 관리감독자 집합교육에는 강사 칸이 없다(2026-12-15 임영준 주무관 통화 — 강사가 서너 명이고 부서에는 필요 없다) */
             (SUP_MODE && F.mode === 'group' ? '' :
@@ -298,9 +303,6 @@
                 (F.mode === 'self' ? EDUFORM.instructorNote(SUP_MODE, 'er-inst') : '') + '</div>') +
             '<div class="edu-modal-row"><label class="form-label" for="er-place">장소</label>' +
                 '<input type="text" class="form-input" id="er-place" value="' + esc(F.place) + '"></div>' +
-            /* «내용» → «제목»(2026-11-16 주무관 «이 내용을 제목으로 바꿔주세요») — 이 값이 카드·상세·공문의 교육 제목이다 */
-            '<div class="edu-modal-row"><label class="form-label" for="er-desc">제목 <span style="color:var(--status-danger-fg)">*</span></label>' +
-                '<input type="text" class="form-input" id="er-desc" value="' + esc(F.desc) + '"></div>' +
             /* 집합교육 — 부서는 교육이 끝난 뒤 참석자 등록부를 올린다. 언제까지인지를 등록할 때 정한다(2026-11-12) */
             /* 관리감독자 — 이수증 등록 기한 칸은 두지 않는다(2026-12-01 사용자 지시). 기한은 그해 12월 31일 하나다 */
             (SUP_MODE && F.mode === 'group'

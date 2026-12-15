@@ -532,15 +532,16 @@
                 ' <button type="button" class="btn btn-sm btn-outline" onclick="EDURD.tripDel(\'' + kind + '\',' + i + ')" aria-label="빼기">×</button></div>'; }).join('');
         };
         V().openModal('출장 결과 보고서 — ' + esc(c.desc),
-            '<div class="edu-modal-row"><label class="form-label">교육 자료 <span class="file-hint">(선택)</span></label>' + list(TR.files, 'files') +
-                V().uploadDrop('<b>교육 자료를 끌어다 놓거나 눌러서 선택</b>', null, { hint: true, multiple: true, pick: 'EDURD.tripPickFiles' }) + '</div>' +
             '<div class="edu-modal-row"><label class="form-label">교육 사진 <span style="color:var(--status-danger-fg)">*</span></label>' + list(TR.photos, 'photos') +
                 V().uploadDrop('<b>교육 사진을 끌어다 놓거나 눌러서 선택</b>', null, { hint: true, multiple: true, pick: 'EDURD.tripPickPhotos' }) +
                 '<p class="file-hint">사진 파일이나, 사진을 넣은 한글 · PDF · PPT 파일을 올립니다.</p></div>' +
             '<div class="edu-modal-row"><label class="form-label" for="erd-trip-n">참석 인원 <span style="color:var(--status-danger-fg)">*</span></label>' +
                 '<div style="display:flex;align-items:center;gap:8px;"><input type="number" class="form-input" id="erd-trip-n" min="1" value="' + esc(TR.headcount) + '" style="width:120px;"> 명 ' +
                 '<span class="file-hint">대략적인 수 · 참고: ' + (E().isSupGroup(c) ? '참석 확인' : '등록부') + ' 기준 ' + enrolledCount(c) + '명(현재)</span></div>' +
-                '<p class="file-hint">참석 인원은 보고용입니다 — 이수는 ' + (E().isSupGroup(c) ? '참석 확인과 이수증' : '부서 등록부') + '으로 셉니다.</p></div>',
+                '<p class="file-hint">참석 인원은 보고용입니다 — 이수는 ' + (E().isSupGroup(c) ? '참석 확인과 이수증' : '부서 등록부') + '으로 셉니다.</p></div>' +
+            /* 선택 칸은 필수 칸 뒤에 둔다 — 교육 자료가 선택이 되면서(2026-12-15) 맨 위에 두면 먼저 채워야 하는 칸으로 읽힌다 */
+            '<div class="edu-modal-row"><label class="form-label">교육 자료 <span class="file-hint">(선택)</span></label>' + list(TR.files, 'files') +
+                V().uploadDrop('<b>교육 자료를 끌어다 놓거나 눌러서 선택</b>', null, { hint: true, multiple: true, pick: 'EDURD.tripPickFiles' }) + '</div>',
             '<button type="button" class="btn btn-secondary" onclick="DYV2.closeModal()">닫기</button>' +
             '<button type="button" class="btn btn-primary" onclick="EDURD.doTrip()">저장</button>');
     }
