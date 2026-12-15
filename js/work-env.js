@@ -35,8 +35,6 @@
             (fixed ? '<p class="file-hint">소속 부서 계획으로 등록합니다 — 다른 부서 계획은 그 부서 담당자가 등록합니다.</p>' : '') +
         '</div>';
     }
-    /* 주관부서 담당자 — 결과 안내 공문(재난안전과 위탁 측정) */
-    function canOwner() { return !R() || R().canAct(R().OWNER_DEPT); }
     function halfName(h) { return h === 'H2' ? '하반기' : '상반기'; }
     function roNote() { return R() ? R().readOnlyNote('측정 계획 등록·결과 첨부') : ''; }
     /* 조작 차단 문구 — 조사는 DYV2.josa() 가 붙인다(라벨마다 받침이 갈려 고정 표기를 쓸 수 없다) */
@@ -132,53 +130,16 @@
             '</div>' +
             (canAct() ? '<div style="display:flex;gap:var(--sp-2);flex-wrap:wrap;">' +
                 '<button type="button" class="btn btn-outline" onclick="WENV.openNew()">측정 계획 등록</button>' +
-                '<button type="button" class="btn btn-primary" onclick="WENV.openResult()">＋ 결과 등록</button></div>' : '') + '</div>';
+                '<button type="button" class="btn btn-primary" onclick="WENV.openResult()">＋ 결과 등록 및 안내</button></div>' : '') + '</div>';
 
         var rows = list.length ? list.map(rowHtml).join('') :
             '<tr><td colspan="9" class="sh-empty">조건에 맞는 작업환경측정 건이 없습니다.</td></tr>';
 
-        state.mount.innerHTML = linkbar + tiles(sum) + noticeLines() + toolbar + roNote() +
+        state.mount.innerHTML = linkbar + tiles(sum) + toolbar + roNote() +
             '<div class="sh-wrap"><table class="sh-table"><thead><tr>' +
                 '<th>대상 부서 / 사업장</th><th>측정 대상</th><th>위탁업체</th><th>측정 예정일 · 실시일</th>' +
                 '<th>결과보고서</th><th>측정 결과</th><th>개선조치 기한</th><th>완료 여부</th><th>담당자</th>' +
             '</tr></thead><tbody>' + rows + '</tbody></table></div>';
-        /* «지금 할 일» — 재난안전과 담당자에게 보낼 결과 안내 공문이 있으면 그 버튼(가장 이른 반기)을 강조한다 */
-        if (canOwner() && !(R() && R().current && R().current() && R().current().tier !== 'staff')) {
-            var nh = (state.half ? [state.half] : ['H1', 'H2']).filter(function (h) { return S().noticeRows(state.year, h).length; })[0];
-            if (nh) S().markNow(state.mount, 'notice-' + nh);
-        }
-    }
-
-    /* 반기별 결과 안내 공문 줄 — 보내기는 재난안전과 담당자만, 보낸 공문 보기는 전 부서를 보는 사람
-       (재난안전과장·팀장·군수)도. 결과가 들어온 사업장부터 보낸다
-       (반기 전체를 기다리면 노출기준 초과 건의 60일 법정 기한 안에 부서가 알지 못한다).
-       무엇이 남았는지는 사업장 이름으로 밝힌다. */
-    function noticeLines() {
-        var own = canOwner();
-        if (!own && !(R() && R().scope && R().scope() === 'all')) return '';
-        var halves = state.half ? [state.half] : ['H1', 'H2'];
-        var html = halves.map(function (h) {
-            var st = S().halfStat(state.year, h);
-            if (!st.total && !st.docs.length) return '';
-            var key = state.year + '|' + h;
-            var nd = S().noticeDue('we', st.notice);
-            var docs = st.docs.map(function (d, i) {
-                return '<button type="button" class="btn btn-sm btn-outline" onclick="WENVDOC.openDoc(\'' + key + '\',\'' + d.sid + '\')">' +
-                    (st.docs.length > 1 ? (i + 1) + '차 ' : '') + '공문 보기 · ' + esc(d.status) + '</button>';
-            }).join('');
-            var pend = st.pending.map(function (r) { return esc(r.site) + '(' + esc(String(r.planned || '').slice(5)) + ')'; }).join(' · ');
-            return '<div class="sh-card" style="display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2) var(--sp-3);margin-bottom:var(--stack-tight);">' +
-                '<b>' + esc(state.year) + ' ' + halfName(h) + ' 결과 안내</b>' +
-                '<span style="color:var(--text-gray);">측정 ' + st.done + ' / ' + st.total + '곳 · 공문 보냄 ' + st.sent + '곳</span>' +
-                (st.notice.length && own
-                    ? '<button type="button" class="btn btn-sm btn-outline" data-step="notice-' + h + '" onclick="WENVDOC.open(\'' + key + '\')">결과 안내 공문 (' + st.notice.length + '곳)</button>'
-                    : '') +
-                (nd && own ? '<span class="sh-st ' + (V().daysTo(nd) < 0 ? 'danger' : 'warning') + '">공문 기한 ' + esc(nd) + ' — 노출기준 초과 포함</span>' : '') +
-                docs +
-                (pend ? '<span class="file-hint" style="flex-basis:100%;">측정 전: ' + pend + ' — 결과가 들어오면 다음 공문으로 보냅니다.</span>' : '') +
-            '</div>';
-        }).join('');
-        return html;
     }
 
     function rowHtml(r) {
@@ -186,14 +147,15 @@
         var report = r.report
             ? '<span class="sh-attached">' + S().icon('file') + '첨부됨</span>'
             : (attachable(r)
-                ? '<button type="button" class="sh-pill-link" onclick="event.stopPropagation();WENV.openResult(\'' + r.id + '\')">＋ 결과 등록</button>'
+                ? '<button type="button" class="sh-pill-link" onclick="event.stopPropagation();WENV.openResult(\'' + r.id + '\')">＋ 결과 등록 및 안내</button>'
                 : '<span class="sh-pill-none">미첨부</span>');
         var doneTxt = r.done ? esc(r.done) : '<span style="color:var(--text-gray)">미실시</span>';
         return '<tr onclick="WENV.detail(\'' + r.id + '\')">' +
             '<td><a class="sh-rowlink" href="work-env-detail.html?id=' + r.id + '" onclick="event.stopPropagation()">' + esc(r.dept) + '</a><div class="sh-cellsub">' + esc(r.site) + '</div></td>' +
             '<td>' + esc(r.subject) + '</td>' +
             '<td>' + esc(r.vendor) + '</td>' +
-            '<td>' + esc(r.planned) + ' <span style="color:var(--text-gray)">/</span> ' + doneTxt + '</td>' +
+            '<td>' + esc(r.planned) + (r.visitTime ? ' ' + esc(r.visitTime) : '') + ' <span style="color:var(--text-gray)">/</span> ' + doneTxt +
+                (r.contactName ? '<div class="sh-cellsub">현장 ' + esc(r.contactName) + '</div>' : '') + '</td>' +
             '<td>' + report + '</td>' +
             '<td>' + resBadge(r) + '</td>' +
             '<td>' + dueCell(r) + '</td>' +
@@ -226,7 +188,7 @@
         rows.forEach(function (r) {
             if (r.done || !attachable(r)) { if (r.siteId) seen[r.siteId] = 1; return; }
             seen[r.siteId || r.id] = 1;
-            out.push({ k: r.id, rowId: r.id, dept: r.dept, name: r.site, siteId: r.siteId, planned: r.planned, vendor: r.vendor });
+            out.push({ k: r.id, rowId: r.id, dept: r.dept, name: r.site, siteId: r.siteId, planned: r.planned, vendor: r.vendor, contact: r.contactName });
         });
         (global.DYSITE ? DYSITE.sites() : []).forEach(function (st) {
             if (seen[st.id] || st.active === false || st.targetState === '비대상' || !canAct(st.dept)) return;
@@ -265,7 +227,7 @@
             return '<div style="border:1px solid var(--card-line);border-radius:var(--radius-sm);padding:var(--sp-2) var(--sp-3);margin-bottom:var(--sp-1-5, 6px);">' +
                 '<label style="display:flex;gap:var(--sp-2);align-items:center;"><input type="checkbox"' + (o ? ' checked' : '') +
                     ' onchange="WENV.rgToggle(\'' + c.k + '\', this.checked)"> <b>' + esc(c.name) + '</b> <span class="file-hint">' + esc(c.dept) +
-                    (c.rowId ? ' · 계획 ' + esc(String(c.planned || '').slice(5)) : '') + '</span></label>' +
+                    (c.rowId ? ' · 계획 ' + esc(String(c.planned || '').slice(5)) : '') + ' · 안내 → ' + esc(c.contact || c.dept + ' 전체') + '</span></label>' +
                 (o ? '<div style="display:flex;flex-wrap:wrap;gap:var(--sp-2);margin-top:var(--sp-2);align-items:center;">' +
                         '<select class="form-select" id="rg-res-' + sk + '" aria-label="' + esc(c.name) + ' 측정 결과" onchange="WENV.rgRedraw()" style="width:auto;">' +
                             '<option value="적정"' + (imp ? '' : ' selected') + '>적정</option><option value="개선 필요"' + (imp ? ' selected' : '') + '>개선 필요</option></select>' +
@@ -276,9 +238,9 @@
             '</div>';
         }).join('');
         var y = String(RG.date).slice(0, 4), h = halfOfDate(RG.date);
-        V().openModal('작업환경측정 결과 등록',
+        V().openModal('작업환경측정 결과 등록 및 안내',
             '<p class="file-hint" style="margin-bottom:var(--sp-3);">측정기관이 보낸 결과보고서를 올리고 사업장마다 결과를 고릅니다. ' +
-                (canOwner() ? '저장한 뒤 결과 안내 공문을 보냅니다.' : '저장하면 끝입니다. 재난안전과가 위탁한 측정이면 재난안전과가 결과 안내 공문을 보냅니다.') + '</p>' +
+                '등록하면 그 사업장 현장 담당자(없으면 부서 담당자)에게 결과가 바로 안내되고, 개선 필요면 그 부서 내 할일에 개선조치가 생깁니다.</p>' +
             '<label class="form-label">결과보고서 <span style="color:var(--status-danger-fg)">*</span></label>' +
             (RG.file ? '<p style="margin-bottom:var(--sp-2);">' + S().icon('file') + ' <b>' + esc(RG.file.name) + '</b></p>' : '') +
             V().uploadDrop('파일을 끌어다 놓거나 클릭하여 업로드', null, { hint: true, pick: 'WENV.rgPick' }) +
@@ -291,7 +253,7 @@
             '<label class="form-label">사업장 <span style="color:var(--status-danger-fg)">*</span> <span class="file-hint">' + esc(y) + ' ' + halfName(h) + ' · 결과가 아직 없는 곳</span></label>' +
             (rows || '<p class="file-hint">이 반기에 결과를 등록할 사업장이 없습니다.</p>'),
             '<button type="button" class="btn btn-secondary" onclick="DYV2.closeModal()">취소</button>' +
-            '<button type="button" class="btn btn-primary" onclick="WENV.saveResult()">등록</button>');
+            '<button type="button" class="btn btn-primary" onclick="WENV.saveResult()">등록 및 안내</button>');
     }
     function rgRedraw() { rgCapture(); renderResult(); }
     function rgToggle(k, on) { rgCapture(); if (on) RG.sel[k] = { result: '적정' }; else delete RG.sel[k]; renderResult(); }
@@ -312,7 +274,7 @@
             if (!o.due || o.due <= RG.date || o.due < S().TODAY) { V().toast(nm + ' — 조치기한은 측정일·오늘 이후로 고르세요.'); return; }
             if (o.exceed && o.due > legal) { V().toast(nm + ' — 노출기준 초과는 조치기한이 ' + legal + ' 이내여야 합니다(법정 제출기한).'); return; }
         }
-        var n = 0;
+        var n = 0, sent = 0;
         picked.forEach(function (c) {
             var o = RG.sel[c.k], r = c.rowId ? S().workEnvOf(c.rowId) : null;
             if (!r) {
@@ -322,14 +284,17 @@
             } else if (RG.vendor && (!r.vendor || r.vendor === '미지정')) r.vendor = RG.vendor.trim();
             if (!attachable(r)) return;
             if (!S().attachEvidence('we', r.id, '결과보고서', RG.file.name)) return;
-            if (S().completeWorkEnv(r.id, { doneDate: RG.date, result: o.result, improveReq: (o.req || '').trim(), improveDue: o.due, exceed: !!o.exceed })) n++;
+            if (S().completeWorkEnv(r.id, { doneDate: RG.date, result: o.result, improveReq: (o.req || '').trim(), improveDue: o.due, exceed: !!o.exceed })) {
+                n++; if (S().weAnnounce(S().workEnvOf(r.id), 'result')) sent++;
+            }
         });
         RG = null; V().closeModal(); render();
-        V().toast(n ? '결과를 ' + n + '곳에 등록했습니다.' + (canOwner() ? ' 이제 결과 안내 공문을 보냅니다.' : '') : '등록하지 못했습니다.');
+        V().toast(n ? '결과를 ' + n + '곳에 등록했습니다.' + (sent ? ' ' + sent + '곳에 결과를 안내했습니다.' : '') : '등록하지 못했습니다.');
     }
 
     function openNew() {
         if (!canAct()) { V().toast(denyNote('측정 계획 등록')); return; }
+        CT = null;
         V().openModal('작업환경측정 계획 등록',
             /* 대상 부서 — 조직도(DYV2.ORG) 인라인 트리에서 선택(단일 모달 규칙: 별도 모달 없이 입력 아래 펼침) */
             '<div class="ri-modal-row" style="margin-bottom:12px;"><label class="form-label" for="we-n-deptname">대상 부서 <span style="color:var(--status-danger-fg)">*</span></label>' +
@@ -342,8 +307,18 @@
                 '<input type="text" class="form-input" id="we-n-subject" placeholder="예: 소음·분진·유기용제 등 (사업장 선택 시 자동 채움)"></div>' +
             '<div class="ri-modal-row" style="margin-bottom:12px;"><label class="form-label" for="we-n-vendor">위탁업체</label>' +
                 '<input type="text" class="form-input" id="we-n-vendor" placeholder="예: (주)한국산업보건환경연구원"></div>' +
-            '<div class="ri-modal-row" style="margin-bottom:12px;"><label class="form-label" for="we-n-planned">측정 예정일</label>' +
-                '<input type="date" class="form-input" id="we-n-planned" value="' + S().addDays(S().TODAY, 14) + '"></div>' +
+            '<div class="ri-modal-row" style="margin-bottom:12px;display:flex;gap:var(--sp-3);flex-wrap:wrap;">' +
+                '<div style="flex:1 1 160px;"><label class="form-label" for="we-n-planned">측정 예정일 <span style="color:var(--status-danger-fg)">*</span></label>' +
+                    '<input type="date" class="form-input" id="we-n-planned" value="' + S().addDays(S().TODAY, 14) + '"></div>' +
+                '<div style="flex:1 1 140px;"><label class="form-label" for="we-n-time">방문 시간 <span style="color:var(--status-danger-fg)">*</span></label>' +
+                    '<input type="time" class="form-input" id="we-n-time" value="10:00"></div></div>' +
+            /* 현장 담당자 — 측정기관을 현장에서 맞는 그 부서 사람. 고른 부서 구성원만(ORGPICK memberUid · rootId) */
+            '<div class="ri-modal-row" style="margin-bottom:12px;"><label class="form-label" for="we-n-contact">현장 담당자 <span style="color:var(--status-danger-fg)">*</span></label>' +
+                '<div class="orgpick-field" id="we-n-contactfield"><div style="display:flex;gap:var(--sp-2);">' +
+                    '<input type="text" class="form-input" id="we-n-contact" style="flex:1;" readonly placeholder="측정기관을 현장에서 맞을 사람">' +
+                    '<button type="button" class="btn btn-outline" onclick="WENV.openContact()">조직도</button>' +
+                '</div></div>' +
+                '<div class="file-hint" style="margin-top:3px;">등록하면 이 사람에게 측정 방문 일시가 알림으로 갑니다.</div></div>' +
             '<div class="ri-modal-row"><label><input type="checkbox" id="we-n-carc"> 고용노동부 고시 30년 보존 대상 물질 기록</label></div>',
             '<button type="button" class="btn btn-secondary" onclick="DYV2.closeModal()">취소</button>' +
             '<button type="button" class="btn btn-primary" onclick="WENV.saveNew()">등록</button>');
@@ -354,8 +329,31 @@
     /* 부서 선택(공용 ORGPICK)에서 호출 — 부서명 세팅 + 사업장 드롭다운 갱신 */
     function pickDept(name) {
         if (!canAct(name)) { V().toast(denyNote('다른 부서 측정 계획 등록')); return; }
-        var inp = document.getElementById('we-n-deptname'); if (inp) inp.value = name;
+        var inp = document.getElementById('we-n-deptname');
+        /* 부서를 바꾸면 옛 부서 사람으로 고른 현장 담당자를 비운다(개선조치 담당자와 같은 규칙) */
+        if (inp && inp.value !== name) { CT = null; var c = document.getElementById('we-n-contact'); if (c) c.value = ''; }
+        if (inp) inp.value = name;
         updateSiteOptions(name);
+    }
+    function memberOf(deptId, uid) {
+        var hit = false;
+        (function walk(n) {
+            if (!n || hit) return;
+            (n.members || []).forEach(function (m) { if (m.uid === uid) hit = true; });
+            (n.children || []).forEach(walk);
+        })(V().orgNode(deptId));
+        return hit;
+    }
+    /* 현장 담당자 고르기 — 고른 부서 구성원만 */
+    var CT = null;
+    function openContact() {
+        var dept = ((document.getElementById('we-n-deptname') || {}).value || '').trim();
+        if (!dept) { V().toast('대상 부서를 먼저 선택하세요.'); return; }
+        global.ORGPICK.toggle('we-n-contactfield', 'memberUid', 'WENV.pickContact', { rootId: V().deptIdOf(dept) });
+    }
+    function pickContact(uid, name, role) {
+        CT = uid ? { uid: uid, name: name || '', role: role || '' } : null;
+        var inp = document.getElementById('we-n-contact'); if (inp && CT) inp.value = CT.name + (CT.role ? ' ' + CT.role : '');
     }
     function updateSiteOptions(dept) {
         var sel = document.getElementById('we-n-site'); if (!sel) return;
@@ -385,10 +383,15 @@
         var siteRec = global.DYSITE && siteId ? DYSITE.siteOf(siteId) : null;
         var subject = (document.getElementById('we-n-subject').value || '').trim();
         var planned = document.getElementById('we-n-planned').value;
+        var visitTime = (document.getElementById('we-n-time') || {}).value || '';
         if (!dept) { V().toast('대상 부서를 선택하세요.'); return; }
         if (!siteRec) { V().toast('사업장을 선택하세요.'); return; }
         if (!subject) { V().toast('측정 대상을 입력하세요.'); return; }
         if (!planned) { V().toast('측정 예정일을 선택하세요.'); return; }
+        if (!visitTime) { V().toast('측정기관 방문 시간을 입력하세요.'); return; }
+        if (!CT) { V().toast('현장 담당자를 조직도에서 고르세요.'); return; }
+        /* 다른 부서 사람이면 알림을 받고도 그 건을 열 수 없다 — 화면이 좁혀도 저장에서 다시 본다 */
+        if (!memberOf(V().deptIdOf(dept), CT.uid)) { V().toast('현장 담당자는 ' + dept + ' 구성원 중에서 고르세요.'); return; }
         /* 중복 계획 — year 는 숫자로 저장되므로 문자열과 직접 비교하면 영영 안 걸린다.
            (실측: r.year === '2026' 은 0건, String(r.year) === '2026' 은 1건 — 건강검진도 같은 원인이었다) */
         var dup = S().workEnv().filter(function (r) {
@@ -405,109 +408,19 @@
             subject: subject,
             vendor: (document.getElementById('we-n-vendor').value || '').trim(),
             planned: planned,
+            visitTime: visitTime,
+            contactUid: CT.uid,
+            contactName: CT.name + (CT.role ? ' ' + CT.role : ''),
             carcinogen: !!document.getElementById('we-n-carc').checked
         });
-        V().closeModal(); render(); V().toast('측정 계획이 등록되었습니다.');
-    }
-
-    /* ===== 결과 안내 공문 — DYDOC 단순 기안(결재선 없음 · 온나라 기안함까지, 2026-11-06 운영 결정) =====
-     * 대상은 «연도|반기» 키. 실리는 행은 DYSH.noticeRows 한 곳이 정한다(재난안전과 위탁 · 결과 입력 · 아직 공문 전).
-     * 보낸 공문을 열 때는 그 공문에 실린 행(doc.rowIds)으로 별지를 다시 그린다 — 뒤에 결과가 바뀌어도
-     * 이미 보낸 공문의 별지가 따라 바뀌지 않게 하려고 잠금을 함께 건다(DYSH.weLockOf). */
-    function rowsOf(t, doc) {
-        if (doc && doc.rowIds) return doc.rowIds.map(function (id) { return S().workEnvOf(id); }).filter(Boolean);
-        return t ? t.rows : [];
-    }
-    function deptIdOf(name) { return V().deptIdOf ? V().deptIdOf(name) : name; }
-    function deptNameOf(id) { var n = V().orgNode ? V().orgNode(id) : null; return n ? n.name : id; }
-    function setupNoticeDoc() {
-        if (!global.DYDOC || global.WENVDOC) return;
-        var cfg = {
-            ns: 'WENVDOC', lkey: 'dy-wenvdoc-apprline-v1', simple: true, simplePick: true,
-            targetOf: function (key) {
-                var p = String(key || '').split('|');
-                if (p.length !== 2 || (p[1] !== 'H1' && p[1] !== 'H2')) return null;
-                return { key: key, year: Number(p[0]), half: p[1], rows: S().noticeRows(p[0], p[1]) };
-            },
-            subjectOf: function (t) { return t.year + '년 ' + halfName(t.half) + ' 작업환경측정 결과 안내'; },
-            titleOf: function (t) {
-                var n = S().halfStat(t.year, t.half).docs.filter(function (d) { return d.status !== '반려' && d.status !== '반송'; }).length;
-                return t.year + '년 ' + halfName(t.half) + ' 작업환경측정 결과 안내' + (n ? '(' + (n + 1) + '차)' : '');
-            },
-            initOf: function () { return { docType: '외부발송', to: '수신자 참조' }; },
-            recipientsDefault: function (t) {
-                var seen = {}, out = [];
-                (t ? t.rows : []).forEach(function (r) { var id = deptIdOf(r.dept); if (id && !seen[id]) { seen[id] = 1; out.push(id); } });
-                return out;
-            },
-            recipientsDefaultLabel: '결과가 들어온 사업장의 부서',
-            recipientName: function (id) { return deptNameOf(id) + '장'; },
-            recipientWarn: function (t, ids) {
-                var miss = (t ? t.rows : []).filter(function (r) { return ids.indexOf(deptIdOf(r.dept)) < 0; })
-                    .map(function (r) { return r.dept; });
-                miss = miss.filter(function (x, i) { return miss.indexOf(x) === i; });
-                return miss.length ? '별지에 ' + esc(miss.join(', ')) + ' 사업장이 있는데 수신처에서 빠졌습니다.' : '';
-            },
-            canDraft: function () { return canOwner() ? { ok: true } : { ok: false, why: '결과 안내 공문은 재난안전과 담당자가 보냅니다.' }; },
-            ready: function (t) {
-                if (!t.rows.length) return { ok: false, why: '공문에 실을 측정 결과가 없습니다 — [결과 등록]을 먼저 합니다.' };
-                var noRep = t.rows.filter(function (r) { return !S().reportFiles(r).length; });
-                if (noRep.length) return { ok: false, why: '결과보고서가 없는 사업장: ' + noRep.map(function (r) { return r.site; }).join(', ') };
-                var past = t.rows.filter(function (r) { return r.result === '개선 필요' && (!r.improveDue || r.improveDue < S().TODAY); });
-                if (past.length) return { ok: false, why: '개선조치 기한이 지났거나 없는 사업장: ' + past.map(function (r) { return r.site; }).join(', ') + ' — [결과 수정]으로 기한을 고친 뒤 보냅니다.' };
-                return { ok: true };
-            },
-            chips: function (t) {
-                var rows = t.rows, imp = rows.filter(function (r) { return r.result === '개선 필요'; });
-                var ex = imp.filter(function (r) { return r.exceed; });
-                return [
-                    { label: '결과 안내', text: '1. ' + t.year + '년 ' + halfName(t.half) + ' 작업환경측정 결과를 붙임과 같이 알려 드립니다.\n  가. 대상: 붙임 별지의 ' + rows.length + '개 사업장\n  나. 결과: 적정 ' + (rows.length - imp.length) + '곳 · 개선 필요 ' + imp.length + '곳' + (ex.length ? '(노출기준 초과 ' + ex.length + '곳)' : '') },
-                    { label: '개선 요청', text: '2. 개선이 필요한 사업장은 붙임 별지의 조치기한 안에 개선조치를 하시고, 중대재해 통합관리시스템 › 작업환경·건강 › 작업환경측정에서 조치 증빙을 올려 완료 처리하여 주시기 바랍니다.' },
-                    { label: '근로자 알림', text: '3. 측정 결과를 해당 작업장 근로자에게 알려 주시기 바랍니다.' }
-                ];
-            },
-            attachOf: function (t) {
-                var seen = {}, out = [];
-                (t ? t.rows : []).forEach(function (r) {
-                    S().reportFiles(r).forEach(function (f) {
-                        if (seen[f.name]) return; seen[f.name] = 1;
-                        out.push({ label: f.name, meta: '결과보고서', on: true, size: f.size || null });
-                    });
-                });
-                return out;
-            },
-            annexes: function (t, doc) {
-                var rows = rowsOf(t, doc);
-                if (!rows.length) return [];
-                return [{
-                    title: '사업장별 작업환경측정 결과 (' + rows.length + '곳)',
-                    html: '<table class="table-figma table-doc"><thead><tr>' +
-                            '<th>연번</th><th>부서</th><th>사업장</th><th>측정 대상(유해인자)</th><th>측정일</th><th>결과</th><th>개선 요구</th><th>조치기한</th>' +
-                          '</tr></thead><tbody>' +
-                        rows.map(function (r, i) {
-                            return '<tr><td>' + (i + 1) + '</td><td>' + esc(r.dept) + '</td><td>' + esc(r.site) + '</td><td>' + esc(r.subject) + '</td>' +
-                                '<td>' + esc(r.done) + '</td><td>' + esc(r.result) + (r.exceed ? '(노출기준 초과)' : '') + '</td>' +
-                                '<td>' + esc(r.result === '개선 필요' ? r.improveReq : '-') + '</td><td>' + esc(r.result === '개선 필요' ? r.improveDue : '-') + '</td></tr>';
-                        }).join('') + '</tbody></table>'
-                }];
-            },
-            basisOf: function () {
-                var L = global.DYLAW;
-                if (!L || !L.basisTitle) return [];
-                var t = L.basisTitle('osh-125');
-                return t ? [{ key: 'osh-125', label: t }] : [];
-            },
-            save: function (t, doc) { S().saveNotice(t.year, t.half, doc, t.rows.map(function (r) { return r.id; })); },
-            docsFor: function (t) { return t ? S().halfStat(t.year, t.half).docs : []; },
-            nextNo: function () { return S().nextNoticeNo(); },
-            lockNote: '보낸 뒤에는 이 공문에 실린 사업장의 측정 결과와 결과보고서를 고칠 수 없습니다. 개선조치는 계속 진행합니다.',
-            sentNote: '결과 안내 공문을 온나라 연계기안함에 보냈습니다. 개선이 필요한 사업장이 있으면 그 부서 내 할일에 개선조치가 생깁니다.'
-        };
-        global.DYDOC.define(cfg).registerRefresh(render);
+        var rec = S().workEnv()[S().workEnv().length - 1];
+        var sent = S().weAnnounce(rec, 'plan');
+        CT = null;
+        V().closeModal(); render();
+        V().toast(sent ? '측정 계획을 등록하고 ' + rec.contactName + '에게 방문 일시를 알렸습니다.' : '측정 계획을 등록했습니다.');
     }
 
     function init(mountId) {
-        setupNoticeDoc();
         state.mount = document.getElementById(mountId);
         if (!state.mount) return;
         var q = new URLSearchParams(location.search);
@@ -520,5 +433,5 @@
     global.WENV = { init: init, setYear: setYear, setHalf: setHalf, setDept: setDept, setTile: setTile,
         detail: detail, openResult: openResult, saveResult: saveResult, rgRedraw: rgRedraw, rgToggle: rgToggle, rgPick: rgPick,
         openNew: openNew, saveNew: saveNew,
-        pickDept: pickDept, onSiteChange: onSiteChange };
+        pickDept: pickDept, onSiteChange: onSiteChange, openContact: openContact, pickContact: pickContact };
 })(window);

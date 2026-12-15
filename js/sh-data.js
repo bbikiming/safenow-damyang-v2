@@ -24,7 +24,8 @@
             등록 주체(regBy)를 더했다(기획-작업환경측정-첨부·공문흐름-20261116-v2). */
     /* v7 — 건강검진도 결과 안내 공문(hcDocs)·결과보고서 파일 이름(reportFiles)·등록 주체(regBy)를 더했다
             (작업환경측정과 같은 «결과 등록 → 결과 안내 공문» 2단계, 2026-11-16). */
-    var SKEY = 'damyangShV9';
+    /* v10 — 작업환경측정 결과 안내 공문을 걷고(2026-12-15 임영준 주무관 통화) 계획에 현장 담당자·방문 시간을 더했다. */
+    var SKEY = 'damyangShV10';
     /* 기준일·기준연도 — DYV2.today() 단일 출처 (시연일 변경은 common.js DEMO_TODAY 한 줄) */
     var TODAY = (global.DYV2 && global.DYV2.today) ? global.DYV2.today() : '2026-11-13';
     var CURYEAR = Number(TODAY.slice(0, 4));
@@ -545,7 +546,10 @@
         var rec = { id: 'WE-' + yearOf(o.planned) + '-N' + d.seqWE, year: yearOf(o.planned), half: halfOf(o.planned),
             dept: o.dept || '', siteId: o.siteId || '', site: o.site || o.dept || '',
             siteTargetState: o.siteTargetState || '검토 중', subject: o.subject || '', vendor: o.vendor || '미지정',
-            planned: o.planned || '', done: '', report: false, result: null, improveReq: '', improveDue: '',
+            planned: o.planned || '', visitTime: o.visitTime || '',
+            /* 현장 담당자 — 측정기관이 방문할 때 현장에서 맞는 그 부서 사람(2026-12-15 통화). 계획 등록 때 알림을 받는다 */
+            contactUid: o.contactUid || '', contactName: o.contactName || '',
+            done: '', report: false, result: null, improveReq: '', improveDue: '',
             improveDone: false, beforePhoto: false, afterPhoto: false, owner: ownerFor(o.dept),
             reason: '', expectedDone: '', carcinogen: !!o.carcinogen,
             /* 등록 주체 — 재난안전과 담당자가 등록하면 'owner'(위탁 측정 → 결과 안내 공문 대상),
@@ -553,7 +557,8 @@
             regBy: (global.DYROLE && global.DYROLE.canAct && global.DYROLE.canAct(global.DYROLE.OWNER_DEPT)) ? 'owner' : 'dept',
             reportFiles: [],
             targetBasis: o.targetBasis || '현업 종사자 · 유해인자 노출(' + (o.dept || '해당 부서') + ')',
-            history: [{ at: TODAY, actor: actorNow(), event: '측정 계획 등록 (예정일 ' + (o.planned || '-') + ')' }] };
+            history: [{ at: TODAY, actor: actorNow(), event: '측정 계획 등록 (예정일 ' + (o.planned || '-') + (o.visitTime ? ' ' + o.visitTime : '') + ')' +
+                (o.contactName ? ' · 현장 담당자 ' + o.contactName : '') }] };
         d.workenv.push(rec); save(); return rec;
     }
     function workEnvOf(id) { var a = workEnv(); for (var i = 0; i < a.length; i++) if (a[i].id === id) return a[i]; return null; }
@@ -602,15 +607,44 @@
     var LOCKED = { '기안함 전송': 1, '결재중': 1, '결재완료': 1 };
     function regByOf(r) { return (r && r.regBy) || 'owner'; }
     function weDocs() { var d = load(); return d.weDocs || (d.weDocs = []); }
-    /* 그 행을 실은 공문 중 효력이 있는 것(반려·반송 제외) — 잠금 판정은 이 함수 한 곳에서만 한다 */
+    /* 〔2026-12-15 걷음〕 결과 안내 공문을 없애 잠금도 없다 — 결과는 «결과 등록 및 안내» 순간 부서에 알려지고
+       공문이 없으므로 고칠 수 없게 묶을 원본도 없다. 호출부 호환을 위해 함수는 두고 언제나 null 을 준다.
+       옛 공문 기록(weDocs)은 이력으로만 남는다. */
     function weLockOf(rowId) {
-        var list = weDocs();
-        for (var i = list.length - 1; i >= 0; i--) {
-            var d = list[i];
-            if ((d.rowIds || []).indexOf(rowId) >= 0 && LOCKED[d.status]) return d;
-        }
         return null;
     }
+    /* ===== 안내 알림 — 공문 대신 시스템 알림(2026-12-15 임영준 주무관 통화) =====
+     * 'plan'   — 계획 등록 순간 현장 담당자에게 «언제 측정기관이 방문하는지»(담당자가 잊어 근로자가 없던 사례)
+     * 'result' — 결과 등록이 곧 안내다. 현장 담당자가 있으면 그 사람, 없으면 그 부서(부서 담당자)
+     * 받는 사람의 내 할일 알림(헤더 알림함 · DYLayout.ntfPush)으로 들어간다. 알림을 보냈다는 사실은 이력에 남긴다. */
+    function weAnnounce(r, kind) {
+        var L = global.DYLayout, V = global.DYV2; if (!r || !L || !L.ntfPush) return false;
+        var to = r.contactUid ? { toUids: [r.contactUid] } : { toDept: (V && V.deptIdOf ? V.deptIdOf(r.dept) : r.dept) };
+        var title = kind === 'plan'
+            ? '[작업환경측정] ' + r.site + ' 측정 방문 ' + r.planned + (r.visitTime ? ' ' + r.visitTime : '') +
+                (r.vendor && r.vendor !== '미지정' ? ' · ' + r.vendor : '') + ' — 근로자가 현장에 있도록 준비해 주세요'
+            : '[작업환경측정] ' + r.site + ' 측정 결과 「' + r.result + '」' + (r.exceed ? ' · 노출기준 초과' : '') +
+                (r.result === '개선 필요' ? ' — 개선조치 기한 ' + (r.improveDue || '-') : '');
+        /* 본인이 본인을 현장 담당자로 정했으면 알림을 보내지 않는다(개선조치 담당자 지정과 같은 규칙) */
+        var R = global.DYROLE, me = R && R.current ? R.current() : null;
+        if (r.contactUid && me && me.uid === r.contactUid) return false;
+        L.ntfPush(Object.assign({ cat: 'workenv', catLabel: '작업환경측정', title: title,
+            href: 'work-env-detail.html?id=' + encodeURIComponent(r.id), work: 'my-work.html' }, to));
+        notify('we', r.id, (r.contactName || r.dept + ' 전체') + (kind === 'plan' ? ' · 측정 방문 안내' : ' · 결과 안내'));
+        return true;   /* 보냈는지 — 화면이 «알렸습니다»를 실제로 보낸 때만 말한다 */
+    }
+    /* 현장 담당자·방문 시간 지정 — 측정 전 건만. 계획 등록 때 이 칸이 없던 옛 건이 이 길로 담당자를 얻는다.
+       예정일은 [기한 재설정]이 바꾼다(반기가 바뀌는 문제를 이 함수가 새로 만들지 않는다).
+       저장 뒤 방문 안내 알림은 호출부가 weAnnounce 로 보낸다. */
+    function setWeVisit(id, o) {
+        var r = workEnvOf(id); if (!r || r.done || !o) return null;
+        if (!o.visitTime || !o.contactUid) return null;
+        var before = (r.visitTime || '시간 미정') + ' · ' + (r.contactName || '담당자 미지정');
+        r.visitTime = o.visitTime; r.contactUid = o.contactUid; r.contactName = o.contactName || '';
+        pushHist(r, '현장 담당자·방문 시간 지정 · ' + before + ' → ' + r.visitTime + ' · ' + r.contactName);
+        save(); return r;
+    }
+
     function halfRows(year, half) {
         return workEnv().filter(function (r) { return String(r.year) === String(year) && r.half === half; });
     }
@@ -676,8 +710,7 @@
         save(); return r;
     }
     /* 할 일 — 내 할일이 이 함수 한 곳에서 센다.
-     *   improve — 개선 필요 · 미완료이고 부서에 알려진 것(결과 안내 공문을 보냈거나, 부서가 직접 맡긴 측정)
-     *   notice  — (주관부서) 결과가 들어왔는데 아직 공문에 싣지 않은 행이 있는 반기
+     *   improve — 개선 필요 · 미완료(결과 등록 및 안내로 부서에 알려진 것 — 공문은 2026-12-15 걷었다)
      *   labor   — (주관부서) 노출기준 초과 건의 노동관서 제출 기한 */
     /* 결과 안내 공문의 기한 — 공문에 실을 행 중 법정 기한이 걸린 것의 가장 이른 날.
      *   we: 노출기준 초과 → 시료채취 + 60일(§188③) · hc: 법정 보고 대상 → 결과표 받은 날 + 30일(§210④)
@@ -695,17 +728,12 @@
         var owner = R && R.OWNER_DEPT ? R.OWNER_DEPT : 'safety';
         workEnv().forEach(function (r) {
             var did = V && V.deptIdOf ? V.deptIdOf(r.dept) : r.dept;
-            if (did === deptId && weNeedsImprove(r) && (weLockOf(r.id) || regByOf(r) === 'dept')) {
+            /* 결과 등록이 곧 안내다(2026-12-15) — 개선 필요 결과는 등록하는 순간 그 부서 할 일이 된다 */
+            if (did === deptId && weNeedsImprove(r)) {
                 out.push({ kind: 'improve', row: r, due: r.improveDue });
             }
         });
         if (deptId === owner) {
-            var halves = {};
-            workEnv().forEach(function (r) { halves[r.year + '|' + r.half] = { year: r.year, half: r.half }; });
-            Object.keys(halves).sort().forEach(function (k) {
-                var h = halves[k], rows = noticeRows(h.year, h.half);
-                if (rows.length) out.push({ kind: 'notice', year: h.year, half: h.half, rows: rows, due: noticeDue('we', rows) });
-            });
             workEnv().forEach(function (r) {
                 var due = legalSubmitDue('we', r);
                 if (due) out.push({ kind: 'labor', row: r, due: due.date });
@@ -1061,7 +1089,7 @@
         weMeasured: weMeasured, weNeedsImprove: weNeedsImprove,
         workEnvSummary: workEnvSummary, workEnvLink: workEnvLink,
         weNotifyOpen: weNotifyOpen, hcNotifyOpen: hcNotifyOpen,
-        regByOf: regByOf, weDocs: weDocs, weLockOf: weLockOf, halfRows: halfRows, noticeRows: noticeRows,
+        regByOf: regByOf, weDocs: weDocs, weLockOf: weLockOf, weAnnounce: weAnnounce, setWeVisit: setWeVisit, halfRows: halfRows, noticeRows: noticeRows,
         halfStat: halfStat, reportFiles: reportFiles, saveNotice: saveNotice, nextNoticeNo: nextNoticeNo,
         flowCur: flowCur, flowHtml: flowHtml, markNow: markNow,
         remeasureDue: remeasureDue, setLaborSubmit: setLaborSubmit, editWorkEnvResult: editWorkEnvResult, weTodos: weTodos,

@@ -48,7 +48,7 @@
 
     /* 주관부서 담당자 — 노동관서 제출일 기록(시행규칙 §188③ 제출은 사업주 = 재난안전과 몫) */
     function canOwner() { return !R() || R().canAct(R().OWNER_DEPT); }
-    /* 결과 안내 공문을 보낸 행 — 결과·결과보고서를 잠근다(판정은 DYSH.weLockOf 한 곳) */
+    /* 잠금 — 결과 안내 공문을 걷어(2026-12-15) DYSH.weLockOf 가 언제나 null 이다. 호출부 호환으로만 남는다 */
     function lockOf(r) { return r ? S().weLockOf(r.id) : null; }
     function lockDeny(r, what) {
         var d = lockOf(r); if (!d) return false;
@@ -74,13 +74,12 @@
         var fine = measured && r.result === '적정';
         var doer = own ? '재난안전과' : r.dept;
         var mineDoer = own ? meOwner : meDept;   /* 강조는 그 단계를 하는 사람에게만 — 버튼은 권한대로 남긴다 */
-        /* 해당하는 단계만 보인다 — 적정이면 «결과 등록 → 결과 안내 공문» 두 줄로 끝난다(2026-11-16 «2단계로») */
+        /* 해당하는 단계만 보인다 — 적정이면 «결과 등록 및 안내» 한 줄로 끝난다.
+           결과 안내 공문 단계는 걷었다 — 결과를 등록하는 순간 부서에 안내된다(2026-12-15 임영준 주무관 통화) */
         var steps = [
-            { key: 'result', lab: '결과 등록', who: doer, mine: mineDoer, done: measured,
+            { key: 'result', lab: '결과 등록 및 안내', who: doer, mine: mineDoer, done: measured,
               note: measured ? r.result + (r.exceed ? ' · 노출기준 초과' : '') + ' · ' + S().reportFiles(r).map(function (f) { return f.name; }).join(', ')
-                  : '결과보고서 파일 · 측정(시료채취) 완료일 · 적정/개선 필요' },
-            { key: 'notice', lab: '결과 안내 공문 보내기', who: '재난안전과', mine: meOwner, done: !!lk, skip: !own,
-              note: lk ? lk.status + ' ' + lk.at + ' — 검토·결재는 온나라에서 합니다' : '부서장에게 결과를 알립니다 · 검토·결재는 온나라에서' },
+                  : '결과보고서 파일 · 측정(시료채취) 완료일 · 적정/개선 필요 — 등록하면 현장 담당자에게 바로 안내됩니다' },
             { key: 'improve', lab: '개선조치 완료', who: r.dept, mine: meDept, done: !!r.improveDone, skip: !measured || fine,
               note: r.improveDone ? '완료 ' + (r.improveDoneAt || '') : (r.improveDue ? '기한 ' + r.improveDue + ' · 조치 후 증빙을 함께 올립니다' : '') },
             { key: 'labor', lab: '노동관서 제출 기록', who: '재난안전과', mine: meOwner, done: !!r.laborSubmittedAt, skip: !r.exceed,
@@ -88,19 +87,19 @@
         ];
         var cur = S().flowCur(steps), cs = cur >= 0 ? steps[cur] : null;
         var nowKey = cs && cs.mine && may ? cs.key : '';
-        /* 노동관서 제출은 부서 개선조치와 나란히 간다 — 재난안전과에게는 공문을 보낸 뒤 바로 자기 차례다 */
-        if (!nowKey && meOwner && r.exceed && !r.laborSubmittedAt && (lk || !own) && measured) nowKey = 'labor';
+        /* 노동관서 제출은 부서 개선조치와 나란히 간다 — 재난안전과에게는 결과를 등록한 뒤 바로 자기 차례다 */
+        if (!nowKey && meOwner && r.exceed && !r.laborSubmittedAt && measured) nowKey = 'labor';
 
         /* 버튼은 단계 순서대로 늘어놓는다 — 보조 처리(결과 수정·기한·사유·알림)는 뒤에 */
         var B = function (key, label, fn) { return '<button type="button" class="btn btn-outline" data-step="' + key + '" onclick="' + fn + '">' + label + '</button>'; };
         var acts = '';
         if (may) {
-            if (!measured) acts += B('result', '결과 등록', 'WENVD.complete()');
-            if (own && measured && !lk && meOwner) acts += '<a class="btn btn-outline" data-step="notice" href="work-env.html?year=' + r.year + '&half=' + r.half + '">결과 안내 공문 보내러 가기</a>';
+            if (!measured) acts += B('result', '결과 등록 및 안내', 'WENVD.complete()');
             if (needImp) acts += B('improve', '개선조치 완료', 'WENVD.improveDone()');
             if (r.exceed && !r.laborSubmittedAt && meOwner) acts += B('labor', '노동관서 제출일 기록', 'WENVD.laborSubmit()');
             if (measured && !lk) acts += '<button type="button" class="btn btn-outline" onclick="WENVD.editResult()">결과 수정</button>';
             if (!measured || needImp) acts += '<button type="button" class="btn btn-outline" onclick="WENVD.resetDue()">기한 재설정</button>';
+            if (!measured) acts += '<button type="button" class="btn btn-outline" onclick="WENVD.openVisit()">현장 담당자·방문 시간</button>';
             if (!measured) acts += '<button type="button" class="btn btn-outline" onclick="WENVD.reason()">미완료 사유 입력</button>';
             /* 알림(재촉)은 부서에 남은 일이 있을 때만 — 끝난 건에 재촉할 것이 없다 */
             if (S().weNotifyOpen(r)) acts += '<button type="button" class="btn btn-outline" onclick="WENVD.notify()">알림 발송</button>';
@@ -121,13 +120,9 @@
                 '<dt>측정 대상(유해인자)</dt><dd>' + esc(r.subject) + '</dd>' +
                 '<dt>위탁업체</dt><dd>' + esc(r.vendor) + '</dd>' +
                 '<dt>기준연도 · 반기</dt><dd>' + esc(r.year) + '년 · ' + (r.half === 'H2' ? '하반기' : '상반기') + '</dd>' +
-                '<dt>측정 예정일</dt><dd>' + esc(r.planned || '-') + '</dd>' +
+                '<dt>측정 예정일 · 방문 시간</dt><dd>' + esc(r.planned || '-') + (r.visitTime ? ' ' + esc(r.visitTime) : '') + '</dd>' +
+                '<dt>현장 담당자</dt><dd>' + (r.contactName ? esc(r.contactName) : '<span style="color:var(--text-gray)">미지정</span>') + '</dd>' +
                 '<dt>측정(시료채취) 완료일</dt><dd>' + (r.done ? esc(r.done) : '<span style="color:var(--text-gray)">미실시</span>') + '</dd>' +
-                /* 결과 안내 공문 — 재난안전과 위탁 측정만 싣는다. 부서가 직접 맡긴 측정은 결과 첨부로 끝난다 */
-                '<dt>결과 안내 공문</dt><dd>' + (lk
-                    ? '<span class="chip-status ' + V().toneOf(lk.status) + ' chip-sm">' + esc(lk.status) + '</span> ' + esc(lk.at) + ' · ' + esc(lk.title)
-                    : (S().regByOf(r) === 'dept' ? '<span style="color:var(--text-gray)">부서 자체 측정 — 공문 없음</span>'
-                        : '<span style="color:var(--text-gray)">보내기 전</span>')) + '</dd>' +
                 '<dt>담당자</dt><dd>' + esc(r.owner) + '</dd>' +
                 '<dt>대상 근거</dt><dd>' + esc(r.targetBasis || '현업 종사자 · 유해인자 노출') + '</dd>' +
                 '<dt>결과 보존연한</dt><dd><b>' + S().retentionOf(r) + '년</b>' +
@@ -299,7 +294,53 @@
         var v = document.getElementById('wd-due').value;
         if (!v) { toast('날짜를 선택하세요.'); return; }
         S().resetDue('we', state.id, field, v);
-        V().closeModal(); render(); toast('기한이 재설정되었습니다.');
+        /* 측정 예정일이 바뀌면 현장 담당자에게 새 방문 일시를 다시 알린다(2026-12-15 — 현장이 날짜를 잊지 않게) */
+        var rr = S().workEnvOf(state.id), re = field === 'planned' && !!rr.contactUid && S().weAnnounce(rr, 'plan');
+        V().closeModal(); render(); toast('기한이 재설정되었습니다.' + (re ? ' 현장 담당자에게 새 방문 일시를 알렸습니다.' : ''));
+    }
+
+    /* ── 현장 담당자·방문 시간 (2026-12-15) ── 측정 전 건만 · 그 부서 구성원만 · 저장하면 방문 안내 알림 */
+    var VT = null;
+    function openVisit() {
+        var r = S().workEnvOf(state.id);
+        if (deny(r, '현장 담당자 지정')) return;
+        if (r.done) { toast('측정이 끝난 건입니다.'); return; }
+        VT = r.contactUid ? { uid: r.contactUid, label: r.contactName } : null;
+        V().openModal('현장 담당자·방문 시간',
+            '<p class="file-hint" style="margin-bottom:10px;">측정 예정일 ' + esc(r.planned || '-') + ' — 예정일은 [기한 재설정]에서 바꿉니다. 저장하면 현장 담당자에게 방문 일시가 알림으로 갑니다.</p>' +
+            '<div style="margin-bottom:12px;"><label class="form-label" for="wd-v-time">방문 시간 <span style="color:var(--status-danger-fg)">*</span></label>' +
+                '<input type="time" class="form-input" id="wd-v-time" value="' + esc(r.visitTime || '10:00') + '"></div>' +
+            '<div style="margin-bottom:12px;"><label class="form-label" for="wd-v-who">현장 담당자 <span style="color:var(--status-danger-fg)">*</span></label>' +
+                '<div class="orgpick-field" id="wd-v-whofield"><div style="display:flex;gap:8px;">' +
+                    '<input type="text" class="form-input" id="wd-v-who" style="flex:1;" readonly placeholder="측정기관을 현장에서 맞을 사람" value="' + esc(VT ? VT.label : '') + '">' +
+                    '<button type="button" class="btn btn-outline" onclick="ORGPICK.toggle(\'wd-v-whofield\',\'memberUid\',\'WENVD.pickVisit\',{rootId:\'' + did(r) + '\'})">조직도</button>' +
+                '</div></div></div>',
+            '<button type="button" class="btn btn-secondary" onclick="DYV2.closeModal()">취소</button>' +
+            '<button type="button" class="btn btn-primary" onclick="WENVD.saveVisit()">저장</button>');
+    }
+    function pickVisit(uid, name, role) {
+        VT = uid ? { uid: uid, label: (name || '') + (role ? ' ' + role : '') } : null;
+        var inp = document.getElementById('wd-v-who'); if (inp && VT) inp.value = VT.label;
+    }
+    function saveVisit() {
+        var r = S().workEnvOf(state.id);
+        if (deny(r, '현장 담당자 지정')) return;
+        var t = (document.getElementById('wd-v-time') || {}).value || '';
+        if (!t) { toast('방문 시간을 입력하세요.'); return; }
+        if (!VT) { toast('현장 담당자를 조직도에서 고르세요.'); return; }
+        if (!inDept(did(r), VT.uid)) { toast('현장 담당자는 ' + r.dept + ' 구성원 중에서 고르세요.'); return; }
+        if (!S().setWeVisit(state.id, { visitTime: t, contactUid: VT.uid, contactName: VT.label })) { toast('저장하지 못했습니다.'); return; }
+        var sent = S().weAnnounce(S().workEnvOf(state.id), 'plan');
+        V().closeModal(); render(); toast(sent ? VT.label + '에게 방문 일시를 알렸습니다.' : '현장 담당자·방문 시간을 저장했습니다.');
+    }
+    function inDept(deptId, uid) {
+        var hit = false;
+        (function walk(n) {
+            if (!n || hit) return;
+            (n.members || []).forEach(function (m) { if (m.uid === uid) hit = true; });
+            (n.children || []).forEach(walk);
+        })(V().orgNode(deptId));
+        return hit;
     }
 
     /* ── 알림 발송 ── */
@@ -311,15 +352,19 @@
         if (deny(S().workEnvOf(state.id), '알림 발송')) return;
         var r = S().workEnvOf(state.id);
         if (!S().weNotifyOpen(r)) { toast('부서에 남은 일이 없는 건입니다.'); return; }
-        NT = null;
+        /* 받는 사람 처음 값은 현장 담당자다 — 측정기관을 현장에서 맞는 사람에게 가야 한다(2026-12-15 통화) */
+        NT = r.contactUid ? { uid: r.contactUid, label: r.contactName } : null;
+        var msg0 = !r.done
+            ? '[작업환경측정] ' + r.site + ' 측정 방문 ' + r.planned + (r.visitTime ? ' ' + r.visitTime : '') + (r.vendor && r.vendor !== '미지정' ? ' · ' + r.vendor : '') + ' — 근로자가 현장에 있도록 준비해 주세요'
+            : '[작업환경측정] ' + r.dept + ' ' + r.site + ' 개선조치 진행 요청' + (r.improveDue ? ' (기한 ' + r.improveDue + ')' : '');
         V().openModal('알림 발송',
             '<div style="margin-bottom:12px;"><label class="form-label" for="wd-nt-to">받는 사람 <span style="font-weight:400;color:var(--text-gray)">(고르지 않으면 ' + esc(r.dept) + ' 전체)</span></label>' +
                 '<div class="orgpick-field" id="wd-nt-tofield"><div style="display:flex;gap:8px;">' +
-                    '<input type="text" class="form-input" id="wd-nt-to" style="flex:1;" readonly value="' + esc(r.dept) + ' 전체">' +
+                    '<input type="text" class="form-input" id="wd-nt-to" style="flex:1;" readonly value="' + esc(NT ? NT.label : r.dept + ' 전체') + '">' +
                     '<button type="button" class="btn btn-outline" onclick="ORGPICK.toggle(\'wd-nt-tofield\',\'memberUid\',\'WENVD.pickRecipient\')">조직도</button>' +
                 '</div></div></div>' +
             '<div style="margin-bottom:12px;"><label class="form-label" for="wd-nt-msg">알림 내용</label>' +
-                '<textarea class="form-textarea" id="wd-nt-msg" rows="2">' + esc('[작업환경측정] ' + r.dept + ' ' + r.site + ' 측정·개선 진행 요청') + '</textarea></div>' +
+                '<textarea class="form-textarea" id="wd-nt-msg" rows="2">' + esc(msg0) + '</textarea></div>' +
             '<div class="sh-req" style="font-size:12px;line-height:1.5;">받는 사람의 <b>내 할일</b>에 알림으로 들어갑니다. 새올 포틀릿에는 내 할일에 남은 대기 건수가 보입니다.</div>',
             '<button type="button" class="btn btn-secondary" onclick="DYV2.closeModal()">취소</button>' +
             '<button type="button" class="btn btn-primary" onclick="WENVD.sendNotify()">보내기</button>');
@@ -362,8 +407,9 @@
     function resultModal(r) {
         var imp = EDIT && r.result === '개선 필요';
         var needFile = !EDIT && !r.report;
-        V().openModal(EDIT ? '결과 수정' : '결과 등록',
-            (EDIT ? '<p class="file-hint" style="margin-bottom:10px;">결과 안내 공문을 보내기 전까지 고칠 수 있습니다. 고친 내용은 이력에 남습니다.</p>' : '') +
+        V().openModal(EDIT ? '결과 수정' : '결과 등록 및 안내',
+            (EDIT ? '<p class="file-hint" style="margin-bottom:10px;">고친 내용은 이력에 남습니다.</p>'
+                  : '<p class="file-hint" style="margin-bottom:10px;">등록하면 ' + esc(r.contactName || r.dept + ' 담당자') + '에게 결과가 바로 안내됩니다.</p>') +
             /* 결과보고서는 이 창에서 함께 받는다 — 첨부와 결과 입력을 두 번 나누지 않는다 */
             (needFile ? '<div style="margin-bottom:12px;"><label class="form-label">결과보고서 <span style="color:var(--status-danger-fg)">*</span></label>' +
                 (EV_FILE ? '<p style="margin-bottom:8px;">' + S().icon('file') + ' <b>' + esc(EV_FILE.name) + '</b></p>' : '') +
@@ -429,8 +475,9 @@
             if (!S().attachEvidence('we', state.id, '결과보고서', EV_FILE.name)) { V().closeModal(); lockDeny(rr, '결과 등록'); return; }
         }
         if (!S().completeWorkEnv(state.id, opts)) { V().closeModal(); toast('이미 결과를 등록한 건입니다 — 고치려면 [결과 수정]을 누르세요.'); return; }
+        var sent = S().weAnnounce(S().workEnvOf(state.id), 'result');
         V().closeModal(); render();
-        toast(result === '적정' ? '측정 완료 · 결과 「적정」' : '측정 완료 · 「개선 필요」 등록');
+        toast((result === '적정' ? '측정 완료 · 결과 「적정」' : '측정 완료 · 「개선 필요」 등록') + (sent ? ' — 결과를 안내했습니다.' : ''));
     }
     function onPickImprove(items) {
         EV_FILE = items && items[0] ? { name: items[0].name, size: items[0].size } : null;
@@ -494,5 +541,6 @@
         resetDue: resetDue, saveDue: saveDue, notify: notify, pickRecipient: pickRecipient, sendNotify: sendNotify,
         complete: complete, toggleImprove: toggleImprove, saveComplete: saveComplete,
         improveDone: improveDone, saveImproveDone: saveImproveDone,
-        editResult: editResult, onPick: onPick, onPickResult: onPickResult, onPickImprove: onPickImprove, setWhich: setWhich, laborSubmit: laborSubmit, saveLabor: saveLabor };
+        editResult: editResult, onPick: onPick, onPickResult: onPickResult, onPickImprove: onPickImprove, setWhich: setWhich, laborSubmit: laborSubmit, saveLabor: saveLabor,
+        openVisit: openVisit, pickVisit: pickVisit, saveVisit: saveVisit };
 })(window);

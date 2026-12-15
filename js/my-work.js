@@ -607,8 +607,8 @@
             }
         } catch (e) {}
         /* 작업환경측정 — 무엇이 할 일인지는 DYSH.weTodos 한 곳이 정한다(2026-11-16)
-         *   부서: 결과 안내 공문으로 알려진 «개선 필요» 사업장의 개선조치
-         *   재난안전과: 결과 안내 공문 기안 대기 · 노출기준 초과 건 노동관서 제출 기한(시행규칙 §188③) */
+         *   부서: «개선 필요» 결과의 개선조치(결과 등록 및 안내 순간 생긴다 — 공문은 2026-12-15 걷었다)
+         *   재난안전과: 노출기준 초과 건 노동관서 제출 기한(시행규칙 §188③) */
         try {
             var Sh = global.DYSH;
             if (Sh && Sh.weTodos) {
@@ -625,18 +625,6 @@
                             dept: state.deptId, dept_label: shDept,
                             href: 'work-env-detail.html?id=' + encodeURIComponent(r.id),
                             atype: 'menu', action: '개선조치 하러 가기', destLabel: '작업환경측정 상세', remind: false
-                        });
-                    } else if (t.kind === 'notice') {
-                        var hl = t.half === 'H2' ? '하반기' : '상반기';
-                        out.push({
-                            id: 'WE-NOTICE-' + t.year + t.half, cat: 'inspection',
-                            title: t.year + '년 ' + hl + ' 작업환경측정 결과 안내 공문 기안',
-                            sub: '결과가 들어온 ' + t.rows.length + '곳 — ' + t.rows.map(function (r) { return r.site; }).join(' · ') +
-                                (t.due ? ' · 노출기준 초과 포함 — 부서가 60일 기한 안에 개선하도록 바로 보냅니다' : ''),
-                            /* 기한은 공문에 실을 행의 법정 기한 중 가장 이른 날(DYSH.noticeDue) — 없으면 기한 없음 */
-                            due: t.due || '', status: 'IN_PROGRESS',
-                            dept: state.deptId, dept_label: shDept,
-                            href: 'work-env.html?year=' + t.year, atype: 'menu', action: '공문 기안하러 가기', destLabel: '작업환경측정', remind: false
                         });
                     } else if (t.kind === 'labor') {
                         out.push({
