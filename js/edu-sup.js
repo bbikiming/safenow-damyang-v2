@@ -316,11 +316,14 @@
     function attClear() { attCap(); if (A) A.cert = null; renderAttend(); }
     function renderAttend() {
         var c = E().courseOf(A.cid), n = A.rows.filter(function (r) { return r.on; }).length;
-        var certRow = '<div class="edu-modal-row"><label class="form-label">집합교육 이수증 ' + (A.done ? '<span class="file-hint">(바꿀 때만)</span>' : '<span style="color:var(--status-danger-fg)">*</span>') + '</label>' +
+        /* 파일이 없다는 안내는 파일 칸 바로 밑에 — 맨 아래 안내 상자와 같은 모양이면 눈에 띄지 않는다(2026-12-15 사용성 점검) */
+        var fileWhy = A.why && /이수증 파일/.test(A.why) ? A.why : '';
+        var certRow = '<div class="edu-modal-row" id="esa-cert"><span class="form-label">집합교육 이수증 ' + (A.done ? '<span class="file-hint">(바꿀 때만)</span>' : '<span style="color:var(--status-danger-fg)">*</span>') + '</span>' +
             (A.cert ? '<div style="font-size:var(--fs-12);margin-bottom:6px;">' + FORM().fileLink({ name: A.cert.file, fid: A.cert.fid, size: A.cert.size }) +
                 (A.cert.saved ? ' <span class="file-hint">등록된 파일</span>' : '') +
                 ' <button type="button" class="btn btn-sm btn-outline" onclick="EDUSUP.attClear()" aria-label="이수증 파일 빼기">×</button></div>'
                 : V().uploadDrop('<b>집합교육 이수증을 끌어다 놓거나 눌러서 선택</b>', null, { hint: true, pick: 'EDUSUP.attPick' })) +
+            (fileWhy ? '<p class="edu-sess-warn" role="alert" style="margin:4px 0 0;">' + esc(fileWhy) + '</p>' : '') +
             '<p class="file-hint">교육기관이 준 집합교육 이수증 파일 하나를 올립니다. 우편교육 이수증은 우편교육 탭에서 따로 올립니다.</p></div>';
         V().openModal(A.done ? '집합교육 이수증 · 참석 정정' : '집합교육 이수증 등록',
             '<p style="font-size:var(--fs-13);margin:0 0 8px;"><b>' + esc(c.desc) + '</b> · ' + esc(E().courseDateTime(c)) + ' · ' + c.hours + 'h</p>' +
@@ -335,8 +338,9 @@
             '<div class="check-notice" id="esa-n" style="margin-top:8px;">' + attText(n) + '</div></div>' +
             (c.signSheet && c.signSheet.file ? '' : '<p class="file-hint">서명부를 아직 올리지 않았습니다 — 종료한 뒤에도 할 일로 남습니다.</p>') +
             (A.done ? '<div class="edu-modal-row"><label class="form-label" for="esa-reason">정정 사유 <span style="color:var(--status-danger-fg)">*</span></label><textarea class="form-textarea" id="esa-reason" rows="2">' + esc(A.reason) + '</textarea></div>' : '') +
-            (A.why ? '<div class="check-notice" role="alert">' + esc(A.why) + '</div>' : ''),
+            (A.why && !fileWhy ? '<div class="check-notice" role="alert">' + esc(A.why) + '</div>' : ''),
             closeFoot(A.done ? '정정' : '등록', 'EDUSUP.saveAttend()'));
+        if (fileWhy) { var dz = document.querySelector('#esa-cert .upload-drop'); if (dz) dz.focus(); }
     }
     function saveAttend() {
         attCap(); if (!A) return;

@@ -746,7 +746,7 @@
                 return {
                     id: 'EDU-UPCOMING-' + c.id, cat: 'edu', notice: true,
                     title: Edu.upcomingTitle(c),
-                    sub: Edu.isSupGroup(c) ? '교육이 끝나면 재난안전과가 참석을 확인합니다' : '교육이 끝나면(' + String(Edu.lastSessionDate(c)).slice(5) + ') 참석자 등록부 등록 할 일이 생깁니다',
+                    sub: Edu.isSupGroup(c) ? '교육이 끝나면 재난안전과가 집합교육 이수증과 참석자를 등록합니다' : '교육이 끝나면(' + String(Edu.lastSessionDate(c)).slice(5) + ') 참석자 등록부 등록 할 일이 생깁니다',
                     due: c.date, status: 'NOTICE',
                     dept: state.deptId, dept_label: Edu.deptName(state.deptId),
                     href: 'edu-reg-detail.html?id=' + encodeURIComponent(c.id),
