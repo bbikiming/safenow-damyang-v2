@@ -48,20 +48,12 @@
 
     /* 주관부서 담당자 — 노동관서 제출일 기록(시행규칙 §188③ 제출은 사업주 = 재난안전과 몫) */
     function canOwner() { return !R() || R().canAct(R().OWNER_DEPT); }
-    /* 잠금 — 결과 안내 공문을 걷어(2026-12-15) DYSH.weLockOf 가 언제나 null 이다. 호출부 호환으로만 남는다 */
-    function lockOf(r) { return r ? S().weLockOf(r.id) : null; }
-    function lockDeny(r, what) {
-        var d = lockOf(r); if (!d) return false;
-        toast('결과 안내 공문(' + d.at + ')을 보낸 건이라 ' + what + V().josa(what, '을', '를') + ' 할 수 없습니다.');
-        return true;
-    }
-
     function render() {
         var r = S().workEnvOf(state.id);
         if (!r) { state.mount.innerHTML = '<div class="sh-empty">해당 작업환경측정 건을 찾을 수 없습니다.</div>'; return; }
         if (!inScope(r)) { state.mount.innerHTML = outOfScope(); return; }
         var measured = S().weMeasured(r), needImp = S().weNeedsImprove(r);
-        var may = canAct(r), lk = lockOf(r);
+        var may = canAct(r);
 
         /* ===== 진행 순서 · «지금 할 일» (2026-11-16) =====
          * 단계는 저장값에서 파생한다. 누가 하는 단계인지(who)와 지금 접속한 사람이 그 사람인지(mine)를
@@ -97,7 +89,7 @@
             if (!measured) acts += B('result', '결과 등록 및 안내', 'WENVD.complete()');
             if (needImp) acts += B('improve', '개선조치 완료', 'WENVD.improveDone()');
             if (r.exceed && !r.laborSubmittedAt && meOwner) acts += B('labor', '노동관서 제출일 기록', 'WENVD.laborSubmit()');
-            if (measured && !lk) acts += '<button type="button" class="btn btn-outline" onclick="WENVD.editResult()">결과 수정</button>';
+            if (measured) acts += '<button type="button" class="btn btn-outline" onclick="WENVD.editResult()">결과 수정</button>';
             if (!measured || needImp) acts += '<button type="button" class="btn btn-outline" onclick="WENVD.resetDue()">기한 재설정</button>';
             if (!measured) acts += '<button type="button" class="btn btn-outline" onclick="WENVD.openVisit()">현장 담당자·방문 시간</button>';
             if (!measured) acts += '<button type="button" class="btn btn-outline" onclick="WENVD.reason()">미완료 사유 입력</button>';
@@ -222,7 +214,6 @@
         var r = S().workEnvOf(state.id);
         if (deny(r, purpose + ' 등록')) return;
         if (!evidenceAllowed(r, purpose)) { toast('끝난 건에는 증빙을 올리지 않습니다 — 최초 결과와 증빙을 그대로 보존합니다.'); return; }
-        if (purpose === '결과보고서' && lockDeny(r, '결과보고서 등록')) return;
         EV_PURPOSE = purpose; EV_FILE = null; EV_WHICH = '개선 증빙';
         renderEvidence();
     }
@@ -250,7 +241,7 @@
         if (!evidenceAllowed(r, EV_PURPOSE)) { V().closeModal(); toast('끝난 건에는 증빙을 올리지 않습니다.'); return; }
         if (!EV_FILE) { toast('파일을 고르세요.'); return; }
         var label = EV_PURPOSE === '개선 증빙' ? EV_WHICH : '결과보고서';
-        if (!S().attachEvidence('we', state.id, label, EV_FILE.name)) { V().closeModal(); lockDeny(r, '결과보고서 등록'); return; }
+        if (!S().attachEvidence('we', state.id, label, EV_FILE.name)) { V().closeModal(); toast('파일을 올리지 못했습니다.'); return; }
         V().closeModal(); render();
         toast(label + (label === '결과보고서' ? '가' : '이') + ' 등록되었습니다.');
     }
@@ -293,10 +284,11 @@
         if (deny(S().workEnvOf(state.id), '기한 재설정')) return;
         var v = document.getElementById('wd-due').value;
         if (!v) { toast('날짜를 선택하세요.'); return; }
+        if (field === 'planned' && v < S().TODAY) { toast('측정 예정일은 오늘 이후로 고르세요.'); return; }
         S().resetDue('we', state.id, field, v);
         /* 측정 예정일이 바뀌면 현장 담당자에게 새 방문 일시를 다시 알린다(2026-12-15 — 현장이 날짜를 잊지 않게) */
-        var rr = S().workEnvOf(state.id), re = field === 'planned' && !!rr.contactUid && S().weAnnounce(rr, 'plan');
-        V().closeModal(); render(); toast('기한이 재설정되었습니다.' + (re ? ' 현장 담당자에게 새 방문 일시를 알렸습니다.' : ''));
+        var rr = S().workEnvOf(state.id), re = field === 'planned' ? S().weAnnounce(rr, 'plan') : [];
+        V().closeModal(); render(); toast('기한이 재설정되었습니다.' + (re.length ? ' ' + re.join('·') + '에게 새 방문 일시를 알렸습니다.' : ''));
     }
 
     /* ── 현장 담당자·방문 시간 (2026-12-15) ── 측정 전 건만 · 그 부서 구성원만 · 저장하면 방문 안내 알림 */
@@ -328,19 +320,10 @@
         var t = (document.getElementById('wd-v-time') || {}).value || '';
         if (!t) { toast('방문 시간을 입력하세요.'); return; }
         if (!VT) { toast('현장 담당자를 조직도에서 고르세요.'); return; }
-        if (!inDept(did(r), VT.uid)) { toast('현장 담당자는 ' + r.dept + ' 구성원 중에서 고르세요.'); return; }
+        if (!S().weContactOk(r.dept, VT.uid)) { toast('현장 담당자는 ' + r.dept + ' 구성원 중에서 고르세요.'); return; }
         if (!S().setWeVisit(state.id, { visitTime: t, contactUid: VT.uid, contactName: VT.label })) { toast('저장하지 못했습니다.'); return; }
         var sent = S().weAnnounce(S().workEnvOf(state.id), 'plan');
-        V().closeModal(); render(); toast(sent ? VT.label + '에게 방문 일시를 알렸습니다.' : '현장 담당자·방문 시간을 저장했습니다.');
-    }
-    function inDept(deptId, uid) {
-        var hit = false;
-        (function walk(n) {
-            if (!n || hit) return;
-            (n.members || []).forEach(function (m) { if (m.uid === uid) hit = true; });
-            (n.children || []).forEach(walk);
-        })(V().orgNode(deptId));
-        return hit;
+        V().closeModal(); render(); toast(sent.length ? sent.join('·') + '에게 방문 일시를 알렸습니다.' : '현장 담당자·방문 시간을 저장했습니다.');
     }
 
     /* ── 알림 발송 ── */
@@ -401,7 +384,6 @@
         var r = S().workEnvOf(state.id);
         if (deny(r, '결과 수정')) return;
         if (!r.done) { toast('아직 결과를 등록하지 않았습니다.'); return; }
-        if (lockDeny(r, '결과 수정')) return;
         EDIT = true; resultModal(r);
     }
     function resultModal(r) {
@@ -409,7 +391,7 @@
         var needFile = !EDIT && !r.report;
         V().openModal(EDIT ? '결과 수정' : '결과 등록 및 안내',
             (EDIT ? '<p class="file-hint" style="margin-bottom:10px;">고친 내용은 이력에 남습니다.</p>'
-                  : '<p class="file-hint" style="margin-bottom:10px;">등록하면 ' + esc(r.contactName || r.dept + ' 담당자') + '에게 결과가 바로 안내됩니다.</p>') +
+                  : '<p class="file-hint" style="margin-bottom:10px;">등록하면 ' + esc((r.contactName ? r.contactName + '와 ' : '') + r.dept + ' 담당자') + '에게 결과가 바로 안내됩니다.</p>') +
             /* 결과보고서는 이 창에서 함께 받는다 — 첨부와 결과 입력을 두 번 나누지 않는다 */
             (needFile ? '<div style="margin-bottom:12px;"><label class="form-label">결과보고서 <span style="color:var(--status-danger-fg)">*</span></label>' +
                 (EV_FILE ? '<p style="margin-bottom:8px;">' + S().icon('file') + ' <b>' + esc(EV_FILE.name) + '</b></p>' : '') +
@@ -465,19 +447,22 @@
             if (opts.exceed && opts.improveDue > legalDue) { toast('노출기준 초과 건의 개선조치 기한은 법정 제출기한(' + legalDue + ') 이내로 선택하세요.'); return; }
         }
         if (EDIT) {
-            if (lockDeny(S().workEnvOf(state.id), '결과 수정')) { V().closeModal(); return; }
+            var b0 = S().workEnvOf(state.id), sig0 = [b0.result, b0.improveDue, !!b0.exceed].join('|');
             if (!S().editWorkEnvResult(state.id, opts)) { toast('결과를 고치지 못했습니다.'); return; }
-            V().closeModal(); render(); toast('결과를 고쳤습니다.'); return;
+            /* 결과 등록이 곧 안내라, 결과·조치기한·노출기준 초과가 바뀌면 다시 안내한다 */
+            var b1 = S().workEnvOf(state.id), sent = [];
+            if ([b1.result, b1.improveDue, !!b1.exceed].join('|') !== sig0) sent = S().weAnnounce(b1, 'result');
+            V().closeModal(); render(); toast('결과를 고쳤습니다.' + (sent.length ? ' ' + sent.join('·') + '에게 바뀐 결과를 안내했습니다.' : '')); return;
         }
         var rr = S().workEnvOf(state.id);
         if (!rr.report) {
             if (!EV_FILE) { toast('결과보고서 파일을 올리세요.'); return; }
-            if (!S().attachEvidence('we', state.id, '결과보고서', EV_FILE.name)) { V().closeModal(); lockDeny(rr, '결과 등록'); return; }
+            if (!S().attachEvidence('we', state.id, '결과보고서', EV_FILE.name)) { V().closeModal(); toast('결과보고서를 올리지 못했습니다.'); return; }
         }
         if (!S().completeWorkEnv(state.id, opts)) { V().closeModal(); toast('이미 결과를 등록한 건입니다 — 고치려면 [결과 수정]을 누르세요.'); return; }
         var sent = S().weAnnounce(S().workEnvOf(state.id), 'result');
         V().closeModal(); render();
-        toast((result === '적정' ? '측정 완료 · 결과 「적정」' : '측정 완료 · 「개선 필요」 등록') + (sent ? ' — 결과를 안내했습니다.' : ''));
+        toast((result === '적정' ? '측정 완료 · 결과 「적정」' : '측정 완료 · 「개선 필요」 등록') + (sent.length ? ' — ' + sent.join('·') + '에게 안내했습니다.' : ''));
     }
     function onPickImprove(items) {
         EV_FILE = items && items[0] ? { name: items[0].name, size: items[0].size } : null;

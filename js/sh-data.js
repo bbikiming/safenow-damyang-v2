@@ -24,8 +24,11 @@
             등록 주체(regBy)를 더했다(기획-작업환경측정-첨부·공문흐름-20261116-v2). */
     /* v7 — 건강검진도 결과 안내 공문(hcDocs)·결과보고서 파일 이름(reportFiles)·등록 주체(regBy)를 더했다
             (작업환경측정과 같은 «결과 등록 → 결과 안내 공문» 2단계, 2026-11-16). */
-    /* v10 — 작업환경측정 결과 안내 공문을 걷고(2026-12-15 임영준 주무관 통화) 계획에 현장 담당자·방문 시간을 더했다. */
-    var SKEY = 'damyangShV10';
+    /* v10 — 작업환경측정 결과 안내 공문을 걷고(2026-12-15 임영준 주무관 통화) 계획에 현장 담당자·방문 시간을 더했다.
+       v11 — 측정 전 예시 2건에 현장 담당자·방문 시간을 채웠다(같은 날 QA).
+       v12 — 건강검진 결과 안내 공문을 걷고 계획에 검진 담당자·검진 시간을 더했다 · 작업공정별 유해인자(procs)를 더했다
+             (2026-12-15 2차 통화 — 기획-작업공정별유해인자·MSDS등록·건강검진공문제거-20261215-v1). */
+    var SKEY = 'damyangShV12';
     /* 기준일·기준연도 — DYV2.today() 단일 출처 (시연일 변경은 common.js DEMO_TODAY 한 줄) */
     var TODAY = (global.DYV2 && global.DYV2.today) ? global.DYV2.today() : '2026-11-13';
     var CURYEAR = Number(TODAY.slice(0, 4));
@@ -198,7 +201,7 @@
             { id: 'WE-2026-09', year: 2026, half: 'H2', dept: '공공시설사업소',
               siteId: 'S04', site: '담양국민체육센터(실내수영장)', siteTargetState: '검토 중',
               subject: '염소가스·습도·소음 등 5종', vendor: '(주)한국산업보건환경연구원',
-              planned: '2026-11-18', done: '', report: false,
+              planned: '2026-11-18', visitTime: '10:00', contactUid: 'u_fac2', contactName: '한담당 시설안전 담당', done: '', report: false,
               result: null, improveReq: '', improveDue: '', improveDone: false,
               beforePhoto: false, afterPhoto: false, owner: '공공시설사업소 · 한담당',
               reason: '', expectedDone: '',
@@ -209,7 +212,7 @@
             { id: 'WE-2026-10', year: 2026, half: 'H2', dept: '건설과',
               siteId: 'S09', site: '도로보수 작업현장(직영보수반)', siteTargetState: '검토 중',
               subject: '소음·진동·분진 등 6종', vendor: '(주)그린환경보건원',
-              planned: '2026-11-25', done: '', report: false,
+              planned: '2026-11-25', visitTime: '09:30', contactUid: 'u_con2', contactName: '박현장 현장안전 담당 주무관', done: '', report: false,
               result: null, improveReq: '', improveDue: '', improveDone: false,
               beforePhoto: false, afterPhoto: false, owner: '건설과 · 박현장',
               reason: '', expectedDone: '',
@@ -374,7 +377,7 @@
                 { at: '2026-10-29', actor: '(주)녹십자헬스케어', event: '특수검진 실시(수검 6/6)' },
                 { at: '2026-10-05', actor: '최보건', event: '특수검진 대상자 선정(선별라인 분진 노출 6명)' }
               ] },
-            { id: 'HC-2026-10', year: 2026, type: '일반건강검진', dept: '물순환사업소',
+            { id: 'HC-2026-10', year: 2026, type: '일반건강검진', dept: '물순환사업소', visitTime: '09:00', contactUid: 'u_wat2', contactName: '서담당 시설 담당',
               agency: '국민건강보험공단(지정검진기관)', planned: '2026-11-24', done: '',
               targetCount: 7, examinedCount: 0, evidence: false,   /* 미실시(예정 미래) → 수검 0 (done=''↔examinedCount=0 불변식) */
               followupNeeded: false, followupDone: false, followupResult: '',
@@ -417,8 +420,8 @@
               ] }
         ];
 
-        /* 결과 안내 공문 — 재난안전과가 온나라로 보낸 기록(예시 자료). 2026 하반기는 1차(측정 끝난 3곳)만
-           보냈고, 11월 측정 2곳은 결과가 들어오면 2차로 보낸다(실습 자리). 원장 제목과 같은 이름을 쓴다. */
+        /* 결과 안내 공문 — 재난안전과가 온나라로 보낸 옛 기록(예시 자료). 2026-12-15 공문을 걷어 화면에 내지 않고
+           이력으로만 남는다. 원장 제목과 같은 이름을 쓴다. */
         function deptIds(names) {
             var V = global.DYV2, seen = {}, out = [];
             names.forEach(function (n) { var id = V && V.deptIdOf ? V.deptIdOf(n) : n; if (id && !seen[id]) { seen[id] = 1; out.push(id); } });
@@ -464,7 +467,21 @@
             hdoc('HCN-2026-0005', 2026, '2026-11-03', ['HC-2026-08'], 5)
         ];
 
-        return { workenv: workenv, health: health, weDocs: weDocs, hcDocs: hcDocs, seqWE: 13, seqHC: 13, seqWEN: 2, seqHCN: 8 };
+        /* 작업공정별 유해인자 — 부서가 등록하고 재난안전과가 위탁 보건관리 업체에 넘겨 대상을 확인한다(2026-12-15 2차 통화).
+           예시 1건(물순환사업소)만 둔다 — 나머지 부서는 실습에서 등록한다. MSDS 파일은 이름뿐인 예시 자료(fid 없음)다. */
+        var procs = [
+            { id: 'HP-1', dept: '물순환사업소', siteId: 'S01', site: '담양정수장', proc: '염소 투입·약품 주입', hazards: ['염소', '폴리염화알루미늄(PAC)', '소음'],
+              msds: [{ name: '차아염소산나트륨 MSDS.pdf', size: null, fid: '' }, { name: '폴리염화알루미늄(PAC) MSDS.pdf', size: null, fid: '' }],
+              workers: [{ wid: 'w_u_wat3', name: '하정수' }, { wid: 'w_wat_c1', name: '한지훈' }, { wid: 'w_wat_c2', name: '오태섭' }],
+              review: { we: '대상', hc: '대상', note: '위탁 보건관리 업체 검토 — 염소 취급, 측정·특수검진 대상(2026-03-05)', by: '박안전', at: '2026-03-05' },
+              regBy: '하정수', regAt: '2026-02-20', sample: true,
+              history: [
+                { at: '2026-03-05', actor: '박안전', event: '대상 확인 결과 기록 · 측정 대상 · 특수건강진단 대상' },
+                { at: '2026-02-20', actor: '하정수', event: '작업공정 등록 · 염소 투입·약품 주입 (취급 3명 · MSDS 2건)' }
+              ] }
+        ];
+
+        return { workenv: workenv, health: health, weDocs: weDocs, hcDocs: hcDocs, procs: procs, seqWE: 13, seqHC: 13, seqWEN: 2, seqHCN: 8, seqHP: 1 };
     }
 
     function load() {
@@ -542,7 +559,10 @@
     /* ================= 작업환경측정 ================= */
     function workEnv() { return load().workenv; }
     function addWorkEnv(o) {
-        var d = load(); d.seqWE++; o = o || {};
+        o = o || {};
+        /* 현장 담당자는 그 부서 사람만 — 화면이 좁혀도 전역 호출로 들어올 수 있다 */
+        if (o.contactUid && !contactOk(o.dept, o.contactUid)) return null;
+        var d = load(); d.seqWE++;
         var rec = { id: 'WE-' + yearOf(o.planned) + '-N' + d.seqWE, year: yearOf(o.planned), half: halfOf(o.planned),
             dept: o.dept || '', siteId: o.siteId || '', site: o.site || o.dept || '',
             siteTargetState: o.siteTargetState || '검토 중', subject: o.subject || '', vendor: o.vendor || '미지정',
@@ -552,8 +572,8 @@
             done: '', report: false, result: null, improveReq: '', improveDue: '',
             improveDone: false, beforePhoto: false, afterPhoto: false, owner: ownerFor(o.dept),
             reason: '', expectedDone: '', carcinogen: !!o.carcinogen,
-            /* 등록 주체 — 재난안전과 담당자가 등록하면 'owner'(위탁 측정 → 결과 안내 공문 대상),
-               부서 담당자가 등록하면 'dept'(자체 측정 → 공문 없이 결과 첨부로 끝). 화면이 정하지 않고 접속자로 판정한다. */
+            /* 등록 주체 — 재난안전과 담당자가 등록하면 'owner'(위탁 측정), 부서 담당자가 등록하면 'dept'(자체 측정).
+               2026-12-15 결과 안내 공문을 걷은 뒤로는 상세 진행 순서의 «누가 결과를 등록하나» 표시에만 쓴다. */
             regBy: (global.DYROLE && global.DYROLE.canAct && global.DYROLE.canAct(global.DYROLE.OWNER_DEPT)) ? 'owner' : 'dept',
             reportFiles: [],
             targetBasis: o.targetBasis || '현업 종사자 · 유해인자 노출(' + (o.dept || '해당 부서') + ')',
@@ -599,12 +619,9 @@
         return s;
     }
 
-    /* ================= 결과 안내 공문 · 잠금 (2026-11-16 v2) =================
-     * 결과 안내 공문은 «재난안전과가 위탁한 측정»(regBy 'owner')의 **결과가 들어온 행**을 싣는다.
-     * 반기 전체를 기다리지 않는다 — 노출기준 초과 건은 60일 법정 기한이 있어 늦게 알릴 수 없다.
-     * 같은 반기에 측정이 나뉘면 2차·3차 공문이 된다. 부서가 직접 등록한 측정(regBy 'dept')은 자체 측정이라
-     * 공문에 싣지 않는다(온나라 원장: 농업기술센터는 내부결재로 끝낸다). */
-    var LOCKED = { '기안함 전송': 1, '결재중': 1, '결재완료': 1 };
+    /* ================= 작업환경측정 안내 (2026-12-15 — 결과 안내 공문 걷음) =================
+     * 결과 안내 공문(2026-11-16 v2)은 걷었다 — 결과 등록이 곧 안내다(weAnnounce). 옛 공문 기록(weDocs)은
+     * 이력으로만 남고 화면에 내지 않는다(건강검진 결과 안내 공문도 같은 날 걷었다). */
     function regByOf(r) { return (r && r.regBy) || 'owner'; }
     function weDocs() { var d = load(); return d.weDocs || (d.weDocs = []); }
     /* 〔2026-12-15 걷음〕 결과 안내 공문을 없애 잠금도 없다 — 결과는 «결과 등록 및 안내» 순간 부서에 알려지고
@@ -617,28 +634,70 @@
      * 'plan'   — 계획 등록 순간 현장 담당자에게 «언제 측정기관이 방문하는지»(담당자가 잊어 근로자가 없던 사례)
      * 'result' — 결과 등록이 곧 안내다. 현장 담당자가 있으면 그 사람, 없으면 그 부서(부서 담당자)
      * 받는 사람의 내 할일 알림(헤더 알림함 · DYLayout.ntfPush)으로 들어간다. 알림을 보냈다는 사실은 이력에 남긴다. */
+    /* 그 부서(하위 포함) 구성원인가 — 현장 담당자 판정 한 곳(계획 등록 · 담당자 지정 · 화면) */
+    function contactOk(dept, uid) {
+        var V = global.DYV2; if (!uid || !V || !V.orgNode) return false;
+        var hit = false;
+        (function walk(n) {
+            if (!n || hit) return;
+            (n.members || []).forEach(function (m) { if (m.uid === uid) hit = true; });
+            (n.children || []).forEach(walk);
+        })(V.orgNode(V.deptIdOf ? V.deptIdOf(dept) : dept));
+        return hit;
+    }
+    /* 받는 사람 — 작업환경측정(현장 담당자)·건강검진(검진 담당자) 공용. r.contactUid 가 그 담당자다.
+       일정 안내는 담당자(없으면 부서 담당자), 결과 안내는 담당자 + 부서 담당자
+       (결과를 보고 조치하는 것은 그 부서다 — 통화 03:47). 부서 담당자는 DYADM.deptContacts 한 곳
+       (등급 → 부서장 대체 → 없음, CLAUDE §12). 보내는 본인은 뺀다(본인이 본인에게 알리지 않는다). */
+    function contactRecipients(r, kind) {
+        var V = global.DYV2, A = global.DYADM, R = global.DYROLE;
+        var did = V && V.deptIdOf ? V.deptIdOf(r.dept) : r.dept;
+        var out = [];
+        if (r.contactUid) out.push(r.contactUid);
+        if (!r.contactUid || kind !== 'plan') {
+            var c = A && A.deptContacts ? A.deptContacts(did) : null;
+            var people = c ? c.people : (R && R.leadOf && R.leadOf(did) ? [R.leadOf(did)] : []);
+            people.forEach(function (p) { if (p && p.uid && out.indexOf(p.uid) < 0) out.push(p.uid); });
+        }
+        var me = R && R.current ? R.current() : null;
+        return out.filter(function (u) { return !me || u !== me.uid; });
+    }
+    function weContactOk(dept, uid) { return contactOk(dept, uid); }
+    function uidName(uid) {
+        var V = global.DYV2, nm = '';
+        if (V && V.orgWalk) V.orgWalk(function (n) { (n.members || []).forEach(function (m) { if (m.uid === uid) nm = m.name; }); });
+        return nm || uid;
+    }
+    /* 안내 알림 — 공문 대신 시스템 알림(2026-12-15 임영준 주무관 통화).
+     *   'plan'   — 계획 등록 · 현장 담당자·방문 시간 지정 · 예정일 변경 때 «언제 측정기관이 방문하는지»
+     *   'result' — 결과 등록이 곧 안내다(결과 수정으로 결과·기한·초과 여부가 바뀌어도 다시)
+     * 받는 사람의 내 할일 알림(헤더 알림함 · DYLayout.ntfPush). 보낸 건이 있으면 이력에 받는 사람을 남기고
+     * 이름 목록을 돌려준다 — 화면은 보낸 때만 «알렸습니다»라고 말한다. 그 건을 처리할 수 있는 사람만 보낸다. */
     function weAnnounce(r, kind) {
-        var L = global.DYLayout, V = global.DYV2; if (!r || !L || !L.ntfPush) return false;
-        var to = r.contactUid ? { toUids: [r.contactUid] } : { toDept: (V && V.deptIdOf ? V.deptIdOf(r.dept) : r.dept) };
+        var L = global.DYLayout, V = global.DYV2, R = global.DYROLE;
+        if (!r || !L || !L.ntfPush) return [];
+        if (R && R.canAct && !R.canAct(V && V.deptIdOf ? V.deptIdOf(r.dept) : r.dept)) return [];
+        var to = contactRecipients(r, kind);
+        if (!to.length) return [];
         var title = kind === 'plan'
             ? '[작업환경측정] ' + r.site + ' 측정 방문 ' + r.planned + (r.visitTime ? ' ' + r.visitTime : '') +
                 (r.vendor && r.vendor !== '미지정' ? ' · ' + r.vendor : '') + ' — 근로자가 현장에 있도록 준비해 주세요'
             : '[작업환경측정] ' + r.site + ' 측정 결과 「' + r.result + '」' + (r.exceed ? ' · 노출기준 초과' : '') +
                 (r.result === '개선 필요' ? ' — 개선조치 기한 ' + (r.improveDue || '-') : '');
-        /* 본인이 본인을 현장 담당자로 정했으면 알림을 보내지 않는다(개선조치 담당자 지정과 같은 규칙) */
-        var R = global.DYROLE, me = R && R.current ? R.current() : null;
-        if (r.contactUid && me && me.uid === r.contactUid) return false;
-        L.ntfPush(Object.assign({ cat: 'workenv', catLabel: '작업환경측정', title: title,
-            href: 'work-env-detail.html?id=' + encodeURIComponent(r.id), work: 'my-work.html' }, to));
-        notify('we', r.id, (r.contactName || r.dept + ' 전체') + (kind === 'plan' ? ' · 측정 방문 안내' : ' · 결과 안내'));
-        return true;   /* 보냈는지 — 화면이 «알렸습니다»를 실제로 보낸 때만 말한다 */
+        L.ntfPush({ cat: 'workenv', catLabel: '작업환경측정', title: title, toUids: to,
+            href: 'work-env-detail.html?id=' + encodeURIComponent(r.id), work: 'my-work.html' });
+        var names = to.map(uidName);
+        notify('we', r.id, names.join('·') + (kind === 'plan' ? ' · 측정 방문 안내' : ' · 결과 안내'));
+        return names;
     }
     /* 현장 담당자·방문 시간 지정 — 측정 전 건만. 계획 등록 때 이 칸이 없던 옛 건이 이 길로 담당자를 얻는다.
        예정일은 [기한 재설정]이 바꾼다(반기가 바뀌는 문제를 이 함수가 새로 만들지 않는다).
        저장 뒤 방문 안내 알림은 호출부가 weAnnounce 로 보낸다. */
     function setWeVisit(id, o) {
         var r = workEnvOf(id); if (!r || r.done || !o) return null;
-        if (!o.visitTime || !o.contactUid) return null;
+        if (!o.visitTime || !o.contactUid || !contactOk(r.dept, o.contactUid)) return null;
+        var R = global.DYROLE, V = global.DYV2;
+        if (R && R.canAct && !R.canAct(V && V.deptIdOf ? V.deptIdOf(r.dept) : r.dept)) return null;
         var before = (r.visitTime || '시간 미정') + ' · ' + (r.contactName || '담당자 미지정');
         r.visitTime = o.visitTime; r.contactUid = o.contactUid; r.contactName = o.contactName || '';
         pushHist(r, '현장 담당자·방문 시간 지정 · ' + before + ' → ' + r.visitTime + ' · ' + r.contactName);
@@ -648,21 +707,6 @@
     function halfRows(year, half) {
         return workEnv().filter(function (r) { return String(r.year) === String(year) && r.half === half; });
     }
-    /* 이번 공문에 실을 행 — 재난안전과 위탁 · 결과 입력 · 아직 효력 있는 공문에 없음 */
-    function noticeRows(year, half) {
-        return halfRows(year, half).filter(function (r) { return regByOf(r) === 'owner' && !!r.done && !weLockOf(r.id); });
-    }
-    function halfStat(year, half) {
-        var own = halfRows(year, half).filter(function (r) { return regByOf(r) === 'owner'; });
-        return {
-            total: own.length,
-            done: own.filter(function (r) { return !!r.done; }).length,
-            pending: own.filter(function (r) { return !r.done; }),
-            notice: noticeRows(year, half),
-            sent: own.filter(function (r) { return !!weLockOf(r.id); }).length,
-            docs: weDocs().filter(function (d) { return String(d.year) === String(year) && d.half === half; })
-        };
-    }
     /* 결과보고서 파일 — 이름이 있어야 공문 붙임 후보가 된다. 이름 없이 «첨부됨»만 남은 옛 예시 행은
        위탁업체·반기로 이름을 지어 보인다(같은 업체·반기는 같은 이름 → 공문 붙임에서 한 번만 나온다). */
     function reportFiles(r) {
@@ -670,14 +714,6 @@
         if (r.reportFiles && r.reportFiles.length) return r.reportFiles;
         return r.report ? [{ name: r.vendor + ' 작업환경측정 결과보고서(' + r.year + ' ' + (r.half === 'H2' ? '하반기' : '상반기') + ').pdf', sample: true }] : [];
     }
-    function saveNotice(year, half, doc, rowIds) {
-        var d = load(); d.seqWEN = (d.seqWEN || 0) + 1;
-        doc.year = Number(year); doc.half = half; doc.rowIds = rowIds.slice();
-        weDocs().push(doc);
-        rowIds.forEach(function (id) { var r = workEnvOf(id); if (r) pushHist(r, '결과 안내 공문 온나라 전송 · ' + (doc.title || '')); });
-        save(); return doc;
-    }
-    function nextNoticeNo() { var d = load(); return '재난안전과-' + String(9000 + (d.seqWEN || 0) + 1); }
     /* 시행규칙 §190① 단서 — 노출기준 초과 시 그 측정일부터 3개월에 1회 이상(화학적 인자 · 고시 물질 기준) */
     function addMonths(dateStr, n) {
         if (!dateStr) return '';
@@ -693,7 +729,7 @@
         pushHist(r, '노동관서 제출 기록 · ' + date + ' (개선 증명 서류 또는 개선 계획)');
         save(); return r;
     }
-    /* 결과 수정 — 결과 안내 공문을 보내기 전까지만 */
+    /* 결과 수정 — 언제든(결과 안내 공문을 걷어 잠금이 없다, 2026-12-15) */
     function editWorkEnvResult(id, opts) {
         var r = workEnvOf(id); if (!r || !r.done || weLockOf(id)) return null;
         opts = opts || {};
@@ -791,25 +827,246 @@
     /* ================= 건강검진 ================= */
     function health() { return load().health; }
     function addHealth(o) {
-        var d = load(); d.seqHC++; o = o || {};
+        o = o || {};
+        /* 검진 담당자는 그 부서 사람만 — 작업환경측정 현장 담당자와 같은 판정(contactOk) */
+        if (o.contactUid && !contactOk(o.dept, o.contactUid)) return null;
+        var d = load(); d.seqHC++;
         var rec = { id: 'HC-' + yearOf(o.planned) + '-N' + d.seqHC, year: yearOf(o.planned), type: o.type || '일반건강검진',
             dept: o.dept || '', agency: o.agency || '미지정', planned: o.planned || '', done: '',
+            /* 검진 시간 · 검진 담당자 — 그 부서에서 검진 일정·대상자를 챙기는 사람(2026-12-15 — 작업환경측정과 같은 모양) */
+            visitTime: o.visitTime || '', contactUid: o.contactUid || '', contactName: o.contactName || '',
             targetCount: o.targetCount || 0, examinedCount: 0, evidence: false, followupNeeded: false, followupDone: false,
             followupResult: '', owner: ownerFor(o.dept), reason: '', extraExamDate: '',
             regBy: (global.DYROLE && global.DYROLE.canAct && global.DYROLE.canAct(global.DYROLE.OWNER_DEPT)) ? 'owner' : 'dept',
             reportFiles: [],
             carcinogen: !!o.carcinogen,
             targetBasis: o.targetBasis || ((o.type || '일반건강검진') === '특수건강진단' ? '특수건강진단 대상(유해인자 노출자)' : '일반건강검진(상시근로자 대상)'),
-            history: [{ at: TODAY, actor: actorNow(), event: (o.type || '일반건강검진') + ' 계획 등록 (예정일 ' + (o.planned || '-') + ')' }] };
+            history: [{ at: TODAY, actor: actorNow(), event: (o.type || '일반건강검진') + ' 계획 등록 (예정일 ' + (o.planned || '-') + (o.visitTime ? ' ' + o.visitTime : '') + ')' +
+                (o.contactName ? ' · 검진 담당자 ' + o.contactName : '') }] };
         d.health.push(rec); save(); return rec;
     }
+    /* ================= 검진 계획 — 기간 · 여러 부서 · 대상자 명단 (2026-12-15 3차 통화) =================
+     * 등록 한 번 · 기록은 부서마다(같은 planId 로 묶는다). 조회 범위·부서 할 일·알림·수검률이 전부 부서 단위라서다.
+     * 검진 유형은 일반·특수 하나 이상(같이 받으면 겹치는 항목이 빠진다 — 시행규칙 §198④·§206④).
+     * 대상자 명단은 [작업공정별 유해인자]에서 재난안전과가 «특수검진: 대상»으로 확인한 공정의 취급 인원을
+     * 사람 단위로 합쳐 불러온다(확인 전 = 후보, 비대상 = 불러오지 않음). 담당자가 빼고(사유) 더한다.
+     * 대상자 수는 명단에서 센다 — 명단이 없는 옛 기록만 숫자(targetCount)를 그대로 쓴다. */
+    var HC_TYPES = ['일반건강검진', '특수건강진단'];
+    var HC_OUT_REASONS = ['입원·병가', '휴직', '퇴직·전출', '다른 기관에서 받음(결과 증명 서류 제출)', '그 밖'];
+    function hcTypes(r) {
+        if (r && r.types && r.types.length) return r.types.slice();
+        return r && r.type ? [r.type] : [];
+    }
+    function hcTypeLabel(types) {
+        var g = types.indexOf('일반건강검진') >= 0, sp = types.indexOf('특수건강진단') >= 0;
+        return g && sp ? '일반+특수' : sp ? '특수건강진단' : g ? '일반건강검진' : (types[0] || '');
+    }
+    function hcHasType(r, t) { return hcTypes(r).indexOf(t) >= 0; }
+    /* 계획에서 고른 유형(명단 편집 칸) — 부서 기록의 types 는 그 부서에서 실제로 받는 사람이 있는 유형이다.
+       환경과에 특수 대상이 없으면 그 기록은 «일반»이다(법정 보고 소견 칸 · 유형 필터가 이것을 본다). */
+    function hcPlanTypes(r) { return r && r.planTypes && r.planTypes.length ? r.planTypes.slice() : hcTypes(r); }
+    function hcUsedTypes(targets, planTypes) {
+        var c = hcCount(targets), out = [];
+        if (planTypes.indexOf('일반건강검진') >= 0 && c.general) out.push('일반건강검진');
+        if (planTypes.indexOf('특수건강진단') >= 0 && c.special) out.push('특수건강진단');
+        return out.length ? out : planTypes.slice();
+    }
+    /* 사람 줄 — st: 'in' 대상 · 'cand' 후보(재난안전과 확인 전, 세지 않음) · 'out' 이번 제외(사유) */
+    function hcCandidates(dept) {
+        var map = {}, out = [];
+        procs().forEach(function (p) {
+            if (p.dept !== dept) return;
+            var st = (p.review || {}).hc || '확인 전';
+            if (st === '비대상') return;
+            (p.workers || []).forEach(function (w) {
+                var key = w.wid ? w.wid : 'n:' + w.name;
+                var c = map[key];
+                if (!c) { c = map[key] = { key: key, wid: w.wid || '', name: w.name, procs: [], hazards: [], src: w.wid ? 'hz' : 'hzname', confirmed: false }; out.push(c); }
+                if (c.procs.indexOf(p.proc) < 0) c.procs.push(p.proc);
+                (p.hazards || []).forEach(function (h) { if (c.hazards.indexOf(h) < 0) c.hazards.push(h); });
+                if (st === '대상') c.confirmed = true;
+            });
+        });
+        return out;
+    }
+    function tKey(t) { return t.wid ? t.wid : 'n:' + t.name; }
+    /* 작업공정에서 불러와 지금 명단에 합친다(저장하지 않는다 — 화면이 고른 뒤 저장).
+       직접 더한 사람과 이번 제외한 사람은 그대로 두고, 불러온 사람은 새 자료로 갈아끼운다. */
+    function hcMergeCandidates(dept, cur, types) {
+        var g = types.indexOf('일반건강검진') >= 0, sp = types.indexOf('특수건강진단') >= 0;
+        cur = (cur || []).map(function (t) { return Object.assign({}, t); });
+        var keep = {}, out = [], dropped = 0, added = 0;
+        cur.forEach(function (t) { keep[tKey(t)] = t; });
+        var cands = sp ? hcCandidates(dept) : [];
+        var seen = {};
+        cands.forEach(function (c) {
+            seen[c.key] = 1;
+            var old = keep[c.key];
+            if (old) {
+                old.procs = c.procs.slice(); old.hazards = c.hazards.slice();
+                if (old.src === 'roster' || old.src === 'name') old.src = c.src;
+                if (old.st === 'cand' && c.confirmed) { old.st = 'in'; old.special = true; old.general = g; }
+                out.push(old);
+            } else {
+                added++;
+                out.push({ key: c.key, wid: c.wid, name: c.name, procs: c.procs.slice(), hazards: c.hazards.slice(), src: c.src,
+                    general: g && c.confirmed, special: sp && c.confirmed, st: c.confirmed ? 'in' : 'cand', reason: '', note: '' });
+            }
+        });
+        cur.forEach(function (t) {
+            if (seen[tKey(t)]) return;
+            if (t.src === 'hz' || t.src === 'hzname') {
+                if (t.st === 'out') { out.push(t); } else dropped++;
+                return;
+            }
+            out.push(t);
+        });
+        return { targets: out, added: added, dropped: dropped };
+    }
+    function hcCount(targets) {
+        var c = { in: 0, general: 0, special: 0, out: 0, cand: 0 };
+        (targets || []).forEach(function (t) {
+            if (t.st === 'in') { c.in++; if (t.general) c.general++; if (t.special) c.special++; }
+            else if (t.st === 'out') c.out++; else c.cand++;
+        });
+        return c;
+    }
+    /* 명단 검사 — 문구를 돌려준다(없으면 ''). 저장 함수가 다시 본다 */
+    function hcTargetsIssue(targets, types, dept) {
+        var g = types.indexOf('일반건강검진') >= 0, sp = types.indexOf('특수건강진단') >= 0;
+        var pre = dept ? dept + ' — ' : '';
+        if (!hcCount(targets).in) return pre + '대상자를 1명 이상 넣으세요.';
+        for (var i = 0; i < targets.length; i++) {
+            var t = targets[i];
+            if (!String(t.name || '').trim()) return pre + '이름이 빈 줄이 있습니다.';
+            if (t.st === 'in' && (!g || !t.general) && (!sp || !t.special)) return pre + t.name + ' — 받을 검진(일반·특수)을 하나 이상 고르세요.';
+            if (t.st === 'out') {
+                if (HC_OUT_REASONS.indexOf(t.reason) < 0) return pre + t.name + ' — 이번 제외 사유를 고르세요.';
+                if (t.reason === '그 밖' && !String(t.note || '').trim()) return pre + t.name + ' — 제외 사유를 적으세요.';
+            }
+        }
+        return '';
+    }
+    function cleanTargets(targets, types) {
+        var g = types.indexOf('일반건강검진') >= 0, sp = types.indexOf('특수건강진단') >= 0, seen = {};
+        return (targets || []).filter(function (t) {
+            var k = tKey(t); if (seen[k]) return false; seen[k] = 1; return true;
+        }).map(function (t) {
+            var st = t.st === 'out' ? 'out' : t.st === 'cand' ? 'cand' : 'in';
+            return { key: tKey(t), wid: t.wid || '', name: String(t.name).trim(), procs: (t.procs || []).slice(), hazards: (t.hazards || []).slice(),
+                src: t.src || 'name', general: g && !!t.general, special: sp && !!t.special, st: st,
+                reason: st === 'out' ? t.reason : '', note: st === 'out' ? String(t.note || '').trim() : '' };
+        });
+    }
+    function hcBasis(targets, types) {
+        var hz = [];
+        (targets || []).forEach(function (t) { if (t.st === 'in' && t.special) (t.hazards || []).forEach(function (h) { if (hz.indexOf(h) < 0) hz.push(h); }); });
+        var c = hcCount(targets), parts = [];
+        if (types.indexOf('특수건강진단') >= 0) parts.push('특수 ' + c.special + '명' + (hz.length ? ' — 유해인자 ' + hz.join(', ') : ''));
+        if (types.indexOf('일반건강검진') >= 0) parts.push('일반 ' + c.general + '명');
+        return parts.join(' · ');
+    }
+    function hcPlanIssue(o) {
+        var types = (o.types || []).filter(function (t) { return HC_TYPES.indexOf(t) >= 0; });
+        if (!types.length) return '검진 유형을 하나 이상 고르세요.';
+        if (o.method !== 'visit' && o.method !== 'clinic') return '검진 방식을 고르세요.';
+        if (!o.planned) return '검진 시작일을 고르세요.';
+        if (o.planned < TODAY) return '검진 시작일은 오늘 이후로 고르세요 — 이미 한 검진은 [결과 등록 및 안내]로 남깁니다.';
+        if (!o.plannedEnd || o.plannedEnd < o.planned) return '검진 종료일은 시작일과 같거나 뒤여야 합니다.';
+        if (o.method === 'visit' && !o.visitTime) return '출장 검진은 검진 시간을 입력하세요.';
+        if (!String(o.agency || '').trim()) return '위탁 검진기관을 입력하세요.';
+        if (!o.depts || !o.depts.length) return '대상 부서를 하나 이상 고르세요.';
+        for (var i = 0; i < o.depts.length; i++) {
+            var d = o.depts[i];
+            if (!procCanAct(d.dept)) return d.dept + ' — 그 부서 담당자 또는 재난안전과 담당자가 등록합니다.';
+            if (d.contactUid && !contactOk(d.dept, d.contactUid)) return d.dept + ' — 검진 담당자는 그 부서 사람 중에서 고르세요.';
+            var iss = hcTargetsIssue(d.targets || [], types, d.dept); if (iss) return iss;
+        }
+        return '';
+    }
+    /* 계획 등록 — 다 맞아야 저장한다(일부 부서만 저장하지 않는다). 만든 기록 배열 또는 null */
+    function addHealthPlan(o) {
+        o = o || {};
+        if (hcPlanIssue(o)) return null;
+        var types = HC_TYPES.filter(function (t) { return o.types.indexOf(t) >= 0; });
+        var d = load(); d.seqPL = (d.seqPL || 0) + 1;
+        var planId = 'PL-' + yearOf(o.planned) + '-N' + d.seqPL;
+        var period = o.planned + (o.plannedEnd !== o.planned ? ' ~ ' + o.plannedEnd : '');
+        var recs = o.depts.map(function (x) {
+            d.seqHC++;
+            var tg = cleanTargets(x.targets, types), c = hcCount(tg), used = hcUsedTypes(tg, types);
+            var rec = { id: 'HC-' + yearOf(o.planned) + '-N' + d.seqHC, year: yearOf(o.planned), planId: planId,
+                planTypes: types, types: used, type: hcTypeLabel(used), method: o.method,
+                dept: x.dept, agency: String(o.agency).trim(), planned: o.planned, plannedEnd: o.plannedEnd, done: '',
+                visitTime: o.method === 'visit' ? o.visitTime : '', contactUid: x.contactUid || '', contactName: x.contactName || '',
+                targets: tg, targetCount: c.in, examinedCount: 0, evidence: false, followupNeeded: false, followupDone: false,
+                followupResult: '', owner: x.contactName ? x.dept + ' · ' + String(x.contactName).split(' ')[0] : ownerFor(x.dept), reason: '', extraExamDate: '',
+                regBy: (global.DYROLE && global.DYROLE.canAct && global.DYROLE.canAct(global.DYROLE.OWNER_DEPT)) ? 'owner' : 'dept',
+                reportFiles: [], carcinogen: !!o.carcinogen,
+                targetBasis: hcBasis(tg, types),
+                history: [{ at: TODAY, actor: actorNow(), event: hcTypeLabel(used) + ' 계획 등록 (' + (o.method === 'visit' ? '출장' : '내원') + ' ' + period +
+                    (o.method === 'visit' ? ' ' + o.visitTime : '') + ') · 대상 ' + c.in + '명(일반 ' + c.general + ' · 특수 ' + c.special + ')' +
+                    (c.out ? ' · 이번 제외 ' + c.out + '명' : '') + (o.depts.length > 1 ? ' · 같은 계획 ' + o.depts.length + '개 부서' : '') +
+                    (x.contactName ? ' · 검진 담당자 ' + x.contactName : '') }] };
+            d.health.push(rec);
+            return rec;
+        });
+        save(); return recs;
+    }
+    /* 사람별 수검 — 명단이 있는 기록은 수검 ☑ 수가 곧 수검자 수다(2026-12-15 4차 통화 · 2단계) */
+    function hcSetExamined(r, keys, addOnly) {
+        if (!r || !r.targets || !keys) return;
+        var on = {}; keys.forEach(function (k) { on[k] = 1; });
+        r.targets.forEach(function (t) {
+            if (t.st !== 'in') { t.examined = false; return; }
+            t.examined = addOnly ? (!!t.examined || !!on[t.key]) : !!on[t.key];
+        });
+        r.examinedCount = r.targets.filter(function (t) { return t.st === 'in' && t.examined; }).length;
+    }
+    function hcUnexaminedNames(r) {
+        return r && r.targets ? r.targets.filter(function (t) { return t.st === 'in' && !t.examined; }).map(function (t) { return t.name; }) : [];
+    }
+    function hcPlanRows(planId) { return planId ? health().filter(function (r) { return r.planId === planId; }) : []; }
+    /* 대상자 명단 고치기 — 결과 등록 전만 */
+    function setHcTargets(id, targets) {
+        var r = healthOf(id); if (!r || r.done || !r.targets) return null;
+        if (!procCanAct(r.dept)) return null;
+        var types = hcPlanTypes(r);
+        if (hcTargetsIssue(targets || [], types, '')) return null;
+        var tg = cleanTargets(targets, types), c = hcCount(tg), before = hcCount(r.targets);
+        if (JSON.stringify(tg) === JSON.stringify(r.targets)) return r;
+        r.targets = tg; r.targetCount = c.in; r.targetBasis = hcBasis(tg, types);
+        r.types = hcUsedTypes(tg, types); r.type = hcTypeLabel(r.types);
+        pushHist(r, '대상자 명단 수정 · 대상 ' + before.in + ' → ' + c.in + '명(일반 ' + c.general + ' · 특수 ' + c.special + ')' + (c.out ? ' · 이번 제외 ' + c.out + '명' : ''));
+        save(); return r;
+    }
+    /* 검진 기간 바꾸기 — 결과 등록 전만. 호출부가 바뀌었으면 hcAnnounce('plan') */
+    function setHcPeriod(id, start, end) {
+        var r = healthOf(id); if (!r || r.done || !start) return null;
+        if (!procCanAct(r.dept)) return null;
+        end = end || start;
+        if (start < TODAY || end < start) return null;
+        if (r.planned === start && (r.plannedEnd || r.planned) === end) return r;
+        var old = hcPeriodText(r);
+        r.planned = start; r.plannedEnd = end; r.year = yearOf(start);
+        pushHist(r, '검진 기간 변경 · ' + old + ' → ' + hcPeriodText(r));
+        save(); return r;
+    }
+    function hcPeriodText(r) {
+        if (!r) return '';
+        var t = r.planned || '-';
+        if (r.plannedEnd && r.plannedEnd !== r.planned) t += ' ~ ' + r.plannedEnd;
+        return t;
+    }
+
     function healthOf(id) { var a = health(); for (var i = 0; i < a.length; i++) if (a[i].id === id) return a[i]; return null; }
 
     /* «기한 초과»는 예정일이 지났고 실시일이 없을 때(미실시) · 추가검진 예정일이 지났을 때 ·
        유소견 조치결과 제출기한이 지났을 때뿐이다(운영 E04 ③). 실시일이 없으면 수검률은 «-»다(hcRate). */
     function effHealth(r) {
         if (!r.done) {
-            return isPast(r.planned) ? STATUS.OVERDUE : STATUS.PENDING;
+            /* 검진 기간이면 종료일이 지나야 기한 초과다(2026-12-15 3차 통화 — 내원 검진은 기간 안에 각자 받는다) */
+            return isPast(r.plannedEnd || r.planned) ? STATUS.OVERDUE : STATUS.PENDING;
         }
         var unexamined = Math.max(0, (r.targetCount || 0) - (r.examinedCount || 0));
         if (unexamined > 0) {
@@ -831,7 +1088,7 @@
     function hcFollowup(r) { return !!r.followupNeeded && !r.followupDone; }
     /* 법정 보고 대상 검진 유형(§210③) — 이 시스템의 유형은 일반·특수 둘이지만 수시·임시가 생겨도 같은 판정이다 */
     var HC_LEGAL_TYPES = { '특수건강진단': 1, '수시건강진단': 1, '임시건강진단': 1 };
-    function hcLegalType(r) { return !!(r && HC_LEGAL_TYPES[r.type]); }
+    function hcLegalType(r) { return !!(r && (HC_LEGAL_TYPES[r.type] || hcTypes(r).some(function (t) { return HC_LEGAL_TYPES[t]; }))); }
     function hcLaborReport(r) { return !!(r && r.laborReport && hcLegalType(r) && r.done); }
     /* 결과 통보서를 받은 날 — 없던 옛 행은 실시일로 본다(기한을 늦추는 쪽으로 추정하지 않는다) */
     function hcReceived(r) { return (r && (r.received || r.done)) || ''; }
@@ -866,79 +1123,79 @@
         return s;
     }
 
-    /* ================= 건강검진 결과 안내 공문 · 잠금 (2026-11-16 — 작업환경측정과 같은 구조) =================
-     * 단위는 연도다(검진은 연 1회 · 부서·유형별로 나뉘어 실시된다). 결과가 들어온 건부터 보내고, 나뉘면 2차·3차다.
-     * 부서가 직접 등록한 검진(regBy 'dept')은 공문에 싣지 않는다. 별지는 부서별 집계뿐이다(개인 결과 없음). */
+    /* ================= 건강검진 안내 (2026-12-15 — 결과 안내 공문 걷음, 작업환경측정과 같은 모양) =================
+     * 결과 안내 공문(2026-11-16)은 걷었다 — 결과 등록이 곧 안내다(hcAnnounce). 옛 공문 기록(hcDocs)은 이력으로만
+     * 남고 화면에 내지 않는다. 공문이 없으므로 결과를 묶을 원본도 없다 — hcLockOf 는 호출부 호환으로만 남고 언제나 null. */
     function hcDocs() { var d = load(); return d.hcDocs || (d.hcDocs = []); }
-    function hcLockOf(rowId) {
-        var list = hcDocs();
-        for (var i = list.length - 1; i >= 0; i--) {
-            var d = list[i];
-            if ((d.rowIds || []).indexOf(rowId) >= 0 && LOCKED[d.status]) return d;
-        }
-        return null;
-    }
+    function hcLockOf(rowId) { return null; }
     function hcYearRows(year) { return health().filter(function (r) { return String(r.year) === String(year); }); }
-    function hcNoticeRows(year) {
-        return hcYearRows(year).filter(function (r) { return regByOf(r) === 'owner' && !!r.done && !hcLockOf(r.id); });
+    /* 안내 알림 — 'plan' 검진 일정(계획 등록 · 검진 담당자·시간 지정 · 예정일 변경) / 'result' 결과 등록 / 'edit' 결과 수정.
+     * 본문에 수치(수검·미검진·사후관리 대상)를 싣지 않는다 — 부서 인원이 적으면 집계가 사람을 가리키고 알림은 화면보다
+     * 넓게 퍼진다(SCR-ADMIN-002 §6 · 산안법 §132②·③). 결과는 권한 있는 화면에서 본다. 받는 사람·권한·본인 제외는
+     * 작업환경측정과 같은 contactRecipients 한 곳이다. 보낸 이름 목록을 돌려준다. */
+    function hcAnnounce(r, kind) {
+        var L = global.DYLayout, V = global.DYV2, R = global.DYROLE;
+        if (!r || !L || !L.ntfPush) return [];
+        if (R && R.canAct && !R.canAct(V && V.deptIdOf ? V.deptIdOf(r.dept) : r.dept)) return [];
+        var to = contactRecipients(r, kind);
+        if (!to.length) return [];
+        var title = kind === 'plan'
+            ? '[건강검진] ' + r.dept + ' ' + r.type + ' ' + hcPeriodText(r) + (r.method === 'clinic' ? ' 내원 검진' : r.method === 'visit' ? ' 출장 검진' : '') + (r.visitTime ? ' ' + r.visitTime : '') +
+                (r.agency && r.agency !== '미지정' ? ' · ' + r.agency : '') + ' — 대상자가 검진을 받도록 안내해 주세요'
+            : '[건강검진] ' + r.dept + ' ' + r.type + ' 결과가 ' + (kind === 'edit' ? '바뀌었습니다' : '등록됐습니다') + ' — 미검진자 추가검진·사후관리가 있으면 내 할일에 생깁니다';
+        L.ntfPush({ cat: 'workenv', catLabel: '건강검진', title: title, toUids: to,
+            href: 'health-exam-detail.html?id=' + encodeURIComponent(r.id), work: 'my-work.html' });
+        var names = to.map(uidName);
+        notify('hc', r.id, names.join('·') + (kind === 'plan' ? ' · 검진 일정 안내' : kind === 'edit' ? ' · 바뀐 결과 안내' : ' · 결과 안내'));
+        return names;
     }
-    function hcYearStat(year) {
-        var own = hcYearRows(year).filter(function (r) { return regByOf(r) === 'owner'; });
-        return {
-            total: own.length,
-            done: own.filter(function (r) { return !!r.done; }).length,
-            pending: own.filter(function (r) { return !r.done; }),
-            notice: hcNoticeRows(year),
-            sent: own.filter(function (r) { return !!hcLockOf(r.id); }).length,
-            docs: hcDocs().filter(function (d) { return String(d.year) === String(year); })
-        };
+    /* 검진 담당자·검진 시간 지정 — 검진 전 건만(옛 건이 이 길로 담당자를 얻는다). 알림은 호출부가 hcAnnounce 로 */
+    function setHcVisit(id, o) {
+        var r = healthOf(id); if (!r || r.done || !o) return null;
+        if ((r.method !== 'clinic' && !o.visitTime) || !o.contactUid || !contactOk(r.dept, o.contactUid)) return null;
+        var R = global.DYROLE, V = global.DYV2;
+        if (R && R.canAct && !R.canAct(V && V.deptIdOf ? V.deptIdOf(r.dept) : r.dept)) return null;
+        var before = (r.method === 'clinic' ? '내원' : (r.visitTime || '시간 미정')) + ' · ' + (r.contactName || '담당자 미지정');
+        r.visitTime = r.method === 'clinic' ? '' : o.visitTime; r.contactUid = o.contactUid; r.contactName = o.contactName || '';
+        pushHist(r, '검진 담당자·검진 시간 지정 · ' + before + ' → ' + (r.method === 'clinic' ? '내원' : r.visitTime) + ' · ' + r.contactName);
+        save(); return r;
     }
     function hcReportFiles(r) {
         if (!r) return [];
         if (r.reportFiles && r.reportFiles.length) return r.reportFiles;
         return r.evidence ? [{ name: (r.agency || '검진기관') + ' ' + r.type + ' 결과 통보서(' + r.year + ').pdf', sample: true }] : [];
     }
-    function saveHcNotice(year, doc, rowIds) {
-        var d = load(); d.seqHCN = (d.seqHCN || 0) + 1;
-        doc.year = Number(year); doc.rowIds = rowIds.slice();
-        hcDocs().push(doc);
-        rowIds.forEach(function (id) { var r = healthOf(id); if (r) pushHist(r, '결과 안내 공문 온나라 전송 · ' + (doc.title || '')); });
-        save(); return doc;
-    }
-    function nextHcNoticeNo() { var d = load(); return '재난안전과-' + String(9500 + (d.seqHCN || 0) + 1); }
-    /* 결과 수정 — 결과 안내 공문을 보내기 전까지만 */
+    /* 결과 수정 — 언제든(결과 안내 공문을 걷어 잠금이 없다, 2026-12-15). 바뀌면 호출부가 hcAnnounce 로 다시 안내한다 */
     function editHealthResult(id, opts) {
-        var r = healthOf(id); if (!r || !r.done || hcLockOf(id)) return null;
+        var r = healthOf(id); if (!r || !r.done) return null;
+        var R = global.DYROLE, V = global.DYV2;
+        if (R && R.canAct && !R.canAct(V && V.deptIdOf ? V.deptIdOf(r.dept) : r.dept)) return null;
         opts = opts || {};
         var before = r.examinedCount + '/' + r.targetCount + (r.followupNeeded ? ' · 사후관리 대상' : '');
         if (opts.doneDate) r.done = opts.doneDate;
-        if (opts.examinedCount != null) r.examinedCount = Math.min(r.targetCount || 0, opts.examinedCount);
+        if (r.targets && opts.examinedKeys) hcSetExamined(r, opts.examinedKeys, false);
+        else if (opts.examinedCount != null) r.examinedCount = Math.min(r.targetCount || 0, opts.examinedCount);
         if (opts.followupNeeded != null) { r.followupNeeded = !!opts.followupNeeded; if (!r.followupNeeded) { r.followupDone = false; r.followupResult = ''; } }
-        if (opts.received) r.received = opts.received;
         if (opts.laborReport != null) r.laborReport = !!(r.followupNeeded && opts.laborReport && hcLegalType(r));
-        if (!r.laborReport) r.laborSubmittedAt = '';
+        /* 결과표 받은 날은 보고 소견이 있을 때만 남는다(§210④ 기한의 시작점) */
+        if (r.laborReport) { if (opts.received) r.received = opts.received; if (!r.received) r.received = r.done; }
+        else { r.received = ''; r.laborSubmittedAt = ''; }
         pushHist(r, '결과 수정 · ' + before + ' → ' + r.examinedCount + '/' + r.targetCount + (r.followupNeeded ? ' · 사후관리 대상' : ''));
         save(); return r;
     }
-    /* 할 일 — 부서: 결과 안내 공문으로 알려진(또는 부서 자체 검진) 건의 미검진자 추가검진 · 사후관리
-     *          재난안전과: 결과가 들어왔는데 공문에 싣지 않은 연도 */
+    /* 할 일 — 부서: 결과가 등록된 건의 미검진자 추가검진 · 사후관리(결과 등록이 곧 안내다, 2026-12-15)
+     *          재난안전과: 노동관서 보고(시행규칙 §210③·④ — 사업주 의무라 그대로) */
     function hcTodos(deptId) {
         var V = global.DYV2, R = global.DYROLE, out = [];
         var owner = R && R.OWNER_DEPT ? R.OWNER_DEPT : 'safety';
         health().forEach(function (r) {
             var did = V && V.deptIdOf ? V.deptIdOf(r.dept) : r.dept;
-            if (did !== deptId || !r.done || !(hcLockOf(r.id) || regByOf(r) === 'dept')) return;
+            if (did !== deptId || !r.done) return;
             if (hcUnexamined(r) > 0) out.push({ kind: 'extra', row: r, due: r.extraExamDate || '' });
             else if (hcFollowup(r)) out.push({ kind: 'followup', row: r, due: hcFollowupDue(r) });
         });
         if (deptId === owner) {
-            var years = {};
-            health().forEach(function (r) { years[r.year] = 1; });
-            Object.keys(years).sort().forEach(function (y) {
-                var rows = hcNoticeRows(y);
-                if (rows.length) out.push({ kind: 'notice', year: Number(y), rows: rows, due: noticeDue('hc', rows) });
-            });
-            /* 노동관서 제출은 공문과 따로 간다 — 결과를 등록하는 순간 생긴다(작업환경측정 labor 와 같다) */
+            /* 노동관서 제출 — 결과를 등록하는 순간 생긴다(작업환경측정 labor 와 같다) */
             health().forEach(function (r) {
                 var due = legalSubmitDue('hc', r);
                 /* 부서가 직접 등록한 검진도 노동관서 보고는 사업주(재난안전과)가 한다 — 작업환경측정 labor 와 같다 */
@@ -982,10 +1239,10 @@
             /* 결과보고서(실시 증빙)는 실시일이 있어야 붙는다(운영 E04, 2026-11-04) —
                «미실시인데 결과보고서 첨부됨»이 생기면 상태(기한 초과)와 증빙이 서로 다른 말을 한다.
                화면 두 곳(목록·상세)이 같은 판정을 보도록 저장 계층에서 막는다. */
-            if (!r.done) return null;
-            /* 결과 안내 공문을 보낸 뒤에는 결과보고서를 바꾸지 않는다 — 작업환경측정과 같은 잠금 */
-            if (hcLockOf(r.id)) return null;
-            r.evidence = true;
+            /* 결과 통보서·결과표는 이 시스템에 올리지 않는다(2026-12-15 4차 통화 — 개인정보가 많고 결과는 검진기관이
+               근로자에게 직접 보낸다, 시행규칙 §209①·②). 보존(§241② 5년·고시 물질 30년)은 재난안전과가 시스템 밖에서 한다.
+               옛 기록의 reportFiles 는 이력으로만 남는다. */
+            return null;
             if (fileName) (r.reportFiles = r.reportFiles || []).push({ name: fileName, at: TODAY, by: actorNow() });
             pushHist(r, (label || '증빙파일') + ' 등록' + (fileName ? ' · ' + fileName : ''));
         }
@@ -1045,16 +1302,24 @@
         opts = opts || {};
         if (!r.done) {
             r.done = opts.doneDate || TODAY;
-            if (opts.examinedCount != null) r.examinedCount = Math.min(r.targetCount || 0, opts.examinedCount);   // 수검자 ≤ 대상자 상한
+            if (r.targets && opts.examinedKeys) hcSetExamined(r, opts.examinedKeys, false);
+            else if (opts.examinedCount != null) r.examinedCount = Math.min(r.targetCount || 0, opts.examinedCount);   // 수검자 ≤ 대상자 상한
             /* 사후관리 대상 여부는 결과 통보서를 받는 이 시점에만 정해진다.
                종전에는 시드 밖에서 이 값을 true 로 만드는 코드가 없어, 새로 등록한
                검진은 유소견자가 나와도 사후관리 축이 영영 열리지 않았다(완료 버튼이
                hcFollowup 을 보고 나오는데 그 값이 늘 false 였다). */
             if (opts.followupNeeded != null) r.followupNeeded = !!opts.followupNeeded;
-            r.received = opts.received || TODAY;
             r.laborReport = !!(r.followupNeeded && opts.laborReport && hcLegalType(r));
-            pushHist(r, '검진 실시 완료 (수검 ' + r.examinedCount + '/' + r.targetCount + ' · 결과표 받은 날 ' + r.received + ')'
+            /* 결과표 받은 날은 노동관서 보고 기한(§210④ 받은 날 + 30일)의 시작점이라 보고 소견이 있을 때만 받는다 */
+            r.received = r.laborReport ? (opts.received || TODAY) : '';
+            pushHist(r, '검진 실시 완료 (수검 ' + r.examinedCount + '/' + r.targetCount + (r.received ? ' · 결과표 받은 날 ' + r.received : '') + ')'
                 + (r.followupNeeded ? ' · 사후관리 대상' : '') + (r.laborReport ? ' · 노동관서 보고 대상' : ''));
+        } else if (hcUnexamined(r) > 0 && r.targets && opts.examinedKeys) {
+            /* 명단이 있으면 추가검진은 받은 사람을 체크한다 — 늘리기만 한다 */
+            var before = r.examinedCount;
+            hcSetExamined(r, opts.examinedKeys, true);
+            if (r.examinedCount === before) return null;
+            pushHist(r, '추가검진 반영 (수검 ' + r.examinedCount + '/' + r.targetCount + ')');
         } else if (hcUnexamined(r) > 0 && opts.examinedCount != null) {
             /* 추가검진은 누적 수검자를 늘리기만 한다 — 줄이는 것은 결과 수정(공문 전)의 몫이다.
                공문을 보낸 뒤 줄이면 공문 별지의 수검 인원과 기록이 갈린다. */
@@ -1067,6 +1332,109 @@
             pushHist(r, '사후관리 완료 · ' + r.followupResult);
         }
         save(); return r;
+    }
+
+    /* ================= 작업공정별 유해인자 (2026-12-15 2차 통화) =================
+     * 부서가 작업 공정마다 유해인자 · MSDS · 취급 인원을 올리고, 재난안전과가 받아 위탁 보건관리 업체에 넘겨
+     * 작업환경측정·특수건강진단 대상인지 확인한다. 측정·검진 두 화면이 같은 기록을 본다(버튼 하나 · 창 하나).
+     * 등록·수정·삭제 = 그 부서 담당자 · 재난안전과 담당자(DYROLE.canAct(부서)) / 대상 확인 결과 = 재난안전과 담당자.
+     * 확인 결과는 계획을 자동으로 만들지 않는다 — 상·하반기 대상 선정은 주무관 회신 대기다. */
+    var REVIEW_STATES = ['확인 전', '대상', '비대상'];
+    function procs() { var d = load(); return d.procs || (d.procs = []); }
+    function procOf(id) { var a = procs(); for (var i = 0; i < a.length; i++) if (a[i].id === id) return a[i]; return null; }
+    function procCanAct(dept) {
+        var R = global.DYROLE, V = global.DYV2;
+        return !R || !R.canAct || R.canAct(V && V.deptIdOf ? V.deptIdOf(dept) : dept);
+    }
+    function procCanReview() { var R = global.DYROLE; return !R || !R.canAct || R.canAct(R.OWNER_DEPT); }
+    function procInScope(p) {
+        var R = global.DYROLE, V = global.DYV2;
+        return !R || !R.inScope || R.inScope(V && V.deptIdOf ? V.deptIdOf(p.dept) : p.dept);
+    }
+    function splitHazards(v) {
+        var a = Array.isArray(v) ? v : String(v || '').split(/[,，·、\n]/);
+        var seen = {}, out = [];
+        a.forEach(function (x) { x = String(x || '').trim(); if (x && !seen[x]) { seen[x] = 1; out.push(x); } });
+        return out;
+    }
+    /* 입력 검사 한 곳 — 빈 문자열이면 통과, 아니면 사유 */
+    function procIssue(o) {
+        if (!o || !o.dept) return '부서를 고르세요.';
+        if (!String(o.proc || '').trim()) return '작업 공정을 입력하세요.';
+        if (!splitHazards(o.hazards).length) return '유해인자를 1개 이상 입력하세요.';
+        if (!(o.workers || []).filter(function (w) { return w && String(w.name || '').trim(); }).length) return '취급 인원을 1명 이상 등록하세요.';
+        if ((o.msds || []).length > 10) return 'MSDS 는 최대 10개까지 올립니다.';
+        return '';
+    }
+    function cleanWorkers(arr) {
+        var seen = {}, out = [];
+        (arr || []).forEach(function (w) {
+            var n = String((w && w.name) || '').trim(); if (!n) return;
+            var k = (w.wid || '') + '|' + n; if (seen[k]) return; seen[k] = 1;
+            out.push({ wid: w.wid || '', name: n });
+        });
+        return out;
+    }
+    function emptyReview() { return { we: '확인 전', hc: '확인 전', note: '', by: '', at: '' }; }
+    function addProc(o) {
+        o = o || {};
+        if (procIssue(o) || !procCanAct(o.dept)) return null;
+        var d = load(); d.seqHP = (d.seqHP || 0) + 1;
+        var rec = { id: 'HP-N' + d.seqHP, dept: o.dept, siteId: o.siteId || '', site: o.site || '', proc: String(o.proc).trim(),
+            hazards: splitHazards(o.hazards), msds: (o.msds || []).slice(), workers: cleanWorkers(o.workers),
+            review: emptyReview(), regBy: actorNow(), regAt: TODAY,
+            history: [{ at: TODAY, actor: actorNow(), event: '작업공정 등록 · ' + String(o.proc).trim() +
+                ' (취급 ' + cleanWorkers(o.workers).length + '명 · MSDS ' + (o.msds || []).length + '건)' }] };
+        procs().push(rec); save(); return rec;
+    }
+    /* 고치면 대상 확인 결과는 «확인 전»으로 돌아간다 — 옛 MSDS 로 내린 판단이 새 자료의 판단으로 읽히지 않게 */
+    function updateProc(id, o) {
+        var r = procOf(id); if (!r || !o) return null;
+        var next = { dept: r.dept, proc: o.proc, hazards: o.hazards, workers: o.workers, msds: o.msds };
+        if (procIssue(next) || !procCanAct(r.dept)) return null;
+        var sig = function (x) { return JSON.stringify([x.siteId || '', String(x.proc || '').trim(), splitHazards(x.hazards), (x.msds || []).map(function (f) { return f.name + '|' + (f.fid || ''); }), cleanWorkers(x.workers)]); };
+        var changed = sig(r) !== sig(o);
+        if (!changed) return r;
+        r.siteId = o.siteId || ''; r.site = o.site || ''; r.proc = String(o.proc).trim();
+        r.hazards = splitHazards(o.hazards); r.msds = (o.msds || []).slice(); r.workers = cleanWorkers(o.workers);
+        var hadReview = r.review && (r.review.we !== '확인 전' || r.review.hc !== '확인 전');
+        r.review = emptyReview(); r.updAt = TODAY; r.sample = false;
+        pushHist(r, '작업공정 수정 · ' + r.proc + ' (취급 ' + r.workers.length + '명 · MSDS ' + r.msds.length + '건)' + (hadReview ? ' — 대상 확인 결과를 «확인 전»으로 되돌림' : ''));
+        save(); return r;
+    }
+    function removeProc(id) {
+        var r = procOf(id); if (!r || !procCanAct(r.dept)) return false;
+        var d = load(); d.procs = procs().filter(function (x) { return x.id !== id; }); save(); return true;
+    }
+    function setProcReview(id, o) {
+        var r = procOf(id); if (!r || !o || !procCanReview()) return null;
+        if (REVIEW_STATES.indexOf(o.we) < 0 || REVIEW_STATES.indexOf(o.hc) < 0) return null;
+        var note = String(o.note || '').trim();
+        if ((o.we !== '확인 전' || o.hc !== '확인 전') && !note) return null;
+        r.review = { we: o.we, hc: o.hc, note: note, by: actorNow(), at: TODAY };
+        pushHist(r, '대상 확인 결과 기록 · 측정 ' + o.we + ' · 특수건강진단 ' + o.hc);
+        save(); return r;
+    }
+    function procPending(p) { var v = (p && p.review) || {}; return !!p && (v.we === '확인 전' || v.hc === '확인 전'); }
+    /* 알림 — 'reg' 부서 등록·수정 → 재난안전과 담당자 / 'review' 대상 확인 결과 → 그 부서 담당자.
+       받는 사람은 DYADM.deptContacts 한 곳(없으면 부서장) · 본인 제외. 보낸 이름 목록을 돌려준다. */
+    function procAnnounce(p, kind) {
+        var L = global.DYLayout, V = global.DYV2, R = global.DYROLE, A = global.DYADM;
+        if (!p || !L || !L.ntfPush) return [];
+        var did = kind === 'review' ? (V && V.deptIdOf ? V.deptIdOf(p.dept) : p.dept) : (R && R.OWNER_DEPT ? R.OWNER_DEPT : 'safety');
+        var c = A && A.deptContacts ? A.deptContacts(did) : null;
+        var people = c ? c.people : (R && R.leadOf && R.leadOf(did) ? [R.leadOf(did)] : []);
+        var me = R && R.current ? R.current() : null;
+        var to = people.map(function (x) { return x && x.uid; }).filter(function (u) { return u && (!me || u !== me.uid); });
+        if (!to.length) return [];
+        var title = kind === 'review'
+            ? '[유해인자] ' + p.dept + ' ' + p.proc + ' 대상 확인 — 작업환경측정 ' + p.review.we + ' · 특수건강진단 ' + p.review.hc
+            : '[유해인자] ' + p.dept + ' ' + p.proc + ' 작업공정 ' + (p.updAt ? '변경' : '등록') + ' — 유해인자 ' + p.hazards.length + '종 · MSDS ' + p.msds.length + '건 · 대상 확인 필요';
+        L.ntfPush({ cat: 'workenv', catLabel: '작업공정 유해인자', title: title, toUids: to,
+            href: 'work-env.html?hz=' + encodeURIComponent(p.id), work: 'my-work.html' });
+        var names = to.map(uidName);
+        pushHist(p, '내 할일 알림 → ' + names.join('·')); save();
+        return names;
     }
 
     /* ================= 부서 목록(조직도 파생) ================= */
@@ -1089,17 +1457,24 @@
         weMeasured: weMeasured, weNeedsImprove: weNeedsImprove,
         workEnvSummary: workEnvSummary, workEnvLink: workEnvLink,
         weNotifyOpen: weNotifyOpen, hcNotifyOpen: hcNotifyOpen,
-        regByOf: regByOf, weDocs: weDocs, weLockOf: weLockOf, weAnnounce: weAnnounce, setWeVisit: setWeVisit, halfRows: halfRows, noticeRows: noticeRows,
-        halfStat: halfStat, reportFiles: reportFiles, saveNotice: saveNotice, nextNoticeNo: nextNoticeNo,
+        regByOf: regByOf, weDocs: weDocs, weLockOf: weLockOf, weAnnounce: weAnnounce, setWeVisit: setWeVisit, weContactOk: weContactOk, contactOk: contactOk, halfRows: halfRows,
+        reportFiles: reportFiles,
         flowCur: flowCur, flowHtml: flowHtml, markNow: markNow,
         remeasureDue: remeasureDue, setLaborSubmit: setLaborSubmit, editWorkEnvResult: editWorkEnvResult, weTodos: weTodos,
         /* 건강검진 */
         health: health, healthOf: healthOf, addHealth: addHealth, effHealth: effHealth, hcRate: hcRate,
         hcUnexamined: hcUnexamined, hcFollowup: hcFollowup,
-        hcDocs: hcDocs, hcLockOf: hcLockOf, hcLegalType: hcLegalType, hcLaborReport: hcLaborReport, hcReceived: hcReceived, hcLaborDue: hcLaborDue, hcFollowupDue: hcFollowupDue, setHcLaborSubmit: setHcLaborSubmit, noticeDue: noticeDue, hcYearRows: hcYearRows, hcNoticeRows: hcNoticeRows, hcYearStat: hcYearStat,
-        hcReportFiles: hcReportFiles, saveHcNotice: saveHcNotice, nextHcNoticeNo: nextHcNoticeNo,
+        hcDocs: hcDocs, hcLockOf: hcLockOf, hcLegalType: hcLegalType, hcLaborReport: hcLaborReport, hcReceived: hcReceived, hcLaborDue: hcLaborDue, hcFollowupDue: hcFollowupDue, setHcLaborSubmit: setHcLaborSubmit, noticeDue: noticeDue, hcYearRows: hcYearRows,
+        hcReportFiles: hcReportFiles, hcAnnounce: hcAnnounce, setHcVisit: setHcVisit,
+        HC_TYPES: HC_TYPES, HC_OUT_REASONS: HC_OUT_REASONS, hcTypes: hcTypes, hcPlanTypes: hcPlanTypes, hcTypeLabel: hcTypeLabel, hcHasType: hcHasType,
+        hcCandidates: hcCandidates, hcMergeCandidates: hcMergeCandidates, hcCount: hcCount, hcTargetsIssue: hcTargetsIssue, hcPlanIssue: hcPlanIssue,
+        addHealthPlan: addHealthPlan, hcPlanRows: hcPlanRows, hcUnexaminedNames: hcUnexaminedNames, setHcTargets: setHcTargets, setHcPeriod: setHcPeriod, hcPeriodText: hcPeriodText,
         editHealthResult: editHealthResult, hcTodos: hcTodos,
         healthSummary: healthSummary, healthLink: healthLink,
+        /* 작업공정별 유해인자 */
+        REVIEW_STATES: REVIEW_STATES, procs: procs, procOf: procOf, addProc: addProc, updateProc: updateProc, removeProc: removeProc,
+        setProcReview: setProcReview, procAnnounce: procAnnounce, procIssue: procIssue, procPending: procPending,
+        procCanAct: procCanAct, procCanReview: procCanReview, procInScope: procInScope, splitHazards: splitHazards,
         /* 공용 처리 */
         attachEvidence: attachEvidence, setReason: setReason, resetDue: resetDue,
         notify: notify, completeWorkEnv: completeWorkEnv, completeHealth: completeHealth

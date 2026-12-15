@@ -16,7 +16,8 @@
     var state = { id: null, mount: null };
 
     function stChip(r) { var st = S().effHealth(r); return '<span class="sh-st ' + st.tone + '">' + esc(st.label) + '</span>'; }
-    function typeTag(t) { return '<span class="sh-tag' + (t === '특수건강진단' ? ' spec' : '') + '">' + esc(t) + '</span>'; }
+    function typeTag(t) { return '<span class="sh-tag' + (t === '특수건강진단' || t === '일반+특수' ? ' spec' : '') + '">' + esc(t) + '</span>'; }
+    function methodLabel(r) { return r.method === 'clinic' ? '내원 검진' : r.method === 'visit' ? '출장 검진' : ''; }
     /* ===== 권한 (CLAUDE.md §12) — 목록과 같은 단일 출처 =====
      * 목록에서 지운 행은 **주소로도 못 연다**. 렌더에서만 지우면 URL·콘솔로 뚫린다.
      * 종전에는 이 상세에 게이트가 하나도 없어, 조회 전용 계층(과장·소장)이
@@ -53,27 +54,25 @@
         var rate = S().hcRate(r);
         var barTone = rate == null ? '' : rate >= 100 ? '' : (rate >= 80 ? 'warn' : 'danger');
 
-        /* ===== 진행 순서 · «지금 할 일» — 작업환경측정 상세와 같은 구조 (2026-11-16) =====
-         * ① 결과 등록 → ② 결과 안내 공문(재난안전과 · 부서 자체 검진이면 없음) → (필요할 때만) 추가검진 · 사후관리.
+        /* ===== 진행 순서 · «지금 할 일» — 작업환경측정 상세와 같은 구조 =====
+         * ① 결과 등록 및 안내 → (필요할 때만) 추가검진 · 사후관리 · 노동관서 제출.
+         * 결과 안내 공문은 2026-12-15 걷었다 — 결과 등록 순간 검진 담당자·부서 담당자에게 알림이 간다(DYSH.hcAnnounce).
          * 강조는 그 단계를 하는 사람에게만 — 권한이 있는 버튼은 그대로 남는다. */
         var p = R() && R().current ? R().current() : null;
         var staff = !p || p.tier === 'staff';
         var meOwner = staff && (!R() || R().canAct(R().OWNER_DEPT));
         var meDept = staff && !!p && !!p.deptId && p.deptId === did(r);
         var own = S().regByOf(r) === 'owner';
-        var lk = S().hcLockOf(r.id);
         var doer = own ? '재난안전과' : r.dept;
         var mineDoer = own ? meOwner : meDept;
         var fuNeed = !!r.followupNeeded;
         var labRep = S().hcLaborReport(r), labDue = labRep ? S().hcLaborDue(r) : '';
         var hadExtra = (r.history || []).some(function (h) { return /추가검진/.test(h.event); });
         var steps = [
-            { key: 'complete', lab: '결과 등록', who: doer, mine: mineDoer, done: done,
-              note: done ? '실시 ' + r.done + ' · 결과표 받은 날 ' + S().hcReceived(r) + ' · 수검 ' + r.examinedCount + ' / ' + r.targetCount + '명' + (fuNeed ? ' · 사후관리 대상 있음' : '')
-                  : '결과 통보서 파일 · 실시일 · 받은 날 · 수검자 수 · 사후관리 대상 유무를 한 창에서' },
-            { key: 'notice', lab: '결과 안내 공문 보내기', who: '재난안전과', mine: meOwner, done: !!lk, skip: !own,
-              note: lk ? lk.status + ' ' + lk.at + ' — 검토·결재는 온나라에서 합니다'
-                  : '부서장에게 결과(인원 집계)를 알립니다 · 검토·결재는 온나라에서' + (labRep ? ' · ' + labDue + '까지 — 부서가 조치할 시간을 남겨 바로 보냅니다' : '') },
+            { key: 'complete', lab: '결과 등록 및 안내', who: doer, mine: mineDoer, done: done,
+              note: done ? '실시 ' + r.done + (r.received ? ' · 결과표 받은 날 ' + r.received : '') + ' · 수검 ' + r.examinedCount + ' / ' + r.targetCount + '명' + (fuNeed ? ' · 사후관리 대상 있음' : '')
+                  : '실시일 · ' + (r.targets ? '받은 사람' : '수검자 수') + ' · 사후관리 대상 유무를 한 창에서 — 등록하면 ' +
+                    (r.contactName ? String(r.contactName).split(' ')[0] + '·' : '') + r.dept + ' 담당자에게 안내' },
             { key: 'extra', lab: '미검진자 추가검진 반영', who: r.dept, mine: meDept, done: done && unex === 0, skip: !done || (unex === 0 && !hadExtra),
               note: unex > 0 ? '미검진 ' + unex + '명' + (r.extraExamDate ? ' · 추가검진 예정 ' + r.extraExamDate : '') : '전원 수검' },
             { key: 'followup', lab: '사후관리 완료', who: r.dept, mine: meDept, done: !!r.followupDone, skip: !done || !fuNeed,
@@ -84,20 +83,19 @@
         var cur = S().flowCur(steps), cs = cur >= 0 ? steps[cur] : null;
         var nowKey = cs && cs.mine && may ? cs.key : '';
         /* 노동관서 제출은 부서 사후관리와 같은 시기에 재난안전과가 한다(작업환경측정과 같다) — 부서 차례여도 강조 */
-        if (!nowKey && meOwner && may && labRep && !r.laborSubmittedAt && (lk || !own)) nowKey = 'labor';
+        if (!nowKey && meOwner && may && labRep && !r.laborSubmittedAt) nowKey = 'labor';
 
         /* 버튼은 단계 순서대로 — 보조 처리(결과 수정·증빙 추가·기한·사유·알림)는 뒤에 */
         var B = function (key, label, fn) { return '<button type="button" class="btn btn-outline" data-step="' + key + '" onclick="' + fn + '">' + label + '</button>'; };
         var acts = '';
         if (may) {
-            if (!done) acts += B('complete', '결과 등록', 'HEXD.complete()');
-            if (own && done && !lk && meOwner) acts += '<a class="btn btn-outline" data-step="notice" href="health-exam.html?year=' + r.year + '">결과 안내 공문 보내러 가기</a>';
+            if (!done) acts += B('complete', '결과 등록 및 안내', 'HEXD.complete()');
+            if (!done) acts += '<button type="button" class="btn btn-outline" onclick="HEXD.openVisit()">검진 담당자·시간</button>';
             if (done && unex > 0) acts += B('extra', '추가검진 반영', 'HEXD.complete()');
             else if (S().hcFollowup(r)) acts += B('followup', '사후관리 완료', 'HEXD.complete()');
             if (labRep && !r.laborSubmittedAt && meOwner) acts += B('labor', '노동관서 제출일 기록', 'HEXD.laborSubmit()');
-            /* 결과 수정·증빙 추가 — 결과 안내 공문을 보내기 전까지만(보낸 뒤 고치면 공문 별지와 기록이 갈린다) */
-            if (done && !lk) acts += '<button type="button" class="btn btn-outline" onclick="HEXD.editResult()">결과 수정</button>';
-            if (done && !lk) acts += '<button type="button" class="btn btn-outline" onclick="HEXD.evidence()">증빙 추가 등록</button>';
+            /* 결과 수정 — 언제든(결과 안내 공문을 걷어 잠금이 없다, 2026-12-15). 고친 내용은 이력에 남는다 */
+            if (done) acts += '<button type="button" class="btn btn-outline" onclick="HEXD.editResult()">결과 수정</button>';
             if (!done || unex > 0) acts += '<button type="button" class="btn btn-outline" onclick="HEXD.resetDue()">기한 재설정</button>';
             if (!done || unex > 0) acts += '<button type="button" class="btn btn-outline" onclick="HEXD.reason()">미검진 사유 입력</button>';
             /* 알림(재촉)은 부서에 남은 일이 있을 때만 — 끝난 건에 재촉할 것이 없다 */
@@ -116,7 +114,10 @@
                 '<dt>대상 부서</dt><dd><b>' + esc(r.dept) + '</b></dd>' +
                 '<dt>위탁 검진기관</dt><dd>' + esc(r.agency) + '</dd>' +
                 '<dt>기준연도 · 반기</dt><dd>' + esc(r.year) + '년 · ' + S().halfLabel(r.planned) + '</dd>' +
-                '<dt>검진 예정일</dt><dd>' + esc(r.planned || '-') + '</dd>' +
+                '<dt>' + (r.plannedEnd ? '검진 기간' : '검진 예정일') + ' · ' + (r.method === 'clinic' ? '방식' : '시간') + '</dt><dd>' + esc(S().hcPeriodText(r)) +
+                    (methodLabel(r) ? ' · ' + methodLabel(r) : '') + (r.visitTime ? ' ' + esc(r.visitTime) : '') + '</dd>' +
+                (r.planId && S().hcPlanRows(r.planId).length > 1 ? '<dt>같은 계획</dt><dd>' + S().hcPlanRows(r.planId).length + '개 부서 · 계획 번호 ' + esc(r.planId) + '</dd>' : '') +
+                '<dt>검진 담당자</dt><dd>' + (r.contactName ? esc(r.contactName) : '<span style="color:var(--text-gray)">미지정</span>') + '</dd>' +
                 '<dt>검진 실시일</dt><dd>' + (done ? esc(r.done) : '<span style="color:var(--text-gray)">미실시</span>') + '</dd>' +
                 (r.extraExamDate ? '<dt>추가검진 예정일</dt><dd><b>' + esc(r.extraExamDate) + '</b></dd>' : '') +
                 '<dt>담당자</dt><dd>' + esc(r.owner) + '</dd>' +
@@ -131,21 +132,24 @@
             '<dl class="sh-kv">' +
                 '<dt>대상자 수</dt><dd><b>' + r.targetCount + '</b> 명</dd>' +
                 '<dt>수검자 수</dt><dd><b style="color:var(--status-success-fg)">' + r.examinedCount + '</b> 명</dd>' +
-                '<dt>미검진자 수</dt><dd><b style="color:' + (unex > 0 ? 'var(--status-danger-fg)' : 'var(--text-gray)') + '">' + unex + '</b> 명</dd>' +
+                '<dt>미검진자 수</dt><dd><b style="color:' + (unex > 0 ? 'var(--status-danger-fg)' : 'var(--text-gray)') + '">' + unex + '</b> 명' +
+                    (done && unex > 0 && r.targets ? ' <span style="color:var(--text-gray)">(' + esc(S().hcUnexaminedNames(r).join(', ')) + ')</span>' : '') + '</dd>' +
             '</dl>' +
             '<div class="sh-bar ' + barTone + '"><span style="width:' + (rate || 0) + '%"></span></div></div>';
 
-        /* 실시 증빙 */
+        /* 결과표 — 올리지 않는다(2026-12-15 4차 통화). 개인정보가 많고 결과는 검진기관이 근로자에게 직접 보낸다(시행규칙 §209①·②).
+           보존(§241② 5년 · 고시 물질 30년)은 재난안전과가 시스템 밖에서 한다. 이전에 올린 파일은 재난안전과에게만 이력으로 보인다. */
+        var oldFiles = S().hcReportFiles(r);
         var evidence =
-            '<div class="sh-card"><div class="sh-card-h">실시 증빙 <span class="sub">검진 실시확인서 · 집계 결과</span></div>' +
-            (r.evidence
-                ? '<div class="sh-photos">' + S().hcReportFiles(r).map(function (f) {
+            '<div class="sh-card"><div class="sh-card-h">결과표 <span class="sub">시스템에 올리지 않음</span></div>' +
+            '<div style="font-size:13px;color:var(--text-gray);">결과는 검진기관이 근로자에게 직접 보냅니다. 결과표는 재난안전과가 ' + S().retentionOf(r) + '년 보관합니다' +
+                (r.carcinogen ? '(고시 대상 물질)' : '') + '.</div>' +
+            (oldFiles.length && canOwner()
+                ? '<div style="margin-top:10px;"><span class="file-hint">이전에 올린 파일(이력)</span><div class="sh-photos">' + oldFiles.map(function (f) {
                       return '<div class="sh-photo has">' + S().icon('file', 26) + '<span>' + esc(f.name) + '</span></div>';
                   }).join('') +
-                  (S().hcReportFiles(r).some(function (f) { return f.sample; }) ? '<div style="align-self:center;">' + V().sampleChip('파일 이름은 예시 자료입니다.') + '</div>' : '') + '</div>'
-                : (done
-                    ? '<div class="sh-req">아직 실시 증빙이 등록되지 않았습니다. 검진기관 실시확인서를 <b>[증빙 등록]</b>으로 첨부하세요.</div>'
-                    : '<div class="sh-req">검진을 실시한 뒤 <b>[결과 등록]</b>에서 실시일·수검자 수와 함께 결과 통보서를 올립니다.</div>')) +
+                  (oldFiles.some(function (f) { return f.sample; }) ? '<div style="align-self:center;">' + V().sampleChip('파일 이름은 예시 자료입니다.') + '</div>' : '') + '</div></div>'
+                : '') +
             '</div>';
 
         /* 사후관리 — 상세형: 계획/실적 / 단순형: 이행 여부만 */
@@ -194,29 +198,18 @@
                     '<span class="sh-hist-actor">' + esc(h.actor) + '</span></li>';
             }).join('') + '</ul></div>';
 
+        /* 대상자 명단 — 작업공정 연계로 만든 계획(2026-12-15 3차 통화)만. 옛 기록은 숫자뿐이라 카드를 내지 않는다 */
+        var tgCard = '';
+        if (r.targets && global.HCT) {
+            tgCard = '<div class="sh-card"><div class="sh-card-h">대상자 명단' +
+                (may && !done ? ' <button type="button" class="btn btn-sm btn-outline" onclick="HEXD.openTargets()">대상자 고치기</button>' : '') + '</div>' +
+                global.HCT.view(r.targets, S().hcPlanTypes(r), done) +
+                (done ? '<p class="file-hint" style="margin-top:var(--sp-2);">결과를 등록해 명단을 잠갔습니다.</p>' : '') + '</div>';
+        }
         state.mount.innerHTML = actions + linknote +
-            '<div class="sh-detail">' + overview + status + evidence + followup + reasonCard + histCard + '</div>';
+            '<div class="sh-detail">' + overview + status + tgCard + evidence + followup + reasonCard + histCard + '</div>';
         S().markNow(state.mount, nowKey);
     }
-
-    /* ── 증빙 등록 ── */
-    function evidence() {
-        if (deny(S().healthOf(state.id), '실시 증빙 등록')) return;
-        if (!S().healthOf(state.id).done) { toast('검진 실시일을 먼저 등록하세요 — [결과 등록]에서 결과 통보서를 함께 올립니다.'); return; }
-        if (S().hcLockOf(state.id)) { toast('결과 안내 공문을 보낸 건이라 증빙을 더할 수 없습니다.'); return; }
-        HF = null;
-        V().openModal('실시 증빙 등록',
-            '<p style="font-size:13px;margin-bottom:10px;color:var(--text-gray);">검진기관 실시확인서·집계 결과 통보서를 첨부합니다. 개인별 결과지는 첨부하지 않습니다.</p>' +
-            '<div id="hd-c-file"></div>' +
-            V().uploadDrop('파일을 끌어다 놓거나 클릭하여 업로드<br><span style="font-size:12px;">업로드 시 이력이 자동 기록됩니다</span>', null, { hint: true, pick: 'HEXD.onPick' }),
-            '<button type="button" class="btn btn-secondary" onclick="DYV2.closeModal()">취소</button>' +
-            '<button type="button" class="btn btn-primary" onclick="HEXD.saveEvidence()">등록</button>');
-    }
-    function saveEvidence() {
-        if (deny(S().healthOf(state.id), '실시 증빙 등록')) return;
-        if (!HF) { toast('증빙 파일을 올리세요.'); return; }
-        if (!S().attachEvidence('hc', state.id, '실시 증빙', HF.name)) { toast(S().hcLockOf(state.id) ? '결과 안내 공문을 보낸 건이라 증빙을 더할 수 없습니다.' : '검진 실시일을 먼저 등록하세요.'); return; }
-        V().closeModal(); render(); toast('증빙이 등록되었습니다.'); }
 
     /* ── 미검진 사유 ── */
     function reason() {
@@ -242,13 +235,29 @@
     function resetDue() {
         if (deny(S().healthOf(state.id), '기한 재설정')) return;
         var r = S().healthOf(state.id);
+        /* 검진 전 — 검진 기간(시작~종료)을 고친다(2026-12-15 3차 통화) */
+        if (!r.done) {
+            var st0 = r.planned && r.planned >= S().TODAY ? r.planned : S().addDays(S().TODAY, 14);
+            var en0 = r.plannedEnd && r.plannedEnd >= st0 ? r.plannedEnd : st0;
+            V().openModal('검진 기간 바꾸기',
+                '<div style="display:flex;gap:var(--sp-3);flex-wrap:wrap;margin-bottom:10px;">' +
+                    '<div style="flex:1 1 150px;"><label class="form-label" for="hd-due">검진 시작일</label>' +
+                        '<input type="date" class="form-input" id="hd-due" min="' + S().TODAY + '" value="' + esc(st0) + '" onchange="var e=document.getElementById(\'hd-due-end\');e.min=this.value;if(e.value<this.value)e.value=this.value;"></div>' +
+                    '<div style="flex:1 1 150px;"><label class="form-label" for="hd-due-end">검진 종료일</label>' +
+                        '<input type="date" class="form-input" id="hd-due-end" min="' + esc(st0) + '" value="' + esc(en0) + '"></div></div>' +
+                '<p class="file-hint">바꾸면 ' + esc(r.contactName ? String(r.contactName).split(' ')[0] : r.dept + ' 담당자') + '에게 새 일정을 다시 알립니다.</p>',
+                '<button type="button" class="btn btn-secondary" onclick="DYV2.closeModal()">취소</button>' +
+                '<button type="button" class="btn btn-primary" onclick="HEXD.savePeriod()">저장</button>');
+            return;
+        }
         var useExtra = !!r.done;
         var field = useExtra ? 'extraExamDate' : 'planned';
         var cur = useExtra ? r.extraExamDate : r.planned;
         V().openModal('기한 재설정',
             '<p style="font-size:13px;margin-bottom:10px;">' + (useExtra ? '추가검진 예정일을 재설정합니다.' : '검진 예정일을 재설정합니다.') + '</p>' +
             '<label class="form-label">' + (useExtra ? '추가검진 예정일' : '검진 예정일') + '</label>' +
-            '<input type="date" class="form-input" id="hd-due" value="' + esc(cur || S().addDays(S().TODAY, 30)) + '">',
+            '<input type="date" class="form-input" id="hd-due" min="' + S().TODAY + '" value="' + esc(cur && cur >= S().TODAY ? cur : S().addDays(S().TODAY, 30)) + '">' +
+            (useExtra ? '' : '<p class="file-hint" style="margin-top:8px;">바꾸면 ' + esc(r.contactName ? String(r.contactName).split(' ')[0] : r.dept + ' 담당자') + '에게 새 일정을 다시 알립니다.</p>'),
             '<button type="button" class="btn btn-secondary" onclick="DYV2.closeModal()">취소</button>' +
             '<button type="button" class="btn btn-primary" onclick="HEXD.saveDue(\'' + field + '\')">저장</button>');
     }
@@ -256,8 +265,91 @@
         if (deny(S().healthOf(state.id), '기한 재설정')) return;
         var v = document.getElementById('hd-due').value;
         if (!v) { toast('날짜를 선택하세요.'); return; }
+        if (v < S().TODAY) { toast('오늘 이후 날짜로 고르세요.'); return; }
+        var r0 = S().healthOf(state.id), same = r0 && r0[field] === v;
         S().resetDue('hc', state.id, field, v);
-        V().closeModal(); render(); toast('기한이 재설정되었습니다.');
+        /* 검진 예정일이 바뀌면 검진 담당자에게 새 일정을 다시 알린다 */
+        var sent = field === 'planned' && !same ? S().hcAnnounce(S().healthOf(state.id), 'plan') : [];
+        V().closeModal(); render(); toast('기한이 재설정되었습니다.' + (sent.length ? ' ' + sent.join('·') + '에게 새 일정을 알렸습니다.' : ''));
+    }
+
+    function savePeriod() {
+        var r = S().healthOf(state.id);
+        if (deny(r, '기한 재설정')) return;
+        var st = (document.getElementById('hd-due') || {}).value || '', en = (document.getElementById('hd-due-end') || {}).value || st;
+        if (!st) { toast('검진 시작일을 고르세요.'); return; }
+        if (st < S().TODAY) { toast('오늘 이후 날짜로 고르세요.'); return; }
+        if (en < st) { toast('검진 종료일은 시작일과 같거나 뒤여야 합니다.'); return; }
+        var same = r.planned === st && (r.plannedEnd || r.planned) === en;
+        if (!S().setHcPeriod(state.id, st, en)) { toast('저장하지 못했습니다.'); return; }
+        var sent = same ? [] : S().hcAnnounce(S().healthOf(state.id), 'plan');
+        V().closeModal(); render();
+        toast(same ? '바뀐 내용이 없습니다.' : '검진 기간을 바꿨습니다.' + (sent.length ? ' ' + sent.join('·') + '에게 새 일정을 알렸습니다.' : ''));
+    }
+
+    /* ── 대상자 명단 고치기 — 결과 등록 전만(HCT 편집기 · 저장은 DYSH.setHcTargets) ── */
+    var ET = null;
+    function openTargets() {
+        var r = S().healthOf(state.id);
+        if (deny(r, '대상자 명단 수정')) return;
+        if (!r.targets || r.done) { toast('결과를 등록한 건은 명단을 고치지 않습니다.'); return; }
+        ET = { dept: r.dept, types: S().hcPlanTypes(r), targets: JSON.parse(JSON.stringify(r.targets)) };
+        global.HCT.use({ get: function () { return ET; }, redraw: function () { drawTargets(); } });
+        V().openModal('대상자 명단 — ' + r.dept,
+            '<div id="hd-t-box"></div>',
+            '<button type="button" class="btn btn-secondary" onclick="DYV2.closeModal()">취소</button>' +
+            '<button type="button" class="btn btn-primary" onclick="HEXD.saveTargets()">저장</button>', { variant: 'wide' });
+        drawTargets();
+    }
+    function drawTargets() { var b = document.getElementById('hd-t-box'); if (b && ET) b.innerHTML = global.HCT.card('d'); }
+    function saveTargets() {
+        var r = S().healthOf(state.id);
+        if (deny(r, '대상자 명단 수정') || !ET) return;
+        global.HCT.capture('d');
+        var iss = S().hcTargetsIssue(ET.targets, ET.types, '');
+        if (iss) { toast(iss); return; }
+        var before = JSON.stringify(r.targets);
+        if (!S().setHcTargets(state.id, ET.targets)) { toast('저장하지 못했습니다.'); return; }
+        var changed = JSON.stringify(S().healthOf(state.id).targets) !== before;
+        ET = null; V().closeModal(); render();
+        toast(changed ? '대상자 명단을 고쳤습니다 — 대상 ' + S().healthOf(state.id).targetCount + '명.' : '바뀐 내용이 없습니다.');
+    }
+
+    /* ── 검진 담당자·검진 시간 — 검진 전 건(계획 등록 때 이 칸이 없던 옛 건도 이 길로) ── */
+    var VT = null;
+    function openVisit() {
+        var r = S().healthOf(state.id);
+        if (deny(r, '검진 담당자 지정')) return;
+        if (r.done) { toast('검진이 끝난 건입니다.'); return; }
+        VT = r.contactUid ? { uid: r.contactUid, label: r.contactName } : null;
+        V().openModal('검진 담당자·시간',
+            '<p class="file-hint" style="margin-bottom:10px;">' + (r.plannedEnd ? '검진 기간 ' : '검진 예정일 ') + esc(S().hcPeriodText(r)) + (methodLabel(r) ? ' · ' + methodLabel(r) : '') +
+                ' — 날짜는 [기한 재설정]에서 바꿉니다. 저장하면 검진 담당자에게 검진 일정이 알림으로 갑니다.</p>' +
+            (r.method === 'clinic' ? '' :
+            '<div style="margin-bottom:12px;"><label class="form-label" for="hd-v-time">검진 시간 <span style="color:var(--status-danger-fg)">*</span></label>' +
+                '<input type="time" class="form-input" id="hd-v-time" value="' + esc(r.visitTime || '09:00') + '"></div>') +
+            '<div style="margin-bottom:12px;"><label class="form-label" for="hd-v-who">검진 담당자 <span style="color:var(--status-danger-fg)">*</span></label>' +
+                '<div class="orgpick-field" id="hd-v-whofield"><div style="display:flex;gap:8px;">' +
+                    '<input type="text" class="form-input" id="hd-v-who" style="flex:1;" readonly placeholder="그 부서에서 검진 일정·대상자를 챙길 사람" value="' + esc(VT ? VT.label : '') + '">' +
+                    '<button type="button" class="btn btn-outline" onclick="ORGPICK.toggle(\'hd-v-whofield\',\'memberUid\',\'HEXD.pickVisit\',{rootId:\'' + did(r) + '\'})">조직도</button>' +
+                '</div></div></div>',
+            '<button type="button" class="btn btn-secondary" onclick="DYV2.closeModal()">취소</button>' +
+            '<button type="button" class="btn btn-primary" onclick="HEXD.saveVisit()">저장</button>');
+    }
+    function pickVisit(uid, name, role) {
+        VT = uid ? { uid: uid, label: (name || '') + (role ? ' ' + role : '') } : null;
+        var inp = document.getElementById('hd-v-who'); if (inp && VT) inp.value = VT.label;
+    }
+    function saveVisit() {
+        var r = S().healthOf(state.id);
+        if (deny(r, '검진 담당자 지정')) return;
+        var t = (document.getElementById('hd-v-time') || {}).value || '';
+        if (!t && r.method !== 'clinic') { toast('검진 시간을 입력하세요.'); return; }
+        if (!VT) { toast('검진 담당자를 조직도에서 고르세요.'); return; }
+        if (!S().contactOk(r.dept, VT.uid)) { toast('검진 담당자는 ' + r.dept + ' 구성원 중에서 고르세요.'); return; }
+        if (!S().setHcVisit(state.id, { visitTime: t, contactUid: VT.uid, contactName: VT.label })) { toast('저장하지 못했습니다.'); return; }
+        var sent = S().hcAnnounce(S().healthOf(state.id), 'plan');
+        V().closeModal(); render(); toast(sent.length ? sent.join('·') + '에게 검진 일정을 알렸습니다.' : '검진 담당자·시간을 저장했습니다.');
     }
 
     /* ── 알림 발송 ── */
@@ -269,15 +361,19 @@
         if (deny(S().healthOf(state.id), '알림 발송')) return;
         var r = S().healthOf(state.id);
         if (!S().hcNotifyOpen(r)) { toast('부서에 남은 일이 없는 건입니다.'); return; }
-        NT = null;
+        /* 받는 사람 처음 값은 검진 담당자다(작업환경측정 현장 담당자와 같다, 2026-12-15) */
+        NT = r.contactUid ? { uid: r.contactUid, label: r.contactName } : null;
+        var msg0 = !r.done
+            ? '[건강검진] ' + r.dept + ' ' + (r.type || '') + ' ' + S().hcPeriodText(r) + (methodLabel(r) ? ' ' + methodLabel(r) : '') + (r.visitTime ? ' ' + r.visitTime : '') + ' — 대상자가 검진을 받도록 안내해 주세요'
+            : '[건강검진] ' + r.dept + ' ' + (r.type || '') + ' 진행 요청';
         V().openModal('알림 발송',
             '<div style="margin-bottom:12px;"><label class="form-label" for="hd-nt-to">받는 사람 <span style="font-weight:400;color:var(--text-gray)">(고르지 않으면 ' + esc(r.dept) + ' 전체)</span></label>' +
                 '<div class="orgpick-field" id="hd-nt-tofield"><div style="display:flex;gap:8px;">' +
-                    '<input type="text" class="form-input" id="hd-nt-to" style="flex:1;" readonly value="' + esc(r.dept) + ' 전체">' +
+                    '<input type="text" class="form-input" id="hd-nt-to" style="flex:1;" readonly value="' + esc(NT ? NT.label : r.dept + ' 전체') + '">' +
                     '<button type="button" class="btn btn-outline" onclick="ORGPICK.toggle(\'hd-nt-tofield\',\'memberUid\',\'HEXD.pickRecipient\')">조직도</button>' +
                 '</div></div></div>' +
             '<div style="margin-bottom:12px;"><label class="form-label" for="hd-nt-msg">알림 내용</label>' +
-                '<textarea class="form-textarea" id="hd-nt-msg" rows="2">' + esc('[건강검진] ' + r.dept + ' ' + (r.type || '') + ' 진행 요청') + '</textarea></div>' +
+                '<textarea class="form-textarea" id="hd-nt-msg" rows="2">' + esc(msg0) + '</textarea></div>' +
             '<div class="sh-req" style="font-size:12px;line-height:1.5;">받는 사람의 <b>내 할일</b>에 알림으로 들어갑니다. 새올 포틀릿에는 내 할일에 남은 대기 건수가 보입니다.</div>',
             '<button type="button" class="btn btn-secondary" onclick="DYV2.closeModal()">취소</button>' +
             '<button type="button" class="btn btn-primary" onclick="HEXD.sendNotify()">보내기</button>');
@@ -302,71 +398,83 @@
 
 
     /* ── 완료 처리 ── */
-    var HF = null;   /* 결과 등록 창에서 고른 결과 통보서 */
-    /* 결과 수정 — 결과 안내 공문을 보내기 전까지만(작업환경측정 [결과 수정]과 같다) */
+    /* 결과표 받은 날 칸 — 노동관서 보고 소견(§210③)을 고르면 보인다(§210④ «받은 날부터 30일»의 시작점) */
+    function recvBlock(prefix, r, on) {
+        return '<div id="' + prefix + '-recvwrap" style="margin:8px 0 12px;' + (on ? '' : 'display:none;') + '"><label class="form-label" for="' + prefix + '-recv">결과표 받은 날 <span style="color:var(--status-danger-fg)">*</span></label>' +
+            '<input type="date" class="form-input" id="' + prefix + '-recv" value="' + esc(r.received || S().TODAY) + '">' +
+            '<p class="file-hint">노동관서 보고 기한(받은 날부터 30일)을 셉니다.</p></div>';
+    }
+    function exField(prefix, r, ex0, lockDone) {
+        if (r.targets && global.HCT) {
+            return '<div style="margin-bottom:12px;"><span class="form-label">받은 사람 (대상 ' + r.targetCount + '명)</span>' +
+                '<p class="file-hint">받은 사람에 체크 — 체크하지 않은 사람은 미검진으로 추가검진 할 일에 이름으로 남습니다.</p>' +
+                global.HCT.examHtml(prefix, r.targets, { all: !r.done, lockDone: !!lockDone }) + '</div>';
+        }
+        return '<div style="margin-bottom:12px;"><label class="form-label" for="' + prefix + '">' + (lockDone ? '누적 수검자 수' : '수검자 수') + ' (대상 ' + r.targetCount + '명)</label>' +
+            '<input type="number" class="form-input" id="' + prefix + '" value="' + ex0 + '" min="' + (lockDone ? r.examinedCount : 0) + '" max="' + r.targetCount + '"></div>';
+    }
+    /* 수검 값 읽기 — 명단이면 체크한 사람 열쇠, 아니면 숫자 */
+    function readEx(prefix, r) {
+        if (r.targets && global.HCT) { var k = global.HCT.examKeys(prefix, r.targets); return { keys: k, n: k.length }; }
+        return { keys: null, n: Number((document.getElementById(prefix) || {}).value) };
+    }
+    function laborToggle(prefix) { return ' onchange="var w=document.getElementById(\'' + prefix + '-recvwrap\');if(w)w.style.display=this.checked?\'\':\'none\';"'; }
+    /* 결과 수정 — 언제든(작업환경측정 [결과 수정]과 같다, 2026-12-15). 수검자·사후관리 대상·노동관서 보고 소견이 바뀌면 다시 안내 */
     function editResult() {
         var r = S().healthOf(state.id);
         if (deny(r, '결과 수정')) return;
         if (!r.done) { toast('아직 결과를 등록하지 않았습니다.'); return; }
-        if (S().hcLockOf(r.id)) { toast('결과 안내 공문을 보낸 건이라 결과를 고칠 수 없습니다.'); return; }
         V().openModal('결과 수정',
-            '<p class="file-hint" style="margin-bottom:10px;">결과 안내 공문을 보내기 전까지 고칠 수 있습니다. 고친 내용은 이력에 남습니다.</p>' +
+            '<p class="file-hint" style="margin-bottom:10px;">고친 내용은 이력에 남습니다. 수검자·사후관리 대상·노동관서 보고 소견이 바뀌면 ' +
+                esc((r.contactName ? String(r.contactName).split(' ')[0] + '와 ' : '') + r.dept + ' 담당자') + '에게 다시 안내합니다.</p>' +
             '<div style="margin-bottom:12px;"><label class="form-label" for="hd-e-date">검진 실시일</label><input type="date" class="form-input" id="hd-e-date" value="' + esc(r.done) + '"></div>' +
-            '<div style="margin-bottom:12px;"><label class="form-label" for="hd-e-ex">수검자 수 (대상 ' + r.targetCount + '명)</label><input type="number" class="form-input" id="hd-e-ex" min="0" max="' + r.targetCount + '" value="' + r.examinedCount + '"></div>' +
-            '<div style="margin-bottom:12px;"><label class="form-label" for="hd-e-recv">결과 통보서 받은 날</label><input type="date" class="form-input" id="hd-e-recv" value="' + esc(S().hcReceived(r)) + '"></div>' +
-            '<label><input type="checkbox" id="hd-e-fu"' + (r.followupNeeded ? ' checked' : '') + '> 사후관리 대상 있음</label>' + laborCk('hd-e-lb', r),
+            exField('hd-e-ex', r, r.examinedCount, false) +
+            '<label><input type="checkbox" id="hd-e-fu"' + (r.followupNeeded ? ' checked' : '') + '> 사후관리 대상 있음</label>' + laborCk('hd-e-lb', r, laborToggle('hd-e')) +
+            (S().hcLegalType(r) ? recvBlock('hd-e', r, !!r.laborReport) : ''),
             '<button type="button" class="btn btn-secondary" onclick="DYV2.closeModal()">취소</button>' +
             '<button type="button" class="btn btn-primary" onclick="HEXD.saveEdit()">저장</button>');
     }
     function saveEdit() {
         var r = S().healthOf(state.id);
         if (deny(r, '결과 수정')) return;
-        var d = document.getElementById('hd-e-date').value, ex = Number(document.getElementById('hd-e-ex').value);
+        var d = document.getElementById('hd-e-date').value, ex = readEx('hd-e-ex', r);
         if (!d || d > S().TODAY) { toast('검진 실시일을 확인하세요.'); return; }
-        if (!Number.isInteger(ex) || ex < 0 || ex > r.targetCount) { toast('수검자 수는 0명 이상 대상자 수 이하로 입력하세요.'); return; }
-        var rv = document.getElementById('hd-e-recv').value, lbE = document.getElementById('hd-e-lb'), lb = !!(lbE && lbE.checked);
-        if (!rv || rv < d || rv > S().TODAY) { toast('결과 통보서 받은 날을 확인하세요 — 실시일과 오늘 사이입니다.'); return; }
-        if (!S().editHealthResult(state.id, { doneDate: d, examinedCount: ex, received: rv,
-                followupNeeded: document.getElementById('hd-e-fu').checked || lb, laborReport: lb })) {
-            V().closeModal(); toast('결과 안내 공문을 보낸 건이라 결과를 고칠 수 없습니다.'); return;
-        }
-        V().closeModal(); render(); toast('결과를 고쳤습니다.');
-    }
-    function onPick(items) {
-        HF = items && items[0] ? { name: items[0].name, size: items[0].size } : null;
-        var box = document.getElementById('hd-c-file');
-        if (box) box.innerHTML = HF ? '<p style="margin-bottom:8px;">' + S().icon('file') + ' <b>' + esc(HF.name) + '</b></p>' : '';
+        if (!ex.keys && (!Number.isInteger(ex.n) || ex.n < 0 || ex.n > r.targetCount)) { toast('수검자 수는 0명 이상 대상자 수 이하로 입력하세요.'); return; }
+        var lbE = document.getElementById('hd-e-lb'), lb = !!(lbE && lbE.checked);
+        var rv = lb ? ((document.getElementById('hd-e-recv') || {}).value || '') : '';
+        if (lb && (!rv || rv < d || rv > S().TODAY)) { toast('결과표 받은 날을 확인하세요 — 실시일과 오늘 사이입니다.'); return; }
+        var sig = function (x) { return [x.examinedCount, !!x.followupNeeded, !!x.laborReport, JSON.stringify((x.targets || []).map(function (t) { return !!t.examined; }))].join('|'); };
+        var sig0 = sig(r);
+        var r1 = S().editHealthResult(state.id, { doneDate: d, examinedCount: ex.keys ? undefined : ex.n, examinedKeys: ex.keys, received: rv,
+                followupNeeded: document.getElementById('hd-e-fu').checked || lb, laborReport: lb });
+        if (!r1) { V().closeModal(); toast('저장하지 못했습니다.'); return; }
+        var sent = sig(r1) !== sig0 ? S().hcAnnounce(r1, 'edit') : [];
+        V().closeModal(); render(); toast('결과를 고쳤습니다.' + (sent.length ? ' ' + sent.join('·') + '에게 바뀐 결과를 안내했습니다.' : ''));
     }
     function complete() {
         if (deny(S().healthOf(state.id), '결과 등록')) return;
-        HF = null;
         var r = S().healthOf(state.id);
         if (!r.done) {
-            /* 실시일·수검자 수·결과보고서를 한 번에 받는다(운영 E04 ①) — 결과보고서와 수검 인원은
-               실시일이 있어야 들어간다. 종전에는 증빙을 먼저 올리게 해 «미실시인데 첨부됨»이 생겼다. */
-            V().openModal('결과 등록',
-                '<div style="margin-bottom:12px;"><label class="form-label">검진 실시일 <span style="color:var(--status-danger-fg)">*</span></label>' +
-                    '<input type="date" class="form-input" id="hd-c-date" value="' + esc(S().TODAY) + '"></div>' +
-                '<div style="margin-bottom:12px;"><label class="form-label">결과 통보서 받은 날 <span style="color:var(--status-danger-fg)">*</span></label>' +
-                    '<input type="date" class="form-input" id="hd-c-recv" value="' + esc(S().TODAY) + '"></div>' +
-                '<div style="margin-bottom:12px;"><label class="form-label">수검자 수 (대상 ' + r.targetCount + '명)</label>' +
-                    '<input type="number" class="form-input" id="hd-c-ex" value="' + r.targetCount + '" min="0" max="' + r.targetCount + '"></div>' +
-                '<div style="margin-bottom:12px;"><label class="form-label">결과보고서 <span style="color:var(--status-danger-fg)">*</span></label>' +
-                    '<div id="hd-c-file"></div>' +
-                    V().uploadDrop('검진기관 실시확인서·집계 결과 통보서를 끌어다 놓거나 클릭하여 업로드', null, { hint: true, pick: 'HEXD.onPick' }) + '</div>' +
-                /* 사후관리 대상 여부는 결과 통보서를 받는 이 시점에만 정해진다 —
-                   여기서 받지 않으면 사후관리 축이 신규 건에서 영영 열리지 않는다. */
+            /* 실시일·수검·사후관리 대상을 한 번에 받는다. 결과 통보서는 올리지 않는다(2026-12-15 4차 통화) */
+            var d0 = r.plannedEnd && r.plannedEnd < S().TODAY ? r.plannedEnd : S().TODAY;
+            V().openModal('결과 등록 및 안내',
+                '<p class="file-hint" style="margin-bottom:10px;">등록하면 ' + esc((r.contactName ? String(r.contactName).split(' ')[0] + '와 ' : '') + r.dept + ' 담당자') +
+                    '에게 결과가 등록됐다는 알림이 가고, 미검진자 추가검진·사후관리는 그 부서 내 할일에 바로 생깁니다.</p>' +
+                '<p class="file-hint" style="margin-bottom:10px;">결과표 원본은 이 시스템에 올리지 않습니다. 결과는 검진기관이 근로자에게 직접 보냅니다. 결과표는 재난안전과가 ' + S().retentionOf(r) + '년 보관합니다.</p>' +
+                '<div style="margin-bottom:12px;"><label class="form-label" for="hd-c-date">검진 실시일 <span style="color:var(--status-danger-fg)">*</span></label>' +
+                    '<input type="date" class="form-input" id="hd-c-date" value="' + esc(d0) + '"></div>' +
+                exField('hd-c-ex', r, r.targetCount, false) +
+                /* 사후관리 대상 여부는 결과를 받는 이 시점에 정해진다 — 여기서 받지 않으면 사후관리 축이 신규 건에서 열리지 않는다 */
                 '<div><label><input type="checkbox" id="hd-c-fu-need"' + (r.followupNeeded ? ' checked' : '') + '> ' +
                     '사후관리 대상 있음 <span style="color:var(--text-gray);font-size:var(--fs-12);">— 유소견·업무제한 등 조치가 필요한 사람이 있는 경우</span></label>' +
-                    laborCk('hd-c-lb', r) +
+                    laborCk('hd-c-lb', r, laborToggle('hd-c')) + (S().hcLegalType(r) ? recvBlock('hd-c', r, false) : '') +
                     '<div class="sh-req" style="margin-top:8px;font-size:12px;">개인별 소견은 등록하지 않습니다. 대상 유무만 기록하고 조치 실적은 부서 단위로 적습니다.</div></div>',
                 '<button type="button" class="btn btn-secondary" onclick="DYV2.closeModal()">취소</button>' +
-                '<button type="button" class="btn btn-primary" onclick="HEXD.saveComplete()">완료 처리</button>');
+                '<button type="button" class="btn btn-primary" onclick="HEXD.saveComplete()">등록 및 안내</button>');
         } else if (S().hcUnexamined(r) > 0) {
             V().openModal('추가검진 반영',
-                '<p style="font-size:13px;margin-bottom:10px;">추가검진 결과를 반영하여 수검자 수를 갱신합니다. (대상 ' + r.targetCount + '명)</p>' +
-                '<label class="form-label">누적 수검자 수</label>' +
-                '<input type="number" class="form-input" id="hd-c-ex" value="' + r.targetCount + '" min="' + r.examinedCount + '" max="' + r.targetCount + '">',
+                '<p style="font-size:13px;margin-bottom:10px;">추가검진 결과를 반영합니다. ' + (r.targets ? '추가로 받은 사람에 체크하세요(이미 받은 사람은 잠겨 있습니다).' : '누적 수검자 수를 적습니다.') + '</p>' +
+                exField('hd-c-ex', r, r.targetCount, true),
                 '<button type="button" class="btn btn-secondary" onclick="DYV2.closeModal()">취소</button>' +
                 '<button type="button" class="btn btn-primary" onclick="HEXD.saveComplete()">반영</button>');
         } else if (S().hcFollowup(r)) {
@@ -381,24 +489,25 @@
     }
     function saveComplete() {
         if (deny(S().healthOf(state.id), '결과 등록')) return;
-        var ex = Number(document.getElementById('hd-c-ex').value);
-        var dateEl = document.getElementById('hd-c-date');
         var r = S().healthOf(state.id);
-        if (!Number.isInteger(ex) || ex < 0 || ex > r.targetCount) { toast('수검자 수는 0명 이상 대상자 수 이하로 입력하세요.'); return; }
-        if (dateEl && (!dateEl.value || dateEl.value > S().TODAY)) { toast('검진 실시일을 확인하세요.'); return; }
-        var fuEl = document.getElementById('hd-c-fu-need');
-        var recvEl = document.getElementById('hd-c-recv'), lbEl = document.getElementById('hd-c-lb');
+        var ex = readEx('hd-c-ex', r);
+        var dateEl = document.getElementById('hd-c-date');
         var first = !r.done;
-        if (recvEl && (!recvEl.value || recvEl.value > S().TODAY || (dateEl && recvEl.value < dateEl.value))) { toast('결과 통보서 받은 날을 확인하세요 — 실시일과 오늘 사이입니다.'); return; }
-        if (first && !r.evidence && !HF) { toast('결과보고서 파일을 올리세요.'); return; }
-        if (!first && ex < (r.examinedCount || 0)) { toast('누적 수검자 수는 지금(' + r.examinedCount + '명)보다 적을 수 없습니다.'); return; }
+        if (!ex.keys && (!Number.isInteger(ex.n) || ex.n < 0 || ex.n > r.targetCount)) { toast('수검자 수는 0명 이상 대상자 수 이하로 입력하세요.'); return; }
+        if (dateEl && (!dateEl.value || dateEl.value > S().TODAY)) { toast('검진 실시일을 확인하세요.'); return; }
+        var fuEl = document.getElementById('hd-c-fu-need'), lbEl = document.getElementById('hd-c-lb');
         var lb = !!(lbEl && lbEl.checked);
-        S().completeHealth(state.id, { doneDate: dateEl ? dateEl.value : undefined, examinedCount: isNaN(ex) ? undefined : ex,
-            received: recvEl ? recvEl.value : undefined,
+        var rv = lb ? ((document.getElementById('hd-c-recv') || {}).value || '') : '';
+        if (first && lb && (!rv || rv > S().TODAY || (dateEl && rv < dateEl.value))) { toast('결과표 받은 날을 확인하세요 — 실시일과 오늘 사이입니다.'); return; }
+        if (!first && !ex.keys && ex.n < (r.examinedCount || 0)) { toast('누적 수검자 수는 지금(' + r.examinedCount + '명)보다 적을 수 없습니다.'); return; }
+        var res = S().completeHealth(state.id, { doneDate: dateEl ? dateEl.value : undefined,
+            examinedCount: ex.keys ? undefined : ex.n, examinedKeys: ex.keys, received: rv,
             followupNeeded: fuEl ? (!!fuEl.checked || lb) : undefined, laborReport: lb });
-        /* 실시 확정과 함께 결과보고서를 붙인다 — 실시일이 생긴 뒤라 저장 계층 가드를 통과한다 */
-        if (first && !r.evidence) S().attachEvidence('hc', state.id, '결과보고서', HF ? HF.name : '');
-        V().closeModal(); render(); toast('검진 실시가 반영되었습니다.');
+        if (!res) { toast(first ? '저장하지 못했습니다.' : '추가로 받은 사람을 체크하세요.'); return; }
+        /* 결과 등록이 곧 안내다 — 공문 없이 검진 담당자·부서 담당자에게(본문에 수치 없음) */
+        var sent = first ? S().hcAnnounce(S().healthOf(state.id), 'result') : [];
+        V().closeModal(); render();
+        toast(first ? '결과를 등록했습니다.' + (sent.length ? ' ' + sent.join('·') + '에게 안내했습니다.' : '') : '추가검진을 반영했습니다.');
     }
     function saveFollowup() {
         if (deny(S().healthOf(state.id), '사후관리 완료')) return;
@@ -409,9 +518,9 @@
     }
 
     /* 법정 보고 소견(시행규칙 §210③) — 특수·수시·임시검진에만 묻는다 */
-    function laborCk(id, r) {
+    function laborCk(id, r, extra) {
         if (!S().hcLegalType(r)) return '';
-        return '<div style="margin-top:8px;"><label><input type="checkbox" id="' + id + '"' + (r.laborReport ? ' checked' : '') + '> ' +
+        return '<div style="margin-top:8px;"><label><input type="checkbox" id="' + id + '"' + (r.laborReport ? ' checked' : '') + (extra || '') + '> ' +
             '근로 금지·제한, 작업전환, 근로시간 단축, 직업병 확진 의뢰 소견 있음 <span style="color:var(--text-gray);font-size:var(--fs-12);">— 노동관서 보고 대상(결과표 받은 날부터 30일)</span></label></div>';
     }
     /* 사후관리 조치결과 보고서 노동관서 제출일 — 재난안전과 담당자(시행규칙 §210④) */
@@ -441,8 +550,10 @@
         render();
     }
 
-    global.HEXD = { init: init, evidence: evidence, saveEvidence: saveEvidence,
+    global.HEXD = { init: init,
         reason: reason, saveReason: saveReason, resetDue: resetDue, saveDue: saveDue,
         notify: notify, pickRecipient: pickRecipient, sendNotify: sendNotify, complete: complete, saveComplete: saveComplete,
-        saveFollowup: saveFollowup, onPick: onPick, editResult: editResult, saveEdit: saveEdit, laborSubmit: laborSubmit, saveLabor: saveLabor };
+        saveFollowup: saveFollowup, editResult: editResult, saveEdit: saveEdit, laborSubmit: laborSubmit, saveLabor: saveLabor,
+        openVisit: openVisit, pickVisit: pickVisit, saveVisit: saveVisit, savePeriod: savePeriod,
+        openTargets: openTargets, saveTargets: saveTargets };
 })(window);

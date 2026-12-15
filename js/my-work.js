@@ -639,27 +639,30 @@
                 });
             }
         } catch (e) {}
-        /* 건강검진 — 무엇이 할 일인지는 DYSH.hcTodos 한 곳(작업환경측정 weTodos 와 같은 구조, 2026-11-16)
-         *   부서: 결과 안내 공문으로 알려진 검진의 미검진자 추가검진 · 사후관리
-         *   재난안전과: 결과 안내 공문 기안 대기 */
+        /* 건강검진 — 무엇이 할 일인지는 DYSH.hcTodos 한 곳(작업환경측정 weTodos 와 같은 구조)
+         *   부서: 결과가 등록된 검진의 미검진자 추가검진 · 사후관리(결과 등록이 곧 안내다 — 공문은 2026-12-15 걷음)
+         *   재난안전과: 노동관서 보고 · 작업공정 대상 확인(부서가 올린 작업공정별 유해인자 — 2026-12-15 2차 통화) */
         try {
             var Sh2 = global.DYSH;
             if (Sh2 && Sh2.hcTodos) {
                 var hcDept = '';
                 try { hcDept = D().deptName(state.deptId) || ''; } catch (e) {}
+                /* 작업공정 대상 확인 — 부서가 올린 작업공정별 유해인자·MSDS 를 위탁 보건관리 업체에 넘겨 확인한 결과를 적는다.
+                   재난안전과에만 한 줄(확인 전 공정이 있을 때). 판정은 DYSH.procPending 한 곳 */
+                var RR = global.DYROLE;
+                if (Sh2.procs && RR && state.deptId === RR.OWNER_DEPT) {
+                    var hzp = Sh2.procs().filter(Sh2.procPending);
+                    if (hzp.length) out.push({
+                        id: 'HZ-REVIEW', cat: 'inspection',
+                        title: '작업공정 대상 확인 ' + hzp.length + '건',
+                        sub: '부서가 올린 작업공정별 유해인자·MSDS — 위탁 보건관리 업체 확인 결과(작업환경측정·특수건강진단 대상)를 적습니다 · ' +
+                            hzp.slice(0, 3).map(function (p) { return p.dept + ' ' + p.proc; }).join(' · ') + (hzp.length > 3 ? ' 외 ' + (hzp.length - 3) + '건' : ''),
+                        due: '', status: 'IN_PROGRESS',
+                        dept: state.deptId, dept_label: hcDept,
+                        href: 'work-env.html?hz=1', atype: 'menu', action: '대상 확인하러 가기', destLabel: '작업공정별 유해인자', remind: false
+                    });
+                }
                 Sh2.hcTodos(state.deptId).forEach(function (t) {
-                    if (t.kind === 'notice') {
-                        out.push({
-                            id: 'HC-NOTICE-' + t.year, cat: 'inspection',
-                            title: t.year + '년 건강검진 결과 안내 공문 기안',
-                            sub: '결과가 들어온 ' + t.rows.length + '건 — ' + t.rows.map(function (r) { return r.dept + ' ' + r.type; }).join(' · ') +
-                                (t.due ? ' · 노동관서 보고 대상 포함 — 부서가 30일 기한 안에 조치하도록 바로 보냅니다' : ''),
-                            due: t.due || '', status: 'IN_PROGRESS',
-                            dept: state.deptId, dept_label: hcDept,
-                            href: 'health-exam.html?year=' + t.year, atype: 'menu', action: '공문 기안하러 가기', destLabel: '건강검진', remind: false
-                        });
-                        return;
-                    }
                     if (t.kind === 'labor') {
                         out.push({
                             id: 'HC-LABOR-' + t.row.id, cat: 'inspection',
