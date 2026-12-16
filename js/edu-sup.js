@@ -397,8 +397,9 @@
                 (showG ? '<td>' + (gc || '-') + '</td>' : '') + (need16 ? '<td>' + (mc || '-') + '</td>' : '') +
                 '<td>' + chip(st.state) + '</td><td class="col-action">' + (here && st.action === 'GROUP' ? certBtn(w, y, st) : '') + '</td></tr>';
         }).join('');
-        /* 교육에 올린 집합교육 이수증 — 여러 사람 이름이 한 파일에 있어 재난안전과 · 군수만 연다(서명부와 같은 기준) */
-        var seeAll = E().isOwnerStaff() || (global.DYROLE && global.DYROLE.scope && global.DYROLE.scope() === 'all');
+        /* 교육에 올린 집합교육 이수증 — 사람별 이수증과 같은 열람 규칙(canSeeCert): 보이는 참석자의 이수증을 열 수 있으면 연다.
+           부서에도 열지 막을지는 개발 확인 질문으로 남겼다(2026-12-16 — 통화 근거 없이 막아 두었던 것을 되돌림) */
+        var seeAll = ids.some(function (id) { var w = E().workerOf(id); return w && E().canSeeCert(w); }) || (global.DYROLE && global.DYROLE.scope && global.DYROLE.scope() === 'all');
         var gline = gcert ? '<p style="font-size:var(--fs-13);margin:0 0 10px;">집합교육 이수증 ' + (seeAll ? FORM().fileLink({ name: c.groupCert.file, fid: c.groupCert.fid, size: c.groupCert.size }) : '<b>등록됨</b>') +
             ' <span class="file-hint">' + esc(c.groupCert.by || '') + ' · ' + esc(String(c.groupCert.at || '').slice(0, 10)) + '</span></p>' : '';
         return '<div class="edu-card"><div class="edu-card-title">참석자 (' + ids.length + '명)</div>' + gline + (mailLine(c) ? '<p class="file-hint" style="margin:0 0 10px;">' + mailLine(c) + '</p>' : '') + '<div class="edu-scroll"><table class="table-figma table-compact table-nowrap"><thead><tr><th>부서</th><th>이름</th><th>집합교육</th>' + (showG ? '<th>집합 이수증</th>' : '') +
