@@ -22,7 +22,7 @@
 
     function year() { return +String(V().today()).slice(0, 4); }
     /* 정기평가는 반기마다 한 건 — 안내는 기준일의 반기 평가를 따라간다(2026-12-15) */
-    function half() { return +String(V().today()).slice(5, 7) > 6 ? 'H2' : 'H1'; }
+    function half() { return 'H1'; }   /* 정기평가 화면이 처음 여는 반기와 같다 */
     function A() { var l = D().assessments(year(), half()) || []; return l[0] || null; }
 
     /* 시연 대상 부서 — 하드코딩하지 않고 **실제 대상 부서에서 고른다**.

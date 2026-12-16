@@ -39,17 +39,12 @@
 
     /* 기본 연도 = 기준일(DYV2.today)의 연도 — 화면이 실제 시계나 고정 연도를 보지 않는다(§11) */
     function curYear() { try { return +String(global.DYV2.today()).slice(0, 4); } catch (e) { return new Date().getFullYear(); } }
-    /* 기준일의 반기 — 정기평가는 반기마다 한 건(2026-12-15 통화) */
-    function curHalf() { try { return +String(global.DYV2.today()).slice(5, 7) > 6 ? 'H2' : 'H1'; } catch (e) { return new Date().getMonth() > 5 ? 'H2' : 'H1'; } }
-    /* 연도를 고르면 그 해 등록된 반기 중 늦은 쪽, 없으면 올해는 지금 반기·지난해는 상반기를 연다 */
-    function halfFor(y) {
-        var l = D().assessments(y) || [];
-        if (l.length) return D().halfOf(l[0]);
-        return y === curYear() ? curHalf() : 'H1';
-    }
+    /* 처음 열 때·연도를 바꿀 때는 상반기로 연다(2026-12-16 확정 — 반기 상태 표시·오늘 반기 규칙은 요청 밖이라 뺐다).
+       링크가 반기를 실어 오면 그 반기를 연다. */
+    function halfFor() { return 'H1'; }
     function halfName(y, h) { return y + '년 ' + D().HALF_LABEL[h === 'H2' ? 'H2' : 'H1']; }
     var state = {
-        mount: null, year: curYear(), half: curHalf(), tab: 'depts',
+        mount: null, year: curYear(), half: 'H1', tab: 'depts',
         reviewOpen: {}, /* 검수 화면 부서별 접힘 상태 { deptId: true } */
         fromFacil: null, /* 시설물 위험도에서 넘어온 시설물 {no, name} — 부서 입력 첫 항목에 한 번 쓴다 */
         reqSel: null,    /* 조치 요청 부서 선택 {aid, sel:{deptId:true}} — 요청을 보내면 비운다 */
@@ -653,17 +648,13 @@
             '</div>';
     }
 
-    /* 상반기·하반기 고르기 — 반기마다 평가가 따로 있다. 고르기 전에 그 반기 상태를 함께 보인다
-       (어느 반기가 비었는지 눌러 보지 않고 안다). */
+    /* 상반기·하반기 고르기 — 반기마다 평가가 따로 있다 */
     function halfSeg() {
         return '<span class="cmp-seg" role="group" aria-label="반기">' +
             ['H1', 'H2'].map(function (h) {
-                var x = (D().assessments(state.year, h) || [])[0];
-                var st = !x ? '미등록' : (shownClosed(D().assessmentOf(x.id) || x) ? '완료' : '진행 중');
                 var on = state.half === h;
                 return '<button type="button" class="cmp-seg-btn' + (on ? ' is-on' : '') + '" aria-pressed="' + on + '"' +
-                    ' onclick="RSKLIST.setHalf(\'' + h + '\')">' + D().HALF_LABEL[h] +
-                    ' <span style="font-weight:var(--fw-regular);opacity:.85;">· ' + st + '</span></button>';
+                    ' onclick="RSKLIST.setHalf(\'' + h + '\')">' + D().HALF_LABEL[h] + '</button>';
             }).join('') +
         '</span>';
     }
@@ -688,7 +679,7 @@
         V().closeModal();
         state.tab = 'depts';
         state.reviewOpen = {};
-        state.year = curYear(); state.half = curHalf();
+        state.year = curYear(); state.half = 'H1';
         /* 투어 커서도 함께 되돌린다 — 데이터만 지우면 패널이 "9. 결재 결과 수신"을
            가리킨 채 남아, 두 번째 시연이 마지막 단계에서 시작하는 것처럼 보인다.
            stop() 이 커서·고정 관점을 함께 푼다(다음 start() 가 1단계부터 잡는다). */
