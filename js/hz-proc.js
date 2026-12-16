@@ -261,11 +261,10 @@
         rec = ST.rid ? S().updateProc(ST.rid, o) : S().addProc(o);
         if (!rec) { toast('저장하지 못했습니다.'); return; }
         var changed = !ST.rid || JSON.stringify(rec) !== before;
-        /* 재난안전과가 직접 등록·수정한 것은 알리지 않는다(본인 제외와 같은 이유 — 받는 사람이 자기 부서다) */
-        var sent = changed && !isOwner() ? S().procAnnounce(rec, 'reg') : [];
+        /* 알림을 보내지 않는다(2026-12-16 사용자 지시 — 통화 요청 밖이라 걷음). 재난안전과는 «확인 전» 표시로 본다 */
         ST.mode = 'list'; ST.dept = rec.dept; ST.F = null; refreshHost(); renderList();
         toast(!changed ? '바뀐 내용이 없습니다.' :
-            (ST.rid ? '작업공정을 고쳤습니다.' : '작업공정을 등록했습니다.') + (sent.length ? ' 재난안전과(' + sent.join('·') + ')에 대상 확인을 요청했습니다.' : ''));
+            (ST.rid ? '작업공정을 고쳤습니다.' : '작업공정을 등록했습니다.'));
         ST.rid = '';
     }
     function back() { ST.mode = 'list'; ST.F = null; ST.rid = ''; renderList(); }
@@ -288,7 +287,7 @@
                 '<dt>MSDS</dt><dd>' + (p.msds.length ? p.msds.map(fileLink).join(' ') : '없음') + '</dd>' +
                 '<dt>취급 인원</dt><dd>' + p.workers.length + '명 — ' + esc(p.workers.map(function (w) { return w.name; }).join(', ')) + '</dd>' +
             '</dl>' +
-            '<p class="file-hint" style="margin-bottom:var(--sp-3);">위탁 보건관리 업체가 확인한 결과를 적습니다. 적으면 ' + esc(p.dept) + ' 담당자에게 알림이 갑니다. 측정·검진 계획을 자동으로 만들지는 않습니다.</p>' +
+            '<p class="file-hint" style="margin-bottom:var(--sp-3);">위탁 보건관리 업체가 확인한 결과를 적습니다. 측정·검진 계획을 자동으로 만들지는 않습니다.</p>' +
             '<div style="display:flex;flex-wrap:wrap;gap:var(--sp-3);margin-bottom:var(--sp-3);">' +
                 '<div><label class="form-label" for="hz-r-we">작업환경측정 대상</label>' + sel('hz-r-we', rv.we || '확인 전') + '</div>' +
                 '<div><label class="form-label" for="hz-r-hc">특수건강진단 대상</label>' + sel('hz-r-hc', rv.hc || '확인 전') + '</div>' +
@@ -307,9 +306,8 @@
         var p = S().setProcReview(ST.rid, { we: we, hc: hc, note: note });
         if (!p) { toast('저장하지 못했습니다.'); return; }
         var changed = JSON.stringify([we, hc, note]) !== sig0;
-        var sent = changed ? S().procAnnounce(p, 'review') : [];
         ST.mode = 'list'; ST.rid = ''; refreshHost(); renderList();
-        toast(!changed ? '바뀐 내용이 없습니다.' : '대상 확인 결과를 기록했습니다.' + (sent.length ? ' ' + sent.join('·') + '에게 알렸습니다.' : ''));
+        toast(!changed ? '바뀐 내용이 없습니다.' : '대상 확인 결과를 기록했습니다.');
     }
 
     /* ===== 삭제 — 같은 창에서 확인 ===== */

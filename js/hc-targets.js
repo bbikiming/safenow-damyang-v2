@@ -3,7 +3,7 @@
    · 계획 등록 창(HEX)과 상세의 [대상자 명단](HEXD)이 같은 편집기를 쓴다.
    · 명단은 [작업공정별 유해인자]에서 «특수검진: 대상»으로 확인된 공정의 취급 인원을 사람 단위로 불러온다
      (확인 전 = 후보 줄 · 비대상 = 불러오지 않음 — 판정은 DYSH.hcMergeCandidates 한 곳).
-   · 담당자가 빼고(이번 제외 · 사유 필수) 더한다(부서 인원 명단 · 이름). 대상자 수는 명단에서 센다.
+   · 담당자가 빼고(이번 제외 · 사유는 선택, 2026-12-16) 더한다(부서 인원 명단 · 이름). 대상자 수는 명단에서 센다.
    · 저장은 호출하는 화면이 한다 — 이 모듈은 그리기·입력 읽기·줄 조작만 한다.
    · 호스트: HCT.use({ get: function (did) → { dept, types, targets }, redraw: function (did) })
    ===================================================================== */
@@ -68,9 +68,9 @@
                     '<td><span class="chip-status chip-sm neutral">이번 제외</span>' +
                         '<div style="display:flex;flex-direction:column;gap:var(--sp-1);margin-top:var(--sp-1);">' +
                         '<select class="form-select" id="' + id(i, 'r') + '" aria-label="' + esc(t.name) + ' 제외 사유" style="min-width:180px;">' +
-                            '<option value="">사유 선택</option>' +
+                            '<option value="">사유 (선택)</option>' +
                             S().HC_OUT_REASONS.map(function (x) { return '<option' + (t.reason === x ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') + '</select>' +
-                        '<input type="text" class="form-input" id="' + id(i, 'm') + '" value="' + esc(t.note || '') + '" placeholder="메모 («그 밖»이면 필수)" aria-label="' + esc(t.name) + ' 제외 메모"></div></td>';
+                        '<input type="text" class="form-input" id="' + id(i, 'm') + '" value="' + esc(t.note || '') + '" placeholder="메모 (선택)" aria-label="' + esc(t.name) + ' 제외 메모"></div></td>';
                 act = '<button type="button" class="btn btn-sm btn-outline" onclick="HCT.act(\'' + did + '\',\'back\',' + i + ')">되돌리기</button>';
             }
             return '<tr><td><b>' + esc(t.name) + '</b>' + srcChip(t) + '</td><td>' + procText(t) + '</td>' + cells + '<td style="white-space:nowrap;">' + act + '</td></tr>';
@@ -172,8 +172,7 @@
         var rows = (targets || []).map(function (t) {
             var st = t.st === 'in' ? '<span class="chip-status chip-sm success">대상</span>'
                 : t.st === 'cand' ? '<span class="chip-status chip-sm purple">후보</span>'
-                : '<span class="chip-status chip-sm neutral">이번 제외</span> <span class="file-hint">' + esc(t.reason + (t.note ? ' — ' + t.note : '')) + '</span>';
-            if (done && t.st === 'in') st = t.examined ? '<span class="chip-status chip-sm success">수검</span>' : '<span class="chip-status chip-sm warning">미검진</span>';
+                : '<span class="chip-status chip-sm neutral">이번 제외</span>' + (t.reason || t.note ? ' <span class="file-hint">' + esc([t.reason, t.note].filter(Boolean).join(' — ')) + '</span>' : '');
             return '<tr><td><b>' + esc(t.name) + '</b>' + srcChip(t) + '</td><td>' + procText(t) + '</td>' +
                 (g ? '<td style="text-align:center;">' + (t.st === 'in' ? ck(t.general) : '') + '</td>' : '') +
                 (sp ? '<td style="text-align:center;">' + (t.st === 'in' ? ck(t.special) : '') + '</td>' : '') + '<td>' + st + '</td></tr>';
@@ -184,32 +183,8 @@
             '<th>상태</th></tr></thead><tbody>' + (rows || '<tr><td colspan="5" class="sh-empty">명단이 없습니다.</td></tr>') + '</tbody></table></div>';
     }
 
-    /* ── 사람별 수검 체크 (결과 등록 · 결과 수정 · 추가검진 — 2026-12-15 2단계) ──
-       대상(in) 줄만 보인다. opts.lockDone 이면 이미 받은 사람은 잠근다(추가검진은 늘리기만 한다).
-       opts.all 이면 처음에 전원을 체크한다(결과 등록 — 대개 다 받는다). */
-    function examHtml(prefix, targets, opts) {
-        opts = opts || {};
-        var rows = (targets || []).map(function (t, i) {
-            if (t.st !== 'in') return '';
-            var on = opts.all ? true : !!t.examined, lock = opts.lockDone && t.examined;
-            return '<label style="min-width:130px;"><input type="checkbox" id="' + prefix + '-' + i + '"' + (on ? ' checked' : '') + (lock ? ' disabled' : '') +
-                (opts.onchange ? ' onchange="' + opts.onchange + '"' : '') + '> ' +
-                esc(t.name) + (t.special && t.general ? ' <span class="file-hint">일반·특수</span>' : t.special ? ' <span class="file-hint">특수</span>' : '') + '</label>';
-        }).join('');
-        return '<div style="display:flex;flex-wrap:wrap;gap:var(--sp-1) var(--sp-3);max-height:180px;overflow:auto;border:1px solid var(--card-line);border-radius:var(--radius-sm);padding:var(--sp-2) var(--sp-3);">' +
-            (rows || '<span class="file-hint">대상자가 없습니다.</span>') + '</div>';
-    }
-    function examKeys(prefix, targets) {
-        var out = [];
-        (targets || []).forEach(function (t, i) {
-            var el = document.getElementById(prefix + '-' + i);
-            if (t.st === 'in' && el && el.checked) out.push(t.key);
-        });
-        return out;
-    }
-
     /* ── §210 소견 (결과 등록 · 결과 수정 — 2026-12-15 3단계) ──
-       특수 계열 기록의 대상(in) 줄마다 네 소견을 체크한다. 받지 않은 사람(수검 체크 해제)의 소견은 저장 때 버린다.
+       특수 계열 기록의 대상(in) 줄마다 네 소견을 체크한다(수검은 사람마다 체크하지 않는다 — 2026-12-16).
        opts.lock 이면 고칠 수 없다(보고 공문을 보낸 뒤). opts.onchange — 체크할 때 부를 인라인 JS(받은 날 칸 토글 등) */
     function findHtml(prefix, targets, opts) {
         opts = opts || {};
@@ -217,11 +192,9 @@
         var rows = (targets || []).map(function (t, i) {
             if (t.st !== 'in') return '';
             var cur = t.findings || [];
-            /* 받지 않은 사람 줄은 처음부터 잠근다 — 고른 뒤 저장에서 거절하지 않는다(2026-12-15 GUI 검수) */
-            var off = opts.byExam && t.examined === false;
-            return '<tr data-row="' + i + '"' + (off ? ' class="is-off"' : '') + '><td><b>' + esc(t.name) + '</b>' + (off ? ' <span class="file-hint">미검진</span>' : '') + '</td>' + F.map(function (f, j) {
+            return '<tr data-row="' + i + '"><td><b>' + esc(t.name) + '</b></td>' + F.map(function (f, j) {
                 return '<td style="text-align:center;"><input type="checkbox" id="' + prefix + '-' + i + '-' + j + '" aria-label="' + esc(t.name + ' ' + f) + '"' +
-                    (cur.indexOf(f) >= 0 && !off ? ' checked' : '') + (opts.lock || off ? ' disabled' : '') + (opts.onchange ? ' onchange="' + opts.onchange + '"' : '') + '></td>';
+                    (cur.indexOf(f) >= 0 ? ' checked' : '') + (opts.lock ? ' disabled' : '') + (opts.onchange ? ' onchange="' + opts.onchange + '"' : '') + '></td>';
             }).join('') + '</tr>';
         }).join('');
         return '<div style="overflow-x:auto;"><table class="table-figma table-compact hct-find"' + (opts.lock ? ' data-lock="1"' : '') + '><thead><tr><th>이름</th>' +
@@ -236,30 +209,10 @@
         });
         return map;
     }
-    /* 받은 사람 체크가 바뀌면 그 줄의 소견 칸을 열고 닫는다(다시 그리지 않는 창 — 결과 등록·수정 상세) */
-    function findSync(examPrefix, findPrefix) {
-        var F = (global.DYSH && global.DYSH.HC_FINDINGS) || [];
-        var first = document.getElementById(findPrefix + '-0-0') || document.querySelector('input[id^="' + findPrefix + '-"]');
-        var tb = first && first.closest('table'); if (!tb) return;
-        var lock = tb.getAttribute('data-lock') === '1';
-        Array.prototype.forEach.call(tb.querySelectorAll('tr[data-row]'), function (tr) {
-            var i = tr.getAttribute('data-row'), ex = document.getElementById(examPrefix + '-' + i);
-            var off = !!ex && !ex.checked;
-            tr.classList.toggle('is-off', off);
-            var tag = tr.querySelector('td .file-hint');
-            if (off && !tag) tr.cells[0].insertAdjacentHTML('beforeend', ' <span class="file-hint">미검진</span>');
-            if (!off && tag) tag.parentNode.removeChild(tag);
-            F.forEach(function (f, j) {
-                var el = document.getElementById(findPrefix + '-' + i + '-' + j); if (!el) return;
-                if (off) el.checked = false;
-                el.disabled = lock || off;
-            });
-        });
-    }
     function findAny(prefix) {
         return !!document.querySelector('input[id^="' + prefix + '-"]:checked');
     }
 
     global.HCT = { use: use, card: card, capture: capture, act: act, retype: retype, view: view, countLine: countLine, roster: roster,
-        examHtml: examHtml, examKeys: examKeys, findHtml: findHtml, findRead: findRead, findAny: findAny, findSync: findSync };
+        findHtml: findHtml, findRead: findRead, findAny: findAny };
 })(window);

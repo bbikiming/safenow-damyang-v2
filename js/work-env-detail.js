@@ -286,12 +286,11 @@
         if (!v) { toast('날짜를 선택하세요.'); return; }
         if (field === 'planned' && v < S().TODAY) { toast('측정 예정일은 오늘 이후로 고르세요.'); return; }
         S().resetDue('we', state.id, field, v);
-        /* 측정 예정일이 바뀌면 현장 담당자에게 새 방문 일시를 다시 알린다(2026-12-15 — 현장이 날짜를 잊지 않게) */
-        var rr = S().workEnvOf(state.id), re = field === 'planned' ? S().weAnnounce(rr, 'plan') : [];
-        V().closeModal(); render(); toast('기한이 재설정되었습니다.' + (re.length ? ' ' + re.join('·') + '에게 새 방문 일시를 알렸습니다.' : ''));
+        /* 다시 알리지 않는다(2026-12-16 사용자 지시 — 알림은 계획 등록·결과 등록 두 번뿐) */
+        V().closeModal(); render(); toast('기한이 재설정되었습니다.');
     }
 
-    /* ── 현장 담당자·방문 시간 (2026-12-15) ── 측정 전 건만 · 그 부서 구성원만 · 저장하면 방문 안내 알림 */
+    /* ── 현장 담당자·방문 시간 (2026-12-15) ── 측정 전 건만 · 그 부서 구성원만 · 다시 알리지 않는다(2026-12-16) */
     var VT = null;
     function openVisit() {
         var r = S().workEnvOf(state.id);
@@ -299,7 +298,7 @@
         if (r.done) { toast('측정이 끝난 건입니다.'); return; }
         VT = r.contactUid ? { uid: r.contactUid, label: r.contactName } : null;
         V().openModal('현장 담당자·방문 시간',
-            '<p class="file-hint" style="margin-bottom:10px;">측정 예정일 ' + esc(r.planned || '-') + ' — 예정일은 [기한 재설정]에서 바꿉니다. 저장하면 현장 담당자에게 방문 일시가 알림으로 갑니다.</p>' +
+            '<p class="file-hint" style="margin-bottom:10px;">측정 예정일 ' + esc(r.planned || '-') + ' — 예정일은 [기한 재설정]에서 바꿉니다.</p>' +
             '<div style="margin-bottom:12px;"><label class="form-label" for="wd-v-time">방문 시간 <span style="color:var(--status-danger-fg)">*</span></label>' +
                 '<input type="time" class="form-input" id="wd-v-time" value="' + esc(r.visitTime || '10:00') + '"></div>' +
             '<div style="margin-bottom:12px;"><label class="form-label" for="wd-v-who">현장 담당자 <span style="color:var(--status-danger-fg)">*</span></label>' +
@@ -322,8 +321,7 @@
         if (!VT) { toast('현장 담당자를 조직도에서 고르세요.'); return; }
         if (!S().weContactOk(r.dept, VT.uid)) { toast('현장 담당자는 ' + r.dept + ' 구성원 중에서 고르세요.'); return; }
         if (!S().setWeVisit(state.id, { visitTime: t, contactUid: VT.uid, contactName: VT.label })) { toast('저장하지 못했습니다.'); return; }
-        var sent = S().weAnnounce(S().workEnvOf(state.id), 'plan');
-        V().closeModal(); render(); toast(sent.length ? sent.join('·') + '에게 방문 일시를 알렸습니다.' : '현장 담당자·방문 시간을 저장했습니다.');
+        V().closeModal(); render(); toast('현장 담당자·방문 시간을 저장했습니다.');
     }
 
     /* ── 알림 발송 ── */
@@ -447,12 +445,9 @@
             if (opts.exceed && opts.improveDue > legalDue) { toast('노출기준 초과 건의 개선조치 기한은 법정 제출기한(' + legalDue + ') 이내로 선택하세요.'); return; }
         }
         if (EDIT) {
-            var b0 = S().workEnvOf(state.id), sig0 = [b0.result, b0.improveDue, !!b0.exceed].join('|');
             if (!S().editWorkEnvResult(state.id, opts)) { toast('결과를 고치지 못했습니다.'); return; }
-            /* 결과 등록이 곧 안내라, 결과·조치기한·노출기준 초과가 바뀌면 다시 안내한다 */
-            var b1 = S().workEnvOf(state.id), sent = [];
-            if ([b1.result, b1.improveDue, !!b1.exceed].join('|') !== sig0) sent = S().weAnnounce(b1, 'result');
-            V().closeModal(); render(); toast('결과를 고쳤습니다.' + (sent.length ? ' ' + sent.join('·') + '에게 바뀐 결과를 안내했습니다.' : '')); return;
+            /* 다시 안내하지 않는다(2026-12-16 사용자 지시). «개선 필요»로 바뀌면 그 부서 내 할일에 개선조치가 생긴다 */
+            V().closeModal(); render(); toast('결과를 고쳤습니다.'); return;
         }
         var rr = S().workEnvOf(state.id);
         if (!rr.report) {

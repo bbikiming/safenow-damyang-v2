@@ -1682,8 +1682,6 @@ textarea.bgt-in { resize: vertical; min-height: 44px; line-height: 1.5; text-ali
 .table-figma.table-compact td { padding: 9px 12px; font-size: var(--fs-13); }
 .table-figma.table-nowrap th, .table-figma.table-nowrap td { white-space: nowrap; }
 .table-figma tr.row-short td { background: var(--status-warning-bg); }
-/* §210 소견 표 — 받지 않은 사람 줄은 흐리게(체크도 잠김, HCT.findSync) */
-.hct-find tr.is-off td { color: var(--text-gray); background: var(--surface-alt); }
 /* 여러 개 고르는 체크 묶음 — 줄을 맞춰 세 칸으로(조치 종류 등) */
 .hct-ckgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); /* 좁은 창에서 «직업병 확진 의뢰 안내»가 두 줄로 꺾이지 않게 */ gap: var(--sp-2) var(--sp-3); margin-top: var(--sp-1); }
 .hct-ckgrid label { display: flex; align-items: center; gap: var(--sp-2); cursor: pointer; }
