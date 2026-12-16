@@ -607,8 +607,8 @@
             }
         } catch (e) {}
         /* 작업환경측정 — 무엇이 할 일인지는 DYSH.weTodos 한 곳이 정한다(2026-11-16)
-         *   부서: 결과 안내 공문으로 알려진 «개선 필요» 사업장의 개선조치
-         *   재난안전과: 결과 안내 공문 기안 대기 · 노출기준 초과 건 노동관서 제출 기한(시행규칙 §188③) */
+         *   부서: «개선 필요» 결과의 개선조치(결과 등록 및 안내 순간 생긴다 — 공문은 2026-12-15 걷었다)
+         *   재난안전과: 노출기준 초과 건 노동관서 제출 기한(시행규칙 §188③) */
         try {
             var Sh = global.DYSH;
             if (Sh && Sh.weTodos) {
@@ -626,18 +626,6 @@
                             href: 'work-env-detail.html?id=' + encodeURIComponent(r.id),
                             atype: 'menu', action: '개선조치 하러 가기', destLabel: '작업환경측정 상세', remind: false
                         });
-                    } else if (t.kind === 'notice') {
-                        var hl = t.half === 'H2' ? '하반기' : '상반기';
-                        out.push({
-                            id: 'WE-NOTICE-' + t.year + t.half, cat: 'inspection',
-                            title: t.year + '년 ' + hl + ' 작업환경측정 결과 안내 공문 기안',
-                            sub: '결과가 들어온 ' + t.rows.length + '곳 — ' + t.rows.map(function (r) { return r.site; }).join(' · ') +
-                                (t.due ? ' · 노출기준 초과 포함 — 부서가 60일 기한 안에 개선하도록 바로 보냅니다' : ''),
-                            /* 기한은 공문에 실을 행의 법정 기한 중 가장 이른 날(DYSH.noticeDue) — 없으면 기한 없음 */
-                            due: t.due || '', status: 'IN_PROGRESS',
-                            dept: state.deptId, dept_label: shDept,
-                            href: 'work-env.html?year=' + t.year, atype: 'menu', action: '공문 기안하러 가기', destLabel: '작업환경측정', remind: false
-                        });
                     } else if (t.kind === 'labor') {
                         out.push({
                             id: 'WE-LABOR-' + t.row.id, cat: 'inspection',
@@ -651,47 +639,56 @@
                 });
             }
         } catch (e) {}
-        /* 건강검진 — 무엇이 할 일인지는 DYSH.hcTodos 한 곳(작업환경측정 weTodos 와 같은 구조, 2026-11-16)
-         *   부서: 결과 안내 공문으로 알려진 검진의 미검진자 추가검진 · 사후관리
-         *   재난안전과: 결과 안내 공문 기안 대기 */
+        /* 건강검진 — 무엇이 할 일인지는 DYSH.hcTodos 한 곳(작업환경측정 weTodos 와 같은 구조)
+         *   부서: 결과가 등록된 검진의 미검진자 추가검진 · 사후관리(결과 등록이 곧 안내다 — 공문은 2026-12-15 걷음)
+         *   재난안전과: 노동관서 보고 · 작업공정 대상 확인(부서가 올린 작업공정별 유해인자 — 2026-12-15 2차 통화) */
         try {
             var Sh2 = global.DYSH;
             if (Sh2 && Sh2.hcTodos) {
                 var hcDept = '';
                 try { hcDept = D().deptName(state.deptId) || ''; } catch (e) {}
+                /* 작업공정 대상 확인 — 부서가 올린 작업공정별 유해인자·MSDS 를 위탁 보건관리 업체에 넘겨 확인한 결과를 적는다.
+                   재난안전과에만 한 줄(확인 전 공정이 있을 때). 판정은 DYSH.procPending 한 곳 */
+                var RR = global.DYROLE;
+                if (Sh2.procs && RR && state.deptId === RR.OWNER_DEPT) {
+                    var hzp = Sh2.procs().filter(Sh2.procPending);
+                    if (hzp.length) out.push({
+                        id: 'HZ-REVIEW', cat: 'inspection',
+                        title: '작업공정 대상 확인 ' + hzp.length + '건',
+                        sub: '부서가 올린 작업공정별 유해인자·MSDS — 위탁 보건관리 업체 확인 결과(작업환경측정·특수건강진단 대상)를 적습니다 · ' +
+                            hzp.slice(0, 3).map(function (p) { return p.dept + ' ' + p.proc; }).join(' · ') + (hzp.length > 3 ? ' 외 ' + (hzp.length - 3) + '건' : ''),
+                        due: '', status: 'IN_PROGRESS',
+                        dept: state.deptId, dept_label: hcDept,
+                        href: 'work-env.html?hz=1', atype: 'menu', action: '대상 확인하러 가기', destLabel: '작업공정별 유해인자', remind: false
+                    });
+                }
                 Sh2.hcTodos(state.deptId).forEach(function (t) {
-                    if (t.kind === 'notice') {
-                        out.push({
-                            id: 'HC-NOTICE-' + t.year, cat: 'inspection',
-                            title: t.year + '년 건강검진 결과 안내 공문 기안',
-                            sub: '결과가 들어온 ' + t.rows.length + '건 — ' + t.rows.map(function (r) { return r.dept + ' ' + r.type; }).join(' · ') +
-                                (t.due ? ' · 노동관서 보고 대상 포함 — 부서가 30일 기한 안에 조치하도록 바로 보냅니다' : ''),
-                            due: t.due || '', status: 'IN_PROGRESS',
-                            dept: state.deptId, dept_label: hcDept,
-                            href: 'health-exam.html?year=' + t.year, atype: 'menu', action: '공문 기안하러 가기', destLabel: '건강검진', remind: false
-                        });
-                        return;
-                    }
                     if (t.kind === 'labor') {
+                        /* §210 소견이 사람마다 있는 기록은 보고 공문(온나라)으로 낸다 — 부서 조치 기록이 끝나야 기안(2026-12-15 3단계) */
+                        var fr = Sh2.hcFindingRows ? Sh2.hcFindingRows(t.row).length : 0, fp = fr ? Sh2.hcFuPending(t.row).length : 0, ld = fr ? Sh2.hcLaborDoc(t.row) : null;
                         out.push({
                             id: 'HC-LABOR-' + t.row.id, cat: 'inspection',
-                            title: t.row.dept + ' ' + t.row.type + ' — 사후관리 조치결과 노동관서 제출',
-                            sub: '결과표 받은 날 ' + Sh2.hcReceived(t.row) + ' · 30일 안에 조치 증명 서류 또는 실시 계획 제출',
+                            title: t.row.dept + ' ' + t.row.type + ' — ' + (fr ? '노동관서 보고 공문(사후관리 조치결과)' : '사후관리 조치결과 노동관서 제출'),
+                            sub: '결과표 받은 날 ' + Sh2.hcReceived(t.row) + ' · 30일 안에 ' + (fr
+                                ? (ld && (ld.status === '기안함 전송' || ld.status === '결재중') ? '보고 공문 ' + ld.status + ' — 결재 결과를 기록합니다'
+                                    : fp ? '부서 조치 기록 ' + (fr - fp) + '/' + fr + '명 — 끝나면 보고 공문 기안' : '부서 조치 기록 완료 — 보고 공문 기안')
+                                : '조치 증명 서류 또는 실시 계획 제출'),
                             due: t.due, status: 'IN_PROGRESS',
                             dept: state.deptId, dept_label: hcDept,
-                            href: 'health-exam-detail.html?id=' + encodeURIComponent(t.row.id), atype: 'menu', action: '제출일 기록하러 가기', destLabel: '건강검진 상세', remind: false
+                            href: 'health-exam-detail.html?id=' + encodeURIComponent(t.row.id), atype: 'menu', action: fr ? '보고 공문 처리하러 가기' : '제출일 기록하러 가기', destLabel: '건강검진 상세', remind: false
                         });
                         return;
                     }
-                    var r = t.row;
+                    var r = t.row, rfn = t.kind === 'followup' && Sh2.hcFindingRows ? Sh2.hcFindingRows(r).length : 0;
                     out.push({
                         id: 'HC-' + t.kind.toUpperCase() + '-' + r.id, cat: 'improve',
-                        title: r.dept + ' ' + r.type + ' — ' + (t.kind === 'extra' ? '미검진자 추가검진' : '사후관리'),
-                        sub: t.kind === 'extra' ? '미검진 ' + Sh2.hcUnexamined(r) + '명' : (Sh2.hcLaborReport(r) ? '사후관리 대상 조치 — 노동관서 보고 대상(결과표 받은 날부터 30일)' : '사후관리 대상 조치'),
+                        title: r.dept + ' ' + r.type + ' — ' + (t.kind === 'extra' ? '미검진자 추가검진' : rfn ? '사후관리 조치 기록(§210)' : '사후관리'),
+                        /* 이름·소견은 싣지 않는다 — 수만(상세에서 처리하는 사람만 본다) */
+                        sub: t.kind === 'extra' ? '미검진 ' + Sh2.hcUnexamined(r) + '명' : rfn ? '조치 기록 ' + (rfn - Sh2.hcFuPending(r).length) + '/' + rfn + '명 — 조치일 또는 실시 계획 · 근로자 설명 · 노동관서 보고 기한(결과표 받은 날부터 30일)' : (Sh2.hcLaborReport(r) ? '사후관리 대상 조치 — 노동관서 보고 대상(결과표 받은 날부터 30일)' : '사후관리 대상 조치'),
                         due: t.due, status: 'IN_PROGRESS',
                         dept: state.deptId, dept_label: hcDept,
                         href: 'health-exam-detail.html?id=' + encodeURIComponent(r.id),
-                        atype: 'menu', action: t.kind === 'extra' ? '추가검진 반영하러 가기' : '사후관리 완료하러 가기', destLabel: '건강검진 상세', remind: false
+                        atype: 'menu', action: t.kind === 'extra' ? '추가검진 반영하러 가기' : rfn ? '조치 기록하러 가기' : '사후관리 완료하러 가기', destLabel: '건강검진 상세', remind: false
                     });
                 });
             }

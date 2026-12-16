@@ -27,7 +27,7 @@
     var T = function () { return global.DYWORKT; };
     var R = function () { return global.DYROLE; };
 
-    var SKEY = 'dy-work-v2';   /* 2026-11-13 예시 자료 개편(운영 중 상태)으로 범프 */
+    var SKEY = 'dy-work-v3';   /* 2026-12-15 특수건강검진 업무를 첨부형 → 화면 판정으로 바꿔 범프 */
 
     /* 상태 어휘 — 코드로 저장하고 문구는 화면이 정한다.
        표시 라벨은 DYV2.STATUS_TONE 이 아는 말이어야 색이 붙는다(CLAUDE.md §7). */
@@ -550,6 +550,15 @@
             if (kind === 'SH') {
                 var H = global.DYSH; if (!H) return null;
                 var yy = +String(periodKey).slice(0, 4);
+                /* 특수건강검진 실시 — 그 해 그 부서 특수건강진단 기록이 전부 결과 등록됐는가(2026-12-15 —
+                   결과 통보서 제출 대신). 기록이 없으면 «아직 계획 안 함»이라 판정하지 않는다(null) */
+                if (arg === 'health') {
+                    var hr = (H.health() || []).filter(function (r) {
+                        return r.year === yy && V().deptIdOf(r.dept) === deptId && H.hcHasType(r, '특수건강진단');
+                    });
+                    if (!hr.length) return null;
+                    return hr.every(function (r) { return !!r.done; });
+                }
                 var half = String(periodKey).indexOf('H2') >= 0 ? 'H2' : 'H1';
                 var rows = (H.workEnv() || []).filter(function (r) {
                     return r.year === yy && r.half === half &&
@@ -864,12 +873,11 @@
             }
         }
 
-        /* ⑦ 근로자 특수건강검진 실시 — 11-04 발행 · 진행(첨부형: 검진 결과 통보서 제출) */
+        /* ⑦ 근로자 특수건강검진 실시 — 11-04 발행 · 진행(완료 = 건강검진 결과 등록, 2026-12-15 첨부형에서 바꿈) */
         var hx = mk('W-HLT-EXE', '2026', { issuedAt: '2026-11-04' });
         if (hx) {
             asg(hx, 'water', 'u_wat3', '하정수', '2026-11-05', '정수팀');
             asg(hx, 'env', 'u_env2', '정환경', '2026-11-05');
-            sub(hx, 'env', '2026-11-12', [{ name: '환경과_특수건강검진_결과통보서.pdf', size: 512000, slot: '검진 결과 통보서' }]);
             asg(hx, 'construct', 'u_con3', '김도현', '2026-11-06', '안전관리팀');
             asg(hx, 'health', 'u_hlth2', '이보건', '2026-11-06');
             /* 공공시설사업소는 미배정 — 배정 기한(3근무일) 경과 */

@@ -4,8 +4,8 @@
    · 개인정보 최소수집: 인원수·수검률·증빙만 관리하고 개인별 검진 결과는 담지 않는다
      (건강진단 결과 = 민감정보 · 개보법 §23·산안법 §132 / 사업주 수령 문서는 집계형 결과표)
    · 완료 결과는 인력평가 「종사자의 건강진단 등 건강관리」 항목에 자동 연계
-   · 부서의 결과 문서 제출은 이 화면이 아니라 업무함(W-HLT-EXE 「검진 결과 통보서」)이 받는다
-     — 같은 문서를 올릴 자리를 두 곳에 두지 않는다
+   · 2026-12-15 — 결과 안내 공문을 걷었다(작업환경측정과 같은 모양). 계획에 검진 시간·검진 담당자,
+     «결과 등록 및 안내» 순간 검진 담당자·부서 담당자에게 알림(DYSH.hcAnnounce). 도구 줄에 [작업공정별 유해인자](HZP)
    ===================================================================== */
 (function (global) {
     'use strict';
@@ -31,17 +31,7 @@
         var n = p && p.deptId ? V().orgNode(p.deptId) : null;
         return n ? n.name : '';
     }
-    function deptFieldHtml(fieldId, inputId, onpick, value) {
-        var fixed = !canPickDept();
-        return '<div class="orgpick-field" id="' + fieldId + '"><div style="display:flex;gap:8px;">' +
-                '<input type="text" class="form-input" id="' + inputId + '" readonly placeholder="조직도에서 부서 선택" style="flex:1;" value="' + esc(value || '') + '">' +
-                (fixed ? '' : '<button type="button" class="btn btn-outline" onclick="ORGPICK.toggle(\'' + fieldId + '\',\'dept\',\'' + onpick + '\')">조직도</button>') +
-            '</div>' +
-            (fixed ? '<p class="file-hint">소속 부서 계획으로 등록합니다 — 다른 부서 계획은 그 부서 담당자가 등록합니다.</p>' : '') +
-        '</div>';
-    }
     /* 조작 차단 문구 — 조사는 DYV2.josa() 가 붙인다('증빙 첨부은(는)' 같은 표기를 내지 않는다) */
-    function canOwner() { return !R() || R().canAct(R().OWNER_DEPT); }
     function denyNote(what) { return what + V().josa(what, '은', '는') + ' 해당 부서 담당자가 수행합니다.'; }
 
     var state = { mount: null, year: '2026', type: '', dept: '', tile: 'all' };
@@ -52,7 +42,8 @@
         return S().health().filter(function (r) {
             return inScope(r)
                 && (!state.year || String(r.year) === state.year)
-                && (!state.type || r.type === state.type)
+                /* 일반+특수 건은 두 유형 필터 모두에 보인다 */
+                && (!state.type || S().hcHasType(r, state.type))
                 && (!state.dept || r.dept === state.dept);
         });
     }
@@ -66,7 +57,19 @@
     }
 
     function stChip(r) { var st = S().effHealth(r); return '<span class="sh-st ' + st.tone + '">' + esc(st.label) + '</span>'; }
-    function typeTag(t) { return '<span class="sh-tag' + (t === '특수건강진단' ? ' spec' : '') + '">' + esc(t) + '</span>'; }
+    function typeTag(t) { return '<span class="sh-tag' + (t === '특수건강진단' || t === '일반+특수' ? ' spec' : '') + '">' + esc(t) + '</span>'; }
+    /* 예정 칸 — 기간 · 방식 · 시간(출장만) */
+    function planText(r) { return esc(S().hcPeriodText(r)); }
+    /* 예정 칸 아래 줄 — 방식 · 시간(출장만) · 검진 담당자 · 같은 계획 (2026-12-15 검수: 한 줄에 몰아 «출/장»처럼 끊겼다) */
+    function planSub(r) {
+        var a = [];
+        if (r.method) a.push((r.method === 'clinic' ? '내원' : '출장') + (r.visitTime && !r.done && r.method !== 'clinic' ? ' ' + esc(r.visitTime) : ''));
+        else if (r.visitTime && !r.done) a.push(esc(r.visitTime));
+        if (r.contactName && !r.done) a.push('담당 ' + esc(String(r.contactName).split(' ')[0]));
+        var out = a.length ? '<div class="sh-cellsub">' + a.join(' · ') + '</div>' : '';
+        if (planCount(r) > 1) out += '<div class="sh-cellsub">같은 계획 ' + planCount(r) + '개 부서</div>';
+        return out;
+    }
 
     /* 인원(명) 지표 3종은 비클릭 KPI, 상태(건) 2종만 클릭 필터 — 값 단위와 필터 대상 단위를 일치 */
     function tiles(sum) {
@@ -114,9 +117,10 @@
             '<span class="sh-fl">부서</span>' +
             '<select class="form-select" aria-label="부서" onchange="HEX.setDept(this.value)">' + deptOpts + '</select>' +
             '</div>' +
-            (canAct() ? '<div style="display:flex;gap:var(--sp-2);flex-wrap:wrap;">' +
-                '<button type="button" class="btn btn-outline" onclick="HEX.openNew()">검진 계획 등록</button>' +
-                '<button type="button" class="btn btn-primary" onclick="HEX.openResult()">＋ 결과 등록</button></div>' : '') + '</div>';
+            /* [작업공정별 유해인자]는 보는 사람 누구에게나 — 등록·대상 확인 권한은 창 안에서 가른다(HZP) */
+            '<div style="display:flex;gap:var(--sp-2);flex-wrap:wrap;">' + (global.HZP ? global.HZP.button() : '') +
+            (canAct() ? '<button type="button" class="btn btn-outline" onclick="HEX.openNew()">검진 계획 등록</button>' +
+                '<button type="button" class="btn btn-primary" onclick="HEX.openResult()">＋ 결과 등록 및 안내</button>' : '') + '</div></div>';
     }
 
     function render() {
@@ -128,30 +132,37 @@
         var linkbar =
             '<div class="sh-linkbar">' + S().icon('check', 18) + '<div>' +
                 /* 운영 T14(2026-11-04) — 연계·개인정보 원칙 설명은 걷고 이 화면에서 하는 일만 남긴다 */
-                '이 화면은 인원수·수검률·결과보고서만 관리합니다. 개인별 검진 결과는 올리지 않습니다.</div>' +
+                '이 화면은 검진 계획·대상자·수검 여부·사후관리를 관리합니다. 결과표와 개인별 검진 결과는 올리지 않습니다.</div>' +
             '</div>';
 
         var thead = '<th>대상 부서</th><th>검진 유형</th><th>위탁 검진기관</th><th>예정일 · 실시일</th>' +
-            '<th class="num">대상 인원</th><th class="num">수검률</th><th>결과보고서</th><th>사후관리</th><th>완료 상태</th><th>담당자</th>';
+            '<th class="num">대상 인원</th><th class="num">수검률</th><th>결과</th><th>사후관리</th><th>완료 상태</th><th>담당자</th>';
         var rows = list.length ? list.map(rowSimple).join('') :
             '<tr><td colspan="10" class="sh-empty">조건에 맞는 건강검진 건이 없습니다.</td></tr>';
 
-        state.mount.innerHTML = linkbar + tiles(sum) + noticeLine() + toolbarHtml() + roNote() +
+        state.mount.innerHTML = linkbar + tiles(sum) + toolbarHtml() + roNote() +
             '<div class="sh-wrap"><table class="sh-table"><thead><tr>' + thead + '</tr></thead><tbody>' + rows + '</tbody></table></div>';
-        /* «지금 할 일» — 재난안전과 담당자에게 보낼 결과 안내 공문이 있으면 그 버튼을 강조한다 */
-        if (canOwner() && S().hcNoticeRows(state.year).length) S().markNow(state.mount, 'hc-notice');
     }
 
     /* 공통 셀 조각 */
     function eviCell(r) {
-        /* 결과보고서는 실시일이 있어야 붙는다(운영 E04 ①) — 미실시 건에는 첨부 수단을 내지 않는다 */
-        if (r.evidence) return '<span class="sh-attached">' + S().icon('file') + '첨부됨</span>';
-        /* 결과는 [결과 등록] 한 창에서 파일·실시일·수검 인원을 함께 받는다(작업환경측정과 같다) */
+        /* 결과 통보서를 올리지 않으므로(2026-12-15) 이 칸은 «결과를 등록했는가»다 */
+        if (r.done) return '<span class="sh-attached">' + S().icon('check') + '등록 ' + esc(String(r.done).slice(5)) + '</span>';
+        /* 결과는 [결과 등록 및 안내] 한 창에서 실시일·수검·§210 소견을 함께 받는다 */
         return resultable(r)
-            ? '<button type="button" class="sh-pill-link" onclick="event.stopPropagation();HEX.openResult(\'' + r.id + '\')">＋ 결과 등록</button>'
-            : '<span class="sh-pill-none">미첨부</span>';
+            ? '<button type="button" class="sh-pill-link" onclick="event.stopPropagation();HEX.openResult(\'' + r.id + '\')">＋ 결과 등록 및 안내</button>'
+            : '<span class="sh-pill-none">미등록</span>';
     }
     function followupCell(r) {
+        /* §210 소견 기록 — 인원·진행·보고 기한만(이름·소견 없음, 기획 3-5 ⑥) */
+        var fr = S().hcFindingRows(r);
+        if (fr.length) {
+            var pend = S().hcFuPending(r).length, labDone = S().hcLaborDone(r), due = S().hcLaborDue(r);
+            var chip = labDone ? '<span class="sh-res ok">보고 완료</span>'
+                : pend ? '<span class="sh-res warn">조치 ' + (fr.length - pend) + '/' + fr.length + '명</span>'
+                : '<span class="sh-res warn">보고 전</span>';
+            return chip + (labDone ? '' : '<div class="sh-cellsub sh-nowrap">보고 기한 ' + esc(String(due).slice(5)) + '</div>');
+        }
         return r.followupNeeded
             ? (r.followupDone ? '<span class="sh-res ok">완료</span>' : '<span class="sh-res warn">대상</span>')
             : '<span style="color:var(--text-gray)">해당없음</span>';
@@ -161,10 +172,11 @@
         return '<td><a class="sh-rowlink" href="health-exam-detail.html?id=' + r.id + '" onclick="event.stopPropagation()">' + esc(r.dept) + '</a></td>' +
             '<td>' + typeTag(r.type) + '</td>' +
             '<td>' + esc(r.agency) + '</td>' +
-            '<td>' + esc(r.planned) + ' <span style="color:var(--text-gray)">/</span> ' + doneTxt + '</td>';
+            '<td>' + planText(r) + ' <span style="color:var(--text-gray)">/</span> ' + doneTxt + planSub(r) + '</td>';
     }
 
-    /* 목록 행 — 대상 인원·수검률(집계)·결과보고서 첨부 중심 */
+    function planCount(r) { return r.planId ? S().hcPlanRows(r.planId).length : 0; }
+    /* 목록 행 — 대상 인원·수검률·결과 등록·사후관리 진행 */
     function rowSimple(r) {
         /* 실시일이 없으면 수검률은 «-»(운영 E04 ②) — 판정은 DYSH.hcRate 한 곳 */
         var rate = S().hcRate(r);
@@ -174,7 +186,7 @@
             '<td>' + eviCell(r) + '</td>' +
             '<td>' + followupCell(r) + '</td>' +
             '<td>' + stChip(r) + '</td>' +
-            '<td>' + esc(ownerName(r.owner)) + '</td></tr>';
+            '<td class="sh-nowrap">' + esc(ownerName(r.owner)) + '</td></tr>';
     }
 
     function yearOpt(y) { return '<option value="' + y + '"' + (state.year === y ? ' selected' : '') + '>' + y + '년</option>'; }
@@ -186,41 +198,18 @@
     function setTile(v) { state.tile = (state.tile === v ? 'all' : v); render(); }
     function detail(id) { location.href = 'health-exam-detail.html?id=' + id; }
 
-    /* ===== 연도별 결과 안내 공문 줄 — 보내기는 재난안전과 담당자만, 보낸 공문 보기는 전 부서를 보는 사람도
-       (작업환경측정 반기 줄과 같은 모양) ===== */
-    function noticeLine() {
-        var own = canOwner();
-        if (!own && !(R() && R().scope && R().scope() === 'all')) return '';
-        var st = S().hcYearStat(state.year);
-        if (!st.total && !st.docs.length) return '';
-        var key = String(state.year);
-        var nd = S().noticeDue('hc', st.notice);
-        var docs = st.docs.map(function (d, i) {
-            return '<button type="button" class="btn btn-sm btn-outline" onclick="HEXDOC.openDoc(\'' + key + '\',\'' + d.sid + '\')">' +
-                (st.docs.length > 1 ? (i + 1) + '차 ' : '') + '공문 보기 · ' + esc(d.status) + '</button>';
-        }).join('');
-        var pend = st.pending.map(function (r) { return esc(r.dept) + ' ' + esc(r.type) + '(' + esc(String(r.planned || '').slice(5)) + ')'; }).join(' · ');
-        return '<div class="sh-card" style="display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2) var(--sp-3);margin-bottom:var(--stack-tight);">' +
-            '<b>' + esc(state.year) + ' 결과 안내</b>' +
-            '<span style="color:var(--text-gray);">검진 ' + st.done + ' / ' + st.total + '건 · 공문 보냄 ' + st.sent + '건</span>' +
-            (st.notice.length && own ? '<button type="button" class="btn btn-sm btn-outline" data-step="hc-notice" onclick="HEXDOC.open(\'' + key + '\')">결과 안내 공문 (' + st.notice.length + '건)</button>' : '') +
-            (nd && own ? '<span class="sh-st ' + (V().daysTo(nd) < 0 ? 'danger' : 'warning') + '">공문 기한 ' + esc(nd) + ' — 노동관서 보고 대상 포함</span>' : '') +
-            docs +
-            (pend ? '<span class="file-hint" style="flex-basis:100%;">검진 전: ' + pend + ' — 결과가 들어오면 다음 공문으로 보냅니다.</span>' : '') +
-        '</div>';
-    }
-
     /* ===== 결과 등록 — 한 창에서 끝낸다 (작업환경측정 [＋ 결과 등록]과 같다, 2026-11-16) =====
-     * 검진기관 결과 통보서 한 부 + 실시일 + 건별 수검 인원·사후관리 대상 유무를 한 번에 받는다.
+     * 실시일 + 건별 수검자 수(숫자 — 사람마다 체크하지 않는다, 2026-12-16) · 사후관리 대상 · §210 소견을 한 번에 받는다(결과 통보서는 올리지 않는다, 2026-12-15).
      * 계획이 없으면 같은 창에서 부서·유형·대상 인원을 적어 그 자리에서 건을 만든다.
      * 개인별 결과는 받지 않는다 — 인원 집계와 사후관리 대상 «유무»뿐이다. */
     var RG = null;
-    function resultable(r) { return r && !r.done && canAct(r.dept) && !S().hcLockOf(r.id); }
+    function resultable(r) { return r && !r.done && canAct(r.dept); }
     function openResult(rowId) {
         if (!canAct()) { V().toast(denyNote('결과 등록')); return; }
         var r = rowId ? S().healthOf(rowId) : null;
         if (rowId && !resultable(r)) { V().toast('이 건에는 결과를 등록할 수 없습니다.'); return; }
-        RG = { date: S().TODAY, received: S().TODAY, file: null, agency: r ? (r.agency === '미지정' ? '' : r.agency) : '', sel: {}, extra: [] };
+        RG = { date: r && r.plannedEnd && r.plannedEnd < S().TODAY ? r.plannedEnd : S().TODAY, received: S().TODAY,
+            agency: r ? (r.agency === '미지정' ? '' : r.agency) : '', sel: {}, extra: [] };
         if (r) RG.sel[r.id] = { ex: r.targetCount, fu: false };
         renderResult();
     }
@@ -234,10 +223,12 @@
         if (g('hr-agency')) RG.agency = g('hr-agency').value;
         if (g('hr-recv')) RG.received = g('hr-recv').value || RG.received;
         Object.keys(RG.sel).forEach(function (k) {
-            var o = RG.sel[k];
+            var o = RG.sel[k], rr = S().healthOf(k);
             if (g('hr-ex-' + k)) o.ex = Number(g('hr-ex-' + k).value);
             if (g('hr-fu-' + k)) o.fu = g('hr-fu-' + k).checked;
-            o.lb = g('hr-lb-' + k) ? g('hr-lb-' + k).checked : false;
+            /* §210 소견 — 명단이 있는 특수 계열은 사람마다(2026-12-15 3단계) */
+            if (rr && S().hcUsesFindings(rr)) { o.fd = global.HCT.findRead('hr-lb-' + k + '-fd', rr.targets); o.lb = Object.keys(o.fd).length > 0; }
+            else o.lb = g('hr-lb-' + k) ? g('hr-lb-' + k).checked : false;
         });
         RG.extra.forEach(function (o, i) {
             if (g('hr-xt-type-' + i)) o.type = g('hr-xt-type-' + i).value;
@@ -250,17 +241,26 @@
     /* 법정 보고 소견(시행규칙 §210③) — 특수·수시·임시검진에만 묻는다. 고르면 결과표를 받은 날부터 30일 안에
        재난안전과가 사후관리 조치결과 보고서를 노동관서에 낸다. 일반검진·요관찰 소견은 법정 보고 대상이 아니다. */
     function laborField(idLb, o, type) {
-        if (!S().hcLegalType({ type: type })) return '';
-        return '<label style="flex-basis:100%;"><input type="checkbox" id="' + idLb + '"' + (o.lb ? ' checked' : '') + '> ' +
+        if (!S().hcLegalType(typeof type === 'object' ? type : { type: type })) return '';
+        return '<label style="flex-basis:100%;"><input type="checkbox" id="' + idLb + '"' + (o.lb ? ' checked' : '') + ' onchange="HEX.rgRedraw()"> ' +
             '근로 금지·제한, 작업전환, 근로시간 단축, 직업병 확진 의뢰 소견 있음 <span class="file-hint">노동관서 보고 대상 — 결과표 받은 날부터 30일</span></label>';
     }
-    function lineFields(idEx, idFu, o, target, type, idLb) {
-        return '<div style="display:flex;flex-wrap:wrap;gap:var(--sp-2);margin-top:var(--sp-2);align-items:center;">' +
-            '<label class="file-hint" for="' + idEx + '">수검자 수</label><input type="number" class="form-input" id="' + idEx + '" style="width:90px;" min="0"' +
+    function lineFields(idEx, idFu, o, target, type, idLb, rec) {
+        var exHtml = '<label class="file-hint" for="' + idEx + '">수검자 수</label><input type="number" class="form-input" id="' + idEx + '" style="width:90px;" min="0"' +
                 (target != null ? ' max="' + target + '"' : '') + ' value="' + esc(o.ex != null ? o.ex : (target || 0)) + '">' +
-            (target != null ? '<span class="file-hint">/ 대상 ' + target + '명</span>' : '') +
-            '<label><input type="checkbox" id="' + idFu + '"' + (o.fu ? ' checked' : '') + '> 사후관리 대상 있음</label>' +
-            laborField(idLb, o, type) + '</div>';
+              (target != null ? '<span class="file-hint">/ 대상 ' + target + '명</span>' : '');
+        var fdHtml = rec && S().hcUsesFindings(rec)
+            ? '<div style="flex-basis:100%;"><span class="file-hint">§210 소견 — 해당하는 사람만(하나라도 있으면 노동관서 보고 대상 · 그 부서 할 일에 사람마다 조치 기록)</span>' +
+                global.HCT.findHtml(idLb + '-fd', rec.targets.map(function (t) {
+                    return Object.assign({}, t, { findings: (o.fd && o.fd[t.key]) || [] });
+                }), { onchange: 'HEX.rgRedraw()' }) + '</div>'
+            : laborField(idLb, o, type);
+        return '<div style="display:flex;flex-wrap:wrap;gap:var(--sp-2);margin-top:var(--sp-2);align-items:center;">' + exHtml +
+            /* §210 소견이 있으면 사후관리 대상은 저절로 켜진다 — 따로 끌 수 없다 */
+            (function () { var auto = !!(o.fd && Object.keys(o.fd).length);
+                return '<label><input type="checkbox" id="' + idFu + '"' + (o.fu || auto ? ' checked' : '') + (auto ? ' disabled' : '') + '> 사후관리 대상 있음' +
+                    (auto ? ' <span class="file-hint">§210 소견이 있어 켜짐</span>' : '') + '</label>'; })() +
+            fdHtml + '</div>';
     }
     function renderResult() {
         var cand = rgCands();
@@ -270,7 +270,7 @@
             return '<div style="border:1px solid var(--card-line);border-radius:var(--radius-sm);padding:var(--sp-2) var(--sp-3);margin-bottom:var(--sp-1-5, 6px);">' +
                 '<label style="display:flex;gap:var(--sp-2);align-items:center;"><input type="checkbox"' + (o ? ' checked' : '') +
                     ' onchange="HEX.rgToggle(\'' + r.id + '\', this.checked)"> <b>' + esc(r.dept) + '</b> <span class="file-hint">' + esc(r.type) + ' · 계획 ' + esc(String(r.planned || '').slice(5)) + '</span></label>' +
-                (o ? lineFields('hr-ex-' + r.id, 'hr-fu-' + r.id, o, r.targetCount, r.type, 'hr-lb-' + r.id) : '') +
+                (o ? lineFields('hr-ex-' + r.id, 'hr-fu-' + r.id, o, r.targetCount, r, 'hr-lb-' + r.id, r) : '') +
             '</div>';
         }).join('');
         var extra = RG.extra.map(function (o, i) {
@@ -284,16 +284,20 @@
             '</div>';
         }).join('');
         var fixed = !canPickDept();
-        V().openModal('건강검진 결과 등록',
-            '<p class="file-hint" style="margin-bottom:var(--sp-3);">검진기관이 보낸 결과 통보서를 올리고 건마다 수검 인원과 사후관리 대상 유무를 적습니다. 개인별 결과는 올리지 않습니다.</p>' +
-            '<label class="form-label">결과 통보서 <span style="color:var(--status-danger-fg)">*</span></label>' +
-            (RG.file ? '<p style="margin-bottom:var(--sp-2);">' + S().icon('file') + ' <b>' + esc(RG.file.name) + '</b></p>' : '') +
-            V().uploadDrop('파일을 끌어다 놓거나 클릭하여 업로드', null, { hint: true, pick: 'HEX.rgPick' }) +
+        var anyLb = Object.keys(RG.sel).some(function (k) { return RG.sel[k].lb; }) || RG.extra.some(function (o) { return o.lb; });
+        V().openModal('건강검진 결과 등록 및 안내',
+            /* 결과 통보서는 올리지 않는다(2026-12-15 4차 통화) — 개인정보가 많고 결과는 검진기관이 근로자에게 직접 보낸다(시행규칙 §209①·②).
+               안내 상자는 하나로(검수 2026-12-15 — 두 상자가 겹쳐 쌓였다) */
+            '<p class="file-hint" style="margin-bottom:var(--sp-3);">건마다 수검자 수와 사후관리 대상 유무를 적습니다. ' +
+                '등록하면 검진 담당자와 부서 담당자에게 알림이 가고, 미검진자 추가검진·사후관리는 그 부서 내 할일에 바로 생깁니다.<br>' +
+                '결과표 원본은 올리지 않습니다 — 결과는 검진기관이 근로자에게 직접 보내고, 결과표는 재난안전과가 5년(고시 물질 취급자 30년) 보관합니다.</p>' +
             '<div style="display:flex;flex-wrap:wrap;gap:var(--sp-3);margin:var(--sp-3) 0;">' +
                 '<div><label class="form-label" for="hr-date">검진 실시일 <span style="color:var(--status-danger-fg)">*</span></label>' +
                     '<input type="date" class="form-input" id="hr-date" value="' + esc(RG.date) + '" onchange="HEX.rgRedraw()"></div>' +
-                '<div><label class="form-label" for="hr-recv">결과 통보서 받은 날 <span style="color:var(--status-danger-fg)">*</span></label>' +
-                    '<input type="date" class="form-input" id="hr-recv" value="' + esc(RG.received) + '"></div>' +
+                /* 결과표 받은 날 — 노동관서 보고 소견이 있을 때만(§210④ «받은 날부터 30일»의 시작점) */
+                (anyLb ? '<div><label class="form-label" for="hr-recv">결과표 받은 날 <span style="color:var(--status-danger-fg)">*</span></label>' +
+                    '<input type="date" class="form-input" id="hr-recv" value="' + esc(RG.received) + '">' +
+                    '<p class="file-hint">노동관서 보고 기한(받은 날부터 30일)을 셉니다.</p></div>' : '') +
                 '<div style="flex:1 1 200px;"><label class="form-label" for="hr-agency">검진기관</label>' +
                     '<input type="text" class="form-input" id="hr-agency" value="' + esc(RG.agency || '') + '" placeholder="예: (주)녹십자헬스케어"></div>' +
             '</div>' +
@@ -304,11 +308,10 @@
                        : '<button type="button" class="btn btn-sm btn-outline" onclick="HEX.rgCapture();ORGPICK.toggle(\'hr-xt-field\',\'dept\',\'HEX.rgAddExtra\')">＋ 계획에 없는 검진 추가 (부서 고르기)</button>') +
             '</div>',
             '<button type="button" class="btn btn-secondary" onclick="DYV2.closeModal()">취소</button>' +
-            '<button type="button" class="btn btn-primary" onclick="HEX.saveResult()">등록</button>');
+            '<button type="button" class="btn btn-primary" onclick="HEX.saveResult()">등록 및 안내</button>');
     }
     function rgRedraw() { rgCapture(); renderResult(); }
     function rgToggle(id, on) { rgCapture(); if (on) { var r = S().healthOf(id); RG.sel[id] = { ex: r ? r.targetCount : 0, fu: false }; } else delete RG.sel[id]; renderResult(); }
-    function rgPick(items) { rgCapture(); RG.file = items && items[0] ? { name: items[0].name, size: items[0].size } : null; renderResult(); }
     function rgAddExtra(name) {
         rgCapture();
         if (!name) return;
@@ -321,11 +324,11 @@
         if (!RG) return;
         rgCapture();
         if (!canAct()) { V().toast(denyNote('결과 등록')); return; }
-        if (!RG.file) { V().toast('결과 통보서 파일을 올리세요.'); return; }
         if (!RG.date || RG.date > S().TODAY) { V().toast('검진 실시일을 확인하세요 — 오늘 이후일 수 없습니다.'); return; }
-        if (!RG.received || RG.received < RG.date || RG.received > S().TODAY) { V().toast('결과 통보서 받은 날을 확인하세요 — 실시일과 오늘 사이입니다.'); return; }
         var picked = rgCands().filter(function (r) { return RG.sel[r.id]; });
         if (!picked.length && !RG.extra.length) { V().toast('결과를 등록할 검진을 1건 이상 고르세요.'); return; }
+        var anyLb = picked.some(function (r) { return RG.sel[r.id].lb && S().hcLegalType(r); }) || RG.extra.some(function (o) { return o.lb && S().hcLegalType({ type: o.type }); });
+        if (anyLb && (!RG.received || RG.received < RG.date || RG.received > S().TODAY)) { V().toast('결과표 받은 날을 확인하세요 — 실시일과 오늘 사이입니다.'); return; }
         for (var i = 0; i < picked.length; i++) {
             var ex = RG.sel[picked[i].id].ex;
             if (!Number.isInteger(ex) || ex < 0 || ex > picked[i].targetCount) { V().toast(picked[i].dept + ' — 수검자 수는 0명 이상 대상자 수 이하입니다.'); return; }
@@ -335,13 +338,15 @@
             if (!Number.isInteger(o.target) || o.target < 1) { V().toast(o.dept + ' — 대상자 수를 1명 이상 입력하세요.'); return; }
             if (!Number.isInteger(o.ex) || o.ex < 0 || o.ex > o.target) { V().toast(o.dept + ' — 수검자 수는 0명 이상 대상자 수 이하입니다.'); return; }
         }
-        var n = 0, agency = (RG.agency || '').trim();
+        var n = 0, agency = (RG.agency || '').trim(), sentTo = {};
         var finish = function (r, o) {
-            if (!resultable(r)) return;
+            if (!r || !resultable(r)) return;
             if (agency && (!r.agency || r.agency === '미지정')) r.agency = agency;
             var lb = !!o.lb && S().hcLegalType(r);
-            S().completeHealth(r.id, { doneDate: RG.date, received: RG.received, examinedCount: o.ex, followupNeeded: !!o.fu || lb, laborReport: lb });
-            if (S().attachEvidence('hc', r.id, '결과보고서', RG.file.name)) n++;
+            if (S().completeHealth(r.id, { doneDate: RG.date, received: lb ? RG.received : '', examinedCount: o.ex,
+                followupNeeded: !!o.fu || lb, laborReport: lb, findings: o.fd || undefined })) n++;
+            /* 결과 등록이 곧 안내다 — 공문 없이 검진 담당자·부서 담당자에게 알림(본문에 수치 없음) */
+            S().hcAnnounce(S().healthOf(r.id), 'result').forEach(function (nm) { sentTo[nm] = 1; });
         };
         picked.forEach(function (r) { finish(r, RG.sel[r.id]); });
         RG.extra.forEach(function (o) {
@@ -350,175 +355,177 @@
             finish(r, o);
         });
         RG = null; V().closeModal(); render();
-        V().toast(n ? '결과를 ' + n + '건 등록했습니다.' + (canOwner() ? ' 이제 결과 안내 공문을 보냅니다.' : '') : '등록하지 못했습니다.');
+        var who = Object.keys(sentTo);
+        V().toast(n ? '결과를 ' + n + '건 등록했습니다.' + (who.length ? ' ' + who.join('·') + '에게 안내했습니다.' : '') : '등록하지 못했습니다.');
     }
 
-    /* ===== 결과 안내 공문 — DYDOC 단순 기안(작업환경측정 WENVDOC 과 같은 골격) =====
-     * 별지는 부서별 집계(대상·수검·미검진·사후관리 대상 유무)뿐이다 — 개인별 결과를 싣지 않는다(산안법 §132②·③). */
-    function rowsOf(t, doc) {
-        if (doc && doc.rowIds) return doc.rowIds.map(function (id) { return S().healthOf(id); }).filter(Boolean);
-        return t ? t.rows : [];
+    /* ===== 검진 계획 등록 — 기간 · 여러 부서 · 대상자 명단 (2026-12-15 3차 통화) =====
+     * 유형(일반·특수 체크 — 둘 다 가능) · 방식(출장/내원) · 기간(시작~종료) · 시간(출장만) · 기관 · 대상 부서(여러 개).
+     * 부서마다 검진 담당자(기본값 = 그 부서 담당자)와 대상자 명단(HCT — 작업공정 «특수검진: 대상» 취급 인원 자동).
+     * 저장하면 부서마다 기록이 생기고 같은 계획 번호로 묶인다(DYSH.addHealthPlan). 판정은 DYSH.hcPlanIssue 한 곳. */
+    var PL = null;
+    function plTypesNow() { var a = []; if (PL.g) a.push('일반건강검진'); if (PL.s) a.push('특수건강진단'); return a; }
+    function myDeptId() { var p = R() && R().current ? R().current() : null; return p && p.deptId ? p.deptId : ''; }
+    function plInit(did) {
+        if (PL.depts[did]) { PL.depts[did].types = plTypesNow(); return; }
+        var n = V().orgNode(did); if (!n) return;
+        var A = global.DYADM, c = A && A.deptContacts ? A.deptContacts(did) : null;
+        var p0 = c && c.people && c.people[0];
+        PL.depts[did] = { dept: n.name, types: plTypesNow(),
+            contact: p0 ? { uid: p0.uid, label: p0.name + (p0.role ? ' ' + p0.role : '') } : null,
+            targets: S().hcMergeCandidates(n.name, [], plTypesNow()).targets };
     }
-    function setupNoticeDoc() {
-        if (!global.DYDOC || global.HEXDOC) return;
-        global.DYDOC.define({
-            ns: 'HEXDOC', lkey: 'dy-hexdoc-apprline-v1', simple: true, simplePick: true,
-            targetOf: function (key) {
-                if (!/^\d{4}$/.test(String(key || ''))) return null;
-                return { key: String(key), year: Number(key), rows: S().hcNoticeRows(key) };
-            },
-            subjectOf: function (t) { return t.year + '년 건강검진 결과 안내'; },
-            titleOf: function (t) {
-                var n = S().hcYearStat(t.year).docs.filter(function (d) { return d.status !== '반려' && d.status !== '반송'; }).length;
-                return t.year + '년 건강검진 결과 안내' + (n ? '(' + (n + 1) + '차)' : '');
-            },
-            initOf: function () { return { docType: '외부발송', to: '수신자 참조' }; },
-            recipientsDefault: function (t) {
-                var seen = {}, out = [];
-                (t ? t.rows : []).forEach(function (r) { var id = V().deptIdOf(r.dept); if (id && !seen[id]) { seen[id] = 1; out.push(id); } });
-                return out;
-            },
-            recipientsDefaultLabel: '결과가 들어온 검진의 부서',
-            recipientName: function (id) { var n = V().orgNode ? V().orgNode(id) : null; return (n ? n.name : id) + '장'; },
-            recipientWarn: function (t, ids) {
-                var miss = (t ? t.rows : []).filter(function (r) { return ids.indexOf(V().deptIdOf(r.dept)) < 0; }).map(function (r) { return r.dept; });
-                miss = miss.filter(function (x, i) { return miss.indexOf(x) === i; });
-                return miss.length ? '별지에 ' + esc(miss.join(', ')) + ' 검진이 있는데 수신처에서 빠졌습니다.' : '';
-            },
-            canDraft: function () { return canOwner() ? { ok: true } : { ok: false, why: '결과 안내 공문은 재난안전과 담당자가 보냅니다.' }; },
-            ready: function (t) {
-                if (!t.rows.length) return { ok: false, why: '공문에 실을 검진 결과가 없습니다 — [결과 등록]을 먼저 합니다.' };
-                var noRep = t.rows.filter(function (r) { return !S().hcReportFiles(r).length; });
-                if (noRep.length) return { ok: false, why: '결과 통보서가 없는 검진: ' + noRep.map(function (r) { return r.dept + ' ' + r.type; }).join(', ') };
-                return { ok: true };
-            },
-            chips: function (t) {
-                var rows = t.rows, tg = 0, ex = 0, fu = 0;
-                rows.forEach(function (r) { tg += r.targetCount || 0; ex += r.examinedCount || 0; if (r.followupNeeded) fu++; });
-                var lab = rows.filter(function (r) { return S().hcLaborReport(r); });
-                return [
-                    { label: '결과 안내', text: '1. ' + t.year + '년 건강검진 실시 결과를 붙임과 같이 알려 드립니다.\n  가. 대상: 붙임 별지의 ' + rows.length + '건(대상 ' + tg + '명 · 수검 ' + ex + '명 · 미검진 ' + (tg - ex) + '명)\n  나. 사후관리 대상이 있는 검진: ' + fu + '건' },
-                    { label: '후속 요청', text: '2. 미검진자는 추가검진을, 사후관리 대상이 있는 부서는 사후관리 조치를 하시고 중대재해 통합관리시스템 › 작업환경·건강 › 건강검진에서 완료 처리하여 주시기 바랍니다.' +
-                        (lab.length ? '\n  가. 근로 금지·제한, 작업전환 등 소견이 있는 검진(' + lab.map(function (r) { return r.dept; }).join(', ') + ')은 ' + lab.map(function (r) { return S().hcLaborDue(r); }).sort()[0] + '까지 조치하여 주시기 바랍니다(결과표를 받은 날부터 30일 안에 노동관서에 조치결과를 보고합니다).' : '') },
-                    { label: '개인 결과', text: '3. 개인별 검진 결과는 검진기관이 본인에게 통보하며, 본인 동의 없이 공개하거나 다른 목적으로 사용할 수 없습니다.' }
-                ];
-            },
-            attachOf: function (t) {
-                var seen = {}, out = [];
-                (t ? t.rows : []).forEach(function (r) {
-                    S().hcReportFiles(r).forEach(function (f) {
-                        if (seen[f.name]) return; seen[f.name] = 1;
-                        out.push({ label: f.name, meta: '결과 통보서', on: true, size: f.size || null });
-                    });
-                });
-                return out;
-            },
-            annexes: function (t, doc) {
-                var rows = rowsOf(t, doc);
-                if (!rows.length) return [];
-                return [{
-                    title: '부서별 건강검진 결과 (' + rows.length + '건)',
-                    html: '<table class="table-figma table-doc"><thead><tr>' +
-                            '<th>연번</th><th>부서</th><th>검진 유형</th><th>검진기관</th><th>실시일</th><th>대상</th><th>수검</th><th>미검진</th><th>사후관리 대상</th>' +
-                          '</tr></thead><tbody>' +
-                        rows.map(function (r, i) {
-                            return '<tr><td>' + (i + 1) + '</td><td>' + esc(r.dept) + '</td><td>' + esc(r.type) + '</td><td>' + esc(r.agency) + '</td>' +
-                                '<td>' + esc(r.done) + '</td><td>' + (r.targetCount || 0) + '명</td><td>' + (r.examinedCount || 0) + '명</td>' +
-                                '<td>' + S().hcUnexamined(r) + '명</td><td>' + (r.followupNeeded ? '있음' : '없음') + '</td></tr>';
-                        }).join('') + '</tbody></table>'
-                }];
-            },
-            basisOf: function () {
-                var L = global.DYLAW;
-                if (!L || !L.basisTitle) return [];
-                return ['osh-129'].map(function (k) { var tt = L.basisTitle(k); return tt ? { key: k, label: tt } : null; }).filter(Boolean);
-            },
-            save: function (t, doc) { S().saveHcNotice(t.year, doc, t.rows.map(function (r) { return r.id; })); },
-            docsFor: function (t) { return t ? S().hcYearStat(t.year).docs : []; },
-            nextNo: function () { return S().nextHcNoticeNo(); },
-            lockNote: '보낸 뒤에는 이 공문에 실린 검진의 결과(실시일·수검 인원·사후관리 대상 유무)와 결과 통보서를 고칠 수 없습니다. 추가검진·사후관리는 계속 진행합니다.',
-            sentNote: '결과 안내 공문을 온나라 연계기안함에 보냈습니다. 미검진자·사후관리 대상이 있는 부서는 내 할일에 그 일이 생깁니다.'
-        }).registerRefresh(render);
+    function plOrder() {
+        var sel = Object.keys(PL.sel).filter(function (k) { return PL.sel[k]; });
+        var order = V().orgDepts().map(function (d) { return d.id; });
+        return sel.sort(function (a, b) { return order.indexOf(a) - order.indexOf(b); });
     }
-
+    function plCaptureAll() { plOrder().forEach(function (did) { if (global.HCT) global.HCT.capture(did); }); }
+    function plDraw() {
+        var box = document.getElementById('he-n-depts'); if (!box) return;
+        var dids = plOrder();
+        box.innerHTML = dids.length ? dids.map(function (did) {
+            var d = PL.depts[did];
+            return '<div class="sh-card" style="margin-top:var(--sp-3);">' +
+                '<div class="sh-card-h">' + esc(d.dept) + '</div>' +
+                '<div style="margin-bottom:var(--sp-2);"><label class="form-label" for="he-n-ct-' + did + '-in">검진 담당자</label>' +
+                    '<div class="orgpick-field" id="he-n-ct-' + did + '"><div style="display:flex;gap:8px;">' +
+                        '<input type="text" class="form-input" id="he-n-ct-' + did + '-in" readonly style="flex:1;" placeholder="비우면 ' + esc(d.dept) + ' 담당자에게 안내" value="' + esc(d.contact ? d.contact.label : '') + '">' +
+                        '<button type="button" class="btn btn-outline" onclick="HEX.plCtOpen(\'' + did + '\')">조직도</button>' +
+                    '</div></div></div>' +
+                global.HCT.card(did, { noNote: true }) +
+            '</div>';
+        }).join('') : '<p class="file-hint" style="margin-top:var(--sp-2);">대상 부서를 고르면 부서마다 대상자 명단이 여기에 나옵니다.</p>';
+    }
     function openNew() {
         if (!canAct()) { V().toast(denyNote('검진 계획 등록')); return; }
+        var owner = canPickDept();
+        PL = { g: false, s: true, sel: {}, depts: {}, ctFor: '' };
+        /* 한 부서 명단을 고치면 다른 부서 카드의 입력도 읽어 둔 뒤 다시 그린다(고친 부서는 HCT 가 이미 읽었다) */
+        if (global.HCT) global.HCT.use({ get: function (did) { return PL && PL.depts[did]; },
+            redraw: function (did) { plOrder().forEach(function (d) { if (d !== did) global.HCT.capture(d); }); plDraw(); } });
+        if (!owner) { var me = myDeptId(); if (me) { PL.sel[me] = true; plInit(me); } }
+        var start = S().addDays(S().TODAY, 14);
+        var req = ' <span style="color:var(--status-danger-fg)">*</span>';
+        /* wide 변형은 본문을 flex 로 늘어놓는다 — 한 덩어리(width 100%)로 감싸야 칸이 왼쪽 줄에 맞춰 위에서부터 쌓인다(2026-12-15 GUI 검수) */
         V().openModal('건강검진 계획 등록',
-            /* 대상 부서 — 조직도(DYV2.ORG) 인라인 트리에서 선택 */
-            '<div class="ri-modal-row" style="margin-bottom:12px;"><label class="form-label" for="he-n-deptname">대상 부서 <span style="color:var(--status-danger-fg)">*</span></label>' +
-                deptFieldHtml('he-n-deptfield', 'he-n-deptname', 'HEX.pickDept', canPickDept() ? (state.dept || '') : myDeptName()) + '</div>' +
-            '<div class="ri-modal-row" style="margin-bottom:12px;"><label class="form-label" for="he-n-type">검진 유형</label>' +
-                '<select class="form-select" id="he-n-type" onchange="HEX.onTypeChange()"><option>일반건강검진</option><option>특수건강진단</option></select></div>' +
-            '<div class="ri-modal-row" id="he-n-basis-row" style="margin-bottom:12px;"><label class="form-label" for="he-n-basis">대상 근거</label>' +
-                '<input type="text" class="form-input" id="he-n-basis" placeholder="일반: 사무직/그 밖의 근로자 · 특수: 유해인자·배치업무"></div>' +
-            '<div class="ri-modal-row" style="margin-bottom:12px;"><label class="form-label" for="he-n-agency">위탁 검진기관 <span style="color:var(--status-danger-fg)">*</span></label>' +
+            '<div style="width:100%;max-width:960px;">' +
+            '<div class="ri-modal-row" style="margin-bottom:12px;"><span class="form-label">검진 유형' + req + '</span>' +
+                '<div style="display:flex;gap:var(--sp-4);flex-wrap:wrap;">' +
+                    '<label><input type="checkbox" id="he-n-g" onchange="HEX.plType()"> 일반건강검진</label>' +
+                    '<label><input type="checkbox" id="he-n-s" checked onchange="HEX.plType()"> 특수건강진단</label></div>' +
+                '<p class="file-hint">둘 다 고르면 한 사람이 일반·특수를 함께 받을 수 있습니다 — 겹치는 검사 항목은 한 번만 받습니다.</p></div>' +
+            '<div class="ri-modal-row" style="margin-bottom:12px;"><span class="form-label">검진 방식' + req + '</span>' +
+                '<div style="display:flex;gap:var(--sp-4);flex-wrap:wrap;">' +
+                    '<label><input type="radio" name="he-n-method" value="visit" checked onchange="HEX.plMethod()"> 출장 검진 <span class="file-hint">검진기관이 군청·사업장으로 옴</span></label>' +
+                    '<label><input type="radio" name="he-n-method" value="clinic" onchange="HEX.plMethod()"> 내원 검진 <span class="file-hint">기간 안에 각자 병원 방문</span></label></div></div>' +
+            '<div class="ri-modal-row" style="margin-bottom:12px;display:flex;gap:var(--sp-3);flex-wrap:wrap;">' +
+                '<div style="flex:1 1 150px;"><label class="form-label" for="he-n-planned">검진 시작일' + req + '</label>' +
+                    '<input type="date" class="form-input" id="he-n-planned" min="' + S().TODAY + '" value="' + start + '" onchange="HEX.plStart()"></div>' +
+                '<div style="flex:1 1 150px;"><label class="form-label" for="he-n-end">검진 종료일' + req + '</label>' +
+                    '<input type="date" class="form-input" id="he-n-end" min="' + start + '" value="' + start + '"></div>' +
+                '<div style="flex:1 1 130px;" id="he-n-timewrap"><label class="form-label" for="he-n-time">검진 시간' + req + '</label>' +
+                    '<input type="time" class="form-input" id="he-n-time" value="09:00"></div></div>' +
+            '<div class="ri-modal-row" style="margin-bottom:12px;"><label class="form-label" for="he-n-agency">위탁 검진기관' + req + '</label>' +
                 '<input type="text" class="form-input" id="he-n-agency" placeholder="예: 담양군보건소 / (주)녹십자헬스케어"></div>' +
-            '<div class="ri-modal-row" style="margin-bottom:12px;"><label class="form-label" for="he-n-target">대상자 수</label>' +
-                '<input type="number" class="form-input" id="he-n-target" value="10" min="1"></div>' +
-            '<div class="ri-modal-row" style="margin-bottom:12px;"><label class="form-label" for="he-n-planned">검진 예정일</label>' +
-                '<input type="date" class="form-input" id="he-n-planned" value="' + S().addDays(S().TODAY, 14) + '"></div>' +
-            '<div class="ri-modal-row"><label><input type="checkbox" id="he-n-carc"> 고용노동부 고시 30년 보존 대상 물질 취급 기록</label></div>',
+            '<div class="ri-modal-row" style="margin-bottom:12px;"><label><input type="checkbox" id="he-n-carc"> 고용노동부 고시 30년 보존 대상 물질 취급 기록</label></div>' +
+            '<div class="ri-modal-row"><span class="form-label">대상 부서' + req + (owner ? ' <span class="file-hint">선택 <b id="he-n-dcnt">0</b>개</span>' : '') + '</span>' +
+                (owner
+                    ? global.ORGPICK.deptsPanel('he-n-dtree', { selectedPath: 'HEX.plSel', onToggle: 'HEX.plTog', countId: 'he-n-dcnt' })
+                    : '<p><b>' + esc(myDeptName()) + '</b> <span class="file-hint">소속 부서 계획으로 등록합니다 — 다른 부서 계획은 그 부서 담당자가 등록합니다.</span></p>') +
+                '<div id="he-n-depts"></div>' +
+                '<p class="file-hint" style="margin-top:var(--sp-2);">대상자는 [작업공정별 유해인자]에서 재난안전과가 «특수검진: 대상»으로 확인한 작업공정의 취급 인원을 불러옵니다. ' +
+                    '뺀 사람은 지우지 않고 «이번 제외»로 남깁니다(법 §133 — 다음 검진 때 챙길 사람). 저장하면 부서마다 검진 기록이 생기고 검진 담당자(비우면 부서 담당자)에게 검진 일정이 알림으로 갑니다.</p></div></div>',
             '<button type="button" class="btn btn-secondary" onclick="DYV2.closeModal()">취소</button>' +
-            '<button type="button" class="btn btn-primary" onclick="HEX.saveNew()">등록</button>');
+            '<button type="button" class="btn btn-primary" onclick="HEX.saveNew()">등록</button>', { variant: 'wide' });
+        plDraw();
     }
-    function onTypeChange() {
-        var type = document.getElementById('he-n-type');
-        var basis = document.getElementById('he-n-basis');
-        if (!type || !basis) return;
-        basis.placeholder = type.value === '특수건강진단'
-            ? '필수: 대상 유해인자와 배치업무'
-            : '예: 사무직 / 그 밖의 근로자';
+    function plSel() { return PL ? PL.sel : {}; }
+    function plTog(did, on) {
+        if (!PL) return;
+        plCaptureAll();
+        if (on && !canAct(V().orgNode(did) ? V().orgNode(did).name : '')) { V().toast(denyNote('다른 부서 검진 계획 등록')); return; }
+        PL.sel[did] = !!on;
+        if (on) plInit(did);
+        plDraw();
     }
-    function pickDept(name) {
-        if (!canAct(name)) { V().toast(denyNote('다른 부서 검진 계획 등록')); return; }
-        var inp = document.getElementById('he-n-deptname'); if (inp) inp.value = name;
+    function plType() {
+        if (!PL) return;
+        plCaptureAll();
+        var before = plTypesNow();
+        PL.g = !!(document.getElementById('he-n-g') || {}).checked;
+        PL.s = !!(document.getElementById('he-n-s') || {}).checked;
+        var after = plTypesNow();
+        Object.keys(PL.depts).forEach(function (did) { global.HCT.retype(did, before, after); });
+        plDraw();
+    }
+    function plMethodNow() { var el = document.querySelector('input[name="he-n-method"]:checked'); return el ? el.value : 'visit'; }
+    function plMethod() { var w = document.getElementById('he-n-timewrap'); if (w) w.style.display = plMethodNow() === 'visit' ? '' : 'none'; }
+    function plStart() {
+        var s0 = document.getElementById('he-n-planned'), e0 = document.getElementById('he-n-end');
+        if (!s0 || !e0) return;
+        e0.min = s0.value || S().TODAY;
+        if (!e0.value || e0.value < s0.value) e0.value = s0.value;
+    }
+    function plCtOpen(did) {
+        if (!PL) return;
+        PL.ctFor = did;
+        global.ORGPICK.toggle('he-n-ct-' + did, 'memberUid', 'HEX.plCt', { rootId: did });
+    }
+    function plCt(uid, name, role) {
+        if (!PL || !PL.ctFor || !PL.depts[PL.ctFor]) return;
+        PL.depts[PL.ctFor].contact = uid ? { uid: uid, label: (name || '') + (role ? ' ' + role : '') } : null;
+        var inp = document.getElementById('he-n-ct-' + PL.ctFor + '-in'); if (inp) inp.value = PL.depts[PL.ctFor].contact ? PL.depts[PL.ctFor].contact.label : '';
     }
     function saveNew() {
+        if (!PL) return;
         if (!canAct()) { V().toast(denyNote('검진 계획 등록')); return; }
-        var dept = (document.getElementById('he-n-deptname').value || '').trim();
-        var agency = (document.getElementById('he-n-agency').value || '').trim();
-        var type = document.getElementById('he-n-type').value;
-        var targetBasis = (document.getElementById('he-n-basis').value || '').trim();
-        var targetCount = Number(document.getElementById('he-n-target').value);
-        var planned = document.getElementById('he-n-planned').value;
-        if (!dept) { V().toast('대상 부서를 선택하세요.'); return; }
-        /* 저장에도 같은 판정 — 화면에서 부서를 고정해도 전역 호출로 다른 부서가 들어올 수 있다 */
-        if (!canAct(dept)) { V().toast(denyNote('다른 부서 검진 계획 등록')); return; }
-        if (!agency) { V().toast('검진기관을 입력하세요.'); return; }
-        if (!Number.isInteger(targetCount) || targetCount < 1) { V().toast('대상자 수를 1명 이상 입력하세요.'); return; }
-        if (!planned) { V().toast('검진 예정일을 선택하세요.'); return; }
-        if (type === '특수건강진단' && !targetBasis) { V().toast('특수건강진단 대상 유해인자와 배치업무를 입력하세요.'); return; }
-        /* 중복 계획 — year 는 숫자로 저장되므로 문자열과 직접 비교하면 영영 안 걸린다.
-           (실측: r.year === '2026' 은 0건, String(r.year) === '2026' 은 6건) */
-        var dup = S().health().filter(function (r) {
-            return String(r.year) === String(planned).slice(0, 4) && r.dept === dept && r.type === type && r.planned === planned;
+        plCaptureAll();
+        var g = function (id) { return document.getElementById(id); };
+        var method = plMethodNow();
+        var o = {
+            types: plTypesNow(), method: method,
+            planned: (g('he-n-planned') || {}).value || '', plannedEnd: (g('he-n-end') || {}).value || '',
+            visitTime: method === 'visit' ? ((g('he-n-time') || {}).value || '') : '',
+            agency: ((g('he-n-agency') || {}).value || '').trim(), carcinogen: !!(g('he-n-carc') || {}).checked,
+            depts: plOrder().map(function (did) {
+                var d = PL.depts[did];
+                return { dept: d.dept, contactUid: d.contact ? d.contact.uid : '', contactName: d.contact ? d.contact.label : '', targets: d.targets };
+            })
+        };
+        var iss = S().hcPlanIssue(o);
+        if (iss) { V().toast(iss); return; }
+        /* 같은 부서·같은 유형·같은 시작일의 검진 전 계획이 있으면 두 번 세우지 않는다 */
+        var label = S().hcTypeLabel(o.types);
+        var dup = o.depts.filter(function (x) {
+            return S().health().some(function (r) { return !r.done && r.dept === x.dept && r.type === label && r.planned === o.planned; });
         })[0];
-        if (dup) { V().toast('같은 부서·검진유형·예정일의 계획이 이미 있습니다.'); return; }
-        S().addHealth({
-            dept: dept,
-            type: type,
-            agency: agency,
-            targetCount: targetCount,
-            targetBasis: targetBasis,
-            planned: planned,
-            carcinogen: !!document.getElementById('he-n-carc').checked
-        });
-        V().closeModal(); render(); V().toast('검진 계획이 등록되었습니다.');
+        if (dup) { V().toast(dup.dept + ' — 같은 유형·시작일의 검진 계획이 이미 있습니다.'); return; }
+        var recs = S().addHealthPlan(o);
+        if (!recs) { V().toast('저장하지 못했습니다.'); return; }
+        var sent = {};
+        recs.forEach(function (r) { S().hcAnnounce(r, 'plan').forEach(function (nm) { sent[nm] = 1; }); });
+        PL = null; V().closeModal(); render();
+        var who = Object.keys(sent);
+        V().toast('검진 계획을 ' + (recs.length > 1 ? recs.length + '개 부서에 ' : '') + '등록했습니다.' + (who.length ? ' ' + who.join('·') + '에게 검진 일정을 알렸습니다.' : ''));
     }
 
     function init(mountId) {
-        setupNoticeDoc();
         state.mount = document.getElementById(mountId);
         if (!state.mount) return;
         var q = new URLSearchParams(location.search);
         if (q.get('dept')) state.dept = q.get('dept');
         if (q.get('year')) state.year = q.get('year');
         render();
+        if (global.HZP) {
+            global.HZP.onChange(render);
+            if (q.get('hz')) global.HZP.open(q.get('hz') === '1' ? '' : q.get('hz'));
+        }
     }
 
     global.HEX = { init: init,
         setYear: setYear, setType: setType, setDept: setDept, setTile: setTile,
-        detail: detail, openResult: openResult, saveResult: saveResult, rgRedraw: rgRedraw, rgToggle: rgToggle, rgPick: rgPick,
+        detail: detail, openResult: openResult, saveResult: saveResult, rgRedraw: rgRedraw, rgToggle: rgToggle,
         rgAddExtra: rgAddExtra, rgDropExtra: rgDropExtra, rgCapture: rgCapture,
-        openNew: openNew, saveNew: saveNew, onTypeChange: onTypeChange, pickDept: pickDept };
+        openNew: openNew, saveNew: saveNew, plSel: plSel, plTog: plTog, plType: plType, plMethod: plMethod, plStart: plStart, plCtOpen: plCtOpen, plCt: plCt };
 })(window);
