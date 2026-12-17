@@ -755,16 +755,19 @@
         if (!global.DYDOC || global.HCLDOC) return;
         global.DYDOC.define({
             ns: 'HCLDOC', lkey: 'dy-hcldoc-apprline-v1', simple: true, simplePick: true, publicity: '부분공개(제6호)',
+            /* 수신처는 비워 보내고 담당자가 온나라에서 지정한다(2026-12-17 주무관 확인 — 노동관서 기관코드·문서 시스템 종류를 갖지 않는다) */
+            toAuto: '관할 지방고용노동관서',
+            nextNote: '온나라 기안함에서 ① 수신처(관할 지방고용노동관서) 지정 ② 결과표 붙임 ③ 검토·결재 지정 후 상신하세요.',
             targetOf: function (id) { return S().healthOf(id); },
             subjectOf: function (r) { return r.dept + ' ' + r.type + ' 사후관리 조치결과 보고'; },
             titleOf: function (r) { return r.year + '년 ' + r.type + ' 사후관리 조치결과 보고(' + r.dept + ')'; },
             initOf: function (r) {
                 var last = S().hcLaborDoc(r);
                 var back = last && (last.status === '반려' || last.status === '반송');
-                return { docType: '외부발송', to: '관할 지방고용노동관서장',
+                return { docType: '외부발송', to: '',
                     title: back ? last.title : undefined, body: back ? last.body : undefined,
                     notice: (back ? last.status + ' 사유: ' + (last.reason || '') + ' — 고쳐서 다시 보냅니다. ' : '') +
-                        '결과표(해당 근로자분)는 개인정보라 이 시스템에 올리지 않습니다 — 온나라 기안함에서 직접 붙여 상신하세요. 수신처는 온나라에서 확인합니다.' };
+                        '온나라 기안함에서 ① 수신처(관할 지방고용노동관서)를 지정하고 ② 결과표(해당 근로자분 — 개인정보라 이 시스템에 올리지 않습니다)를 붙여 ③ 검토·결재를 지정해 상신하세요.' };
             },
             canDraft: function () { return canOwner() ? { ok: true } : { ok: false, why: '노동관서 보고는 재난안전과 담당자가 합니다.' }; },
             ready: laborDocReady,
@@ -782,7 +785,7 @@
             },
             annexes: function (r) { return [{ title: '사후관리 조치결과 보고서', html: reportHtml(r) }]; },
             lockNote: '보내는 순간 소견·조치 기록이 잠깁니다. 반려·반송되면 다시 열립니다.',
-            sentNote: '노동관서 보고 공문을 온나라 연계기안함에 보냈습니다. 결과표(해당 근로자분)는 기안함에서 직접 붙여 상신하세요.',
+            sentNote: '노동관서 보고 공문을 온나라 연계기안함에 보냈습니다. 수신처는 비어 있습니다 — 기안함에서 지정하세요.',
             nextNo: function () { var n = 4700; try { n = (+sessionStorage.getItem('dy-hcldoc-seq') || 4700) + 1; sessionStorage.setItem('dy-hcldoc-seq', String(n)); } catch (e) {} return '재난안전과-' + n; },
             docsFor: function (r) { return S().hcLaborDocs(r); },
             save: function (r, doc) { S().pushHcLaborDoc(r.id, doc); }

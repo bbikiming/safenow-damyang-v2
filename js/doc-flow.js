@@ -528,7 +528,11 @@
                           '</div>'
                         : '<div class="rskdoc-block"><label class="form-label">수신</label>' +
                               /* 내부결재(교육 실시 결과 보고 등)는 수신자가 없다 — 지면과 같은 말을 쓴다 */
-                              '<p style="margin:0;">' + (F.docType === '외부발송'
+                              '<p style="margin:0;">' + (F.docType === '외부발송' && cfg.toAuto && !F.to && !rc.length
+                                  /* cfg.toAuto — 수신처를 이 시스템이 정하지 않고 온나라 기안함에서 고르는 도메인
+                                     (건강검진 노동관서 보고, 2026-12-17 — 외부기관 코드를 갖지 않는다) */
+                                  ? '온나라에서 지정 — ' + esc(cfg.toAuto) + ' <span class="file-hint">온나라 기안함에서 수신처를 고릅니다</span>'
+                                  : F.docType === '외부발송'
                                   ? esc(F.to || '수신자 참조') + (rc.length ? ' — <b>' + rc.length + '곳</b> <span class="file-hint">' + esc(rc.join(', ')) + '</span>' : '')
                                   : '내부결재') + '</p></div>') +
                     '<div class="rskdoc-block"><label class="form-label" for="' + NS + '-title">제목 <span class="roc-req">*</span></label>' +
@@ -710,7 +714,8 @@
             var to = !out ? '내부결재'
                 : rcv.length > 1 ? '수신자 참조'
                 : rcv.length === 1 ? esc(rcv[0])
-                : (src.to && src.to !== '수신자 참조' ? esc(src.to) : '<span class="pdf-dash">(수신자 미지정)</span>');
+                : (src.to && src.to !== '수신자 참조' ? esc(src.to)
+                    : cfg.toAuto ? filledBy() : '<span class="pdf-dash">(수신자 미지정)</span>');
             return '<div class="pdf-paper pdf-doc pdf-gm pdf-gm-onnara">' +
                 '<div class="pdf-gm-slogan">' + filledBy('기관 표어 — 온나라 서식') + '</div>' +
                 '<div class="pdf-gm-top"><span class="pdf-gm-logo">로고</span><div class="pdf-gm-org">담 양 군</div><span class="pdf-gm-logo">군 상징</span></div>' +
@@ -872,7 +877,7 @@
                             ['문서', doc.title],
                             ['연계 번호', no, '문서번호는 결재가 끝나면 온나라가 부여합니다.'],
                             ['붙임', sentAttach.join(' · ')],
-                            ['다음 할 일', '온나라 기안함에서 검토·결재를 지정해 상신하세요.', doc.docType === '외부발송' ? '결재가 끝나면 온나라가 수신 부서로 시행합니다.' : '결재 진행은 온나라에서 확인합니다.']
+                            ['다음 할 일', cfg.nextNote || '온나라 기안함에서 검토·결재를 지정해 상신하세요.', doc.docType === '외부발송' ? (cfg.toAuto ? '결재가 끝나면 온나라가 지정한 수신처로 시행합니다.' : '결재가 끝나면 온나라가 수신 부서로 시행합니다.') : '결재 진행은 온나라에서 확인합니다.']
                         ]
                     }),
                     '<button type="button" class="btn btn-primary" onclick="DYV2.closeModal()">확인</button>');
