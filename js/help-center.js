@@ -49,17 +49,18 @@
             tour: ['RSKTOUR', 'OCCTOUR']
         },
         'rsk-list': {
-            lead: '연 1회 정기 위험성평가를 주관부서가 열고 요청 공문으로 부서에 설문·조치를 요청합니다. 요청받은 부서가 개선조치를 적고 마치면 주관부서가 확인해 결과 공문으로 마무리합니다.',
+            lead: '상반기·하반기마다 정기 위험성평가를 주관부서가 열고 시스템 요청으로 부서에 설문·조치를 요청합니다. 요청받은 부서가 개선조치를 적고 마치면 주관부서가 확인해 결과 공문(온나라 한 번)으로 마무리합니다.',
             tasks: [
                 { t: '올해 평가 생성하기', go: "RSKLIST && RSKLIST.openWizard && RSKLIST.openWizard()" },
-                { t: '평가 정보 고치기(요청 공문 전)', go: "RSKLIST && RSKLIST.openEdit && RSKLIST.openEdit()" },
+                { t: '평가 정보 고치기(설문조사표 요청 전)', go: "RSKLIST && RSKLIST.openEdit && RSKLIST.openEdit()" },
                 { t: '부서별 제출 현황 보기', go: 'rsk-list.html' }
             ],
             tour: 'RSKTOUR', reset: 'RSKLIST'
         },
         'rsk-occ': {
-            lead: '사고·설비 변경처럼 사유가 생겼을 때 부서가 올리는 수시 평가입니다. 주관부서가 안전관리자 검토를 붙입니다.',
-            tasks: [{ t: '수시평가 등록하기', go: "RSKOCC && RSKOCC.openRegister && RSKOCC.openRegister()" }],
+            lead: '사고·설비 변경처럼 사유가 생겼을 때 부서가 올리는 수시 평가입니다. 양식(재난안전과 양식 또는 안전관리자가 작성한 파일)을 올리거나 시스템에서 직접 입력합니다. 주관부서가 안전관리자 검토를 붙입니다.',
+            tasks: [{ t: '수시평가 등록하기', go: "RSKOCC && RSKOCC.openReasonGate && RSKOCC.openReasonGate()" },
+                    { t: '수시평가 양식 올리기·바꾸기(재난안전과)', go: "RSKOCC && RSKOCC.openFormAdmin && RSKOCC.openFormAdmin()" }],
             tour: 'OCCTOUR', reset: 'RSKOCC'
         },
         'rsk-imp': {
@@ -75,13 +76,13 @@
             tour: 'EDUTOUR', reset: 'EDUTOUR'
         },
         'edu-status': {
-            lead: '부서별·개인별 이수 상태를 봅니다. 정기교육은 채용일부터 6개월, 관리감독자는 지정일부터 12개월 단위로 셉니다. 2027년 1월 1일부터는 상반기(1~6월)·하반기(7~12월) 단위로 바뀝니다. 완료율이 낮은 부서를 눌러 미이수자 명단으로 바로 들어갑니다.',
+            lead: '부서별·개인별 이수 상태를 봅니다. 정기교육은 현업근로자는 채용일부터 6개월, 관리감독자는 해마다 1~12월로 셉니다. 현업근로자는 2027년 1월 1일부터 상반기(1~6월)·하반기(7~12월) 단위로 바뀝니다. 관리감독자는 집합교육과 우편교육 시간을 더합니다. 완료율이 낮은 부서를 눌러 미이수자 명단으로 바로 들어갑니다.',
             tasks: [{ t: '미달 부서만 보기', go: 'edu-status.html?short=1' }],
             tour: 'EDUTOUR', reset: 'EDUTOUR'
         },
         'edu-workers': {
-            lead: '현업근로자와 하는 업무(현업업무 — 고용노동부고시 제2020-62호 별표 1의 6가지)를 관리합니다. 이 명단이 안전보건교육 대상의 기준이고, 현업업무를 바꾸면 작업내용 변경 이력에 남습니다.',
-            tasks: [{ t: '업무 미지정만 보기', go: 'edu-workers.html?duty=none' }, { t: '작업내용 변경 이력', go: 'worker-change.html' }],
+            lead: '현업근로자와 하는 업무(현업업무 — 고용노동부고시 제2020-62호 별표 1의 6가지)를 관리합니다. 이 명단이 안전보건교육 대상의 기준이고, 담당 업무가 바뀌면 [수정]에서 현업업무를 바꿉니다 — 작업내용 변경 이력에 남고 기타교육 «작업내용 변경 시 교육» 대상자로 올라갑니다.',
+            tasks: [{ t: '현업업무 없는 사람 보기', go: 'edu-workers.html?duty=none' }, { t: '작업내용 변경 이력', go: 'worker-change.html' }],
             tour: 'EDUTOUR', reset: 'EDUTOUR'
         },
         'worker-change': {
@@ -91,7 +92,7 @@
         'edu-hire': { lead: '채용 시 교육 대상자와 이수 상태를 봅니다. 기준일은 채용일과 지정일 중 늦은 쪽입니다. 부서가 등록하면 끝나고, 재난안전과는 결과를 봅니다.', tasks: [], tour: 'EDUTOUR', reset: 'EDUTOUR' },
         'edu-etc':  { lead: '작업내용 변경 시·특별교육 등 그 밖의 법정 교육을 기록합니다. 부서가 등록하면 끝나고, 재난안전과는 결과를 봅니다.', tasks: [], tour: 'EDUTOUR', reset: 'EDUTOUR' },
         /* 관리감독자 3화면 · 교육 상세 — 종전에는 항목이 없어 헤더 [?] 가 뜨지 않았다(2026-11-16) */
-        'edu-sup': { lead: '관리감독자 정기교육입니다. 집합교육은 재난안전과가 등록하고, 교육이 끝나면 부서가 참석자 등록부를 올립니다.', tasks: [{ t: '이수 현황 보기', go: 'edu-status.html' }], tour: 'EDUTOUR', reset: 'EDUTOUR' },
+        'edu-sup': { lead: '관리감독자 정기교육입니다. 재난안전과가 사람을 골라 집합교육을 열고, 교육이 끝나면 [집합교육 이수증 등록]으로 이수증 파일과 참석자를 함께 올립니다. 우편교육 이수증은 본인이나 부서 담당자가 올리고 재난안전과 담당자가 대신 올릴 수 있습니다.', tasks: [{ t: '우편교육 이수증 등록', go: 'edu-sup.html?tab=mail' }, { t: '이수 현황 보기', go: 'edu-status.html?cat=SUPERVISOR' }], reset: 'EDUTOUR' },
         'edu-sup-hire': { lead: '관리감독자 채용 시 교육입니다. 기준일은 채용일과 지정일 중 늦은 쪽이고, 지정일이 없으면 판정하지 않습니다. 부서가 등록하면 끝나고, 재난안전과는 결과를 봅니다.', tasks: [], tour: 'EDUTOUR', reset: 'EDUTOUR' },
         'edu-sup-etc': { lead: '관리감독자의 작업내용 변경 시·특별교육을 기록합니다. 부서가 등록하면 끝나고, 재난안전과는 결과를 봅니다.', tasks: [], tour: 'EDUTOUR', reset: 'EDUTOUR' },
         /* 업무 관리(현행) — 2026-09-03 추가. 종전에는 도움말이 **은퇴 화면에만** 있어,
@@ -140,6 +141,35 @@
         },
         /* 이행점검·경영방침 게시 현황은 같은 스토어(DEPTCHK)라 되돌리기도 같은 함수다 — 확인 창이 둘 다 되돌아간다고 밝힌다 */
         'sbm-comply': { lead: '재난안전과가 반기 점검표를 배포하면 부서가 작성해 결과를 제출하고, 재난안전과가 검토한 뒤 반기 마감 보고를 온나라로 보냅니다.', tasks: [], reset: 'DEPTCHK' },
+        'sbm-survey': { lead: '재난안전과가 점검표 문항을 정해 배포하면 부서가 문항마다 이행·미이행·해당없음을 골라 제출하고, 재난안전과가 검토한 뒤 반기 마감 보고를 온나라로 보냅니다.', tasks: [{ t: '점검표 목록 보기', go: 'sbm-survey.html' }, { t: '내가 할 점검 확인하기', go: 'my-work.html?cat=comply' }], reset: 'SVY' },
+        /* 도급관리 — 2026-11-26 «이 메뉴를 어떻게 써야 하는지 모르겠다»(사용자). 역할마다 한 줄 순서로 */
+        'sbm-contract': {
+            lead: '공사 계약마다 <b>법정 의무 3가지</b>(산업안전보건관리비 계상 · 기술지도 계약 · 안전보건대장 작성)를 했는지 기록하는 곳입니다. 대상은 공사 금액으로 자동으로 정해지고, 그 공사의 <b>감독부서 담당자</b>가 «했음 / 안 함»만 고르면 됩니다.',
+            steps: [
+                '<b>감독부서 담당자</b> — 화면 맨 위 «지금 할 일»의 [확인 시작 →]을 누르면(알림·내 할일에서 와도 같습니다) 첫 공사 아래에 확인 패널이 펼쳐집니다. 항목마다 «했음 / 안 함»을 고르고 근거를 한 줄 남긴 뒤(선택) [저장하고 다음 공사 →]. 표의 [확인하기]로도 엽니다.',
+                '<b>e호조에 없는 계약</b>(민간위탁 협약 등)은 [＋ 사업 직접 등록]으로 넣습니다. 금액을 넣는 순간 어떤 의무가 걸리는지 알려 줍니다.',
+                '<b>재난안전과 담당자</b> — «지금 할 일» 순서대로: ① e호조 계약대장 올리기(반기 시작 전 · 매월) ② 감독부서 정리(줄 끝 [수정]으로 조직도 부서 지정) ③ 부서 확인 현황 보기. 알림·내 할일은 자동으로 갑니다.',
+                '<b>과장·군수</b> — «지금 할 일» 칸의 현황과 탭(확인 남음 · 안 함 · 모두 했음)으로 보고 [엑셀 내려받기]로 받습니다.'
+            ],
+            note: '세 항목이 걸리는지는 엑셀 값이 아니라 <b>시스템이 «구분(공사)»과 «계약금액»으로 계산</b>합니다. 첨부는 받지 않고, «안 함»은 기록으로 끝납니다(따로 조치를 요구하지 않습니다). 기술지도는 법이 정한 제외 공사(안전관리자 전담 선임 · 유해위험방지계획서 제출)면 «해당 없음»을 고르고 사유를 적습니다. 반기 도급 점검은 이 화면이 아니라 이행점검표의 도급 항목에서 합니다.',
+            /* 세 항목 설명 — 목록 위 안내 줄을 걷고 여기로 옮겼다(2026-11-26). 글은 원장의 ITEM_HELP 한 곳 */
+            extra: function () {
+                var C = global.DYCON; if (!C || !C.ITEM_HELP) return '';
+                var H = C.ITEM_HELP;
+                return '<h4 class="dy-help-h">세 항목</h4><div class="con-about-items">' + C.LEGAL.map(function (L) { var h = H[L.k] || {};
+                    return '<div class="con-about-item"><b>' + esc(L.act) + '</b>' +
+                        '<div><span class="con-about-k">걸리는 공사</span>' + esc(h.when || '') + '</div>' +
+                        '<div><span class="con-about-k">법이 요구</span>' + esc(h.law || '') + '</div>' +
+                        '<div><span class="con-about-k">«했음» 기준</span>' + esc(h.yes || '') + '</div>' +
+                        (h.exempt ? '<div><span class="con-about-k">«해당 없음»</span>법정 제외 — ' + esc(h.exempt) + ' · 사유를 적는다</div>' : '') +
+                        '<div class="con-pane-sub">' + esc(h.ref || '') + '</div></div>'; }).join('') + '</div>';
+            },
+            tasks: [
+                { t: '확인할 계약 보기', go: "PG.conTab && PG.conTab('확인 남음')" },
+                { t: '«안 함»으로 남긴 계약 보기', go: "PG.conTab && PG.conTab('안 함')" },
+                { t: '지금 목록을 엑셀로 받기', go: "PG.conExport && PG.conExport()" }
+            ]
+        },
         'sbm-policy': { lead: '안전보건 경영방침을 등록하고 부서별 게시 여부를 확인합니다.', tasks: [], reset: 'DEPTCHK' },
         'admin-law': { lead: '화면에 붙는 법령 근거를 관리합니다. 조문 원문은 법제처 수집 결과이므로 이 화면에서 고치지 않습니다.', tasks: [] },
         'admin-integration': { lead: '외부 시스템 연계 상태와, 아직 받지 못한 자료·규격을 봅니다.', tasks: [] }
@@ -212,6 +242,10 @@
         V().openModal('도움말 — ' + esc(title),
             '<div class="dy-help-sheet">' +
                 '<h4 class="dy-help-h">이 화면에서 하는 일</h4><p class="dy-help-lead">' + e.lead + '</p>' +
+                /* 역할마다 순서가 다른 화면은 단계 목록을 둔다(steps · note — 둘 다 선택) */
+                ((e.steps || []).length ? '<h4 class="dy-help-h">이렇게 씁니다</h4><ol class="dy-help-steps">' + e.steps.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ol>' : '') +
+                (e.note ? '<p class="dy-help-lead">' + e.note + '</p>' : '') +
+                (typeof e.extra === 'function' ? e.extra() : '') +
                 tasks + laws + reset +
             '</div>', foot, { chrome: true });
         markSeen(id);

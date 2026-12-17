@@ -47,11 +47,11 @@
         var head =
             '<div class="sub-tabs" style="margin-bottom:12px;">' +
                 '<button type="button" class="sub-tab' + (state.tab === 'group' ? ' active' : '') + '" onclick="EDUR.setTab(\'group\')">집합교육</button>' +
-                '<button type="button" class="sub-tab' + (state.tab === 'self'  ? ' active' : '') + '" onclick="EDUR.setTab(\'self\')">자체교육 (부서)</button>' +
+                '<button type="button" class="sub-tab' + (state.tab === 'self'  ? ' active' : '') + '" onclick="EDUR.setTab(\'self\')">' + (SUP_MODE ? '우편교육' + (EDUSUP.mailPending() ? ' <span class="chip-status chip-sm ' + DYV2.toneOf('우편교육 중') + '">이수증 ' + EDUSUP.mailPending() + '명</span>' : '') : '자체교육 (부서)') + '</button>' +
             '</div>';
         /* 관리·감독 계층에는 등록·수정 수단 대신 누가 하는지를 밝힌다(담당자에게는 '') */
-        var ro = global.DYROLE && global.DYROLE.readOnlyNote ? global.DYROLE.readOnlyNote('교육 등록·수정') : '';
-        state.mount.innerHTML = head + ro + (state.tab === 'group' ? renderGroup() : renderSelf());
+        var ro = SUP_MODE ? EDUSUP.roNote() : global.DYROLE && global.DYROLE.readOnlyNote ? global.DYROLE.readOnlyNote('교육 등록·수정') : '';
+        state.mount.innerHTML = (SUP_MODE ? EDUSUP.yearLine() : '') + head + ro + (state.tab === 'group' ? renderGroup() : SUP_MODE ? EDUSUP.mailTab() : renderSelf());
     }
     function setTab(t) { state.tab = t; render(); }
     /* 필터 — 검색어 입력 중에도 목록이 갱신되므로 rerender 로 포커스 보존 */
@@ -79,20 +79,21 @@
             if (state.year && String(c.date || '').slice(0, 4) !== state.year) return false;
             if (state.month && String(c.date || '').slice(5, 7) !== state.month) return false;
             if (tabKey === 'self' && state.dept && c.deptId !== state.dept) return false;
-            return EDUFILTER.match(state.q, [c.desc, c.instructor, c.place, E().deptName(c.deptId)]);
+            return EDUFILTER.match(state.q, [c.desc, SUP_MODE ? '' : c.instructor, c.place, E().deptName(c.deptId)]);  /* 관리감독자는 강사를 보이지 않으니 검색도 하지 않는다 */
         });
     }
     function filterFields(all, tabKey) {
         /* 상태는 화면에 보이는 칩과 같은 말로 거른다 — 저장값(진행 중·완료) 둘로는 «교육 전»·«등록부 받는 중»을 못 거른다.
            자체교육은 등록하면 끝이라 상태가 하나뿐이다 — 고를 것이 없는 조건은 두지 않는다(교육 공문 걷음, 2026-11-23) */
         var fields = [
-            { type: 'search', id: 'er-q', value: state.q, placeholder: '제목·강사·장소 검색', on: "EDUR.setF('q', this.value)" }
+            { type: 'search', id: 'er-q', value: state.q, placeholder: SUP_MODE ? '제목·장소 검색' : '제목·강사·장소 검색', on: "EDUR.setF('q', this.value)" }
         ];
         if (tabKey === 'group') fields.push({ type: 'select', id: 'er-st', value: state.st, label: '상태',
-              options: [['', '상태 전체'], ['UPCOMING', '교육 전'], ['ENROLL', '등록부 받는 중'], ['DONE', '완료']], on: "EDUR.setF('st', this.value)" });
+              options: [['', '상태 전체'], ['UPCOMING', '교육 전'], ['ENROLL', SUP_MODE ? '이수증 등록 전' : '등록부 받는 중'], ['DONE', '완료']], on: "EDUR.setF('st', this.value)" });
         fields = fields.concat([
             { type: 'select', id: 'er-year', value: state.year, label: '연도',
-              options: EDUFILTER.yearOptions(all.map(function (c) { return c.date; })), on: "EDUR.setF('year', this.value)" },
+              options: EDUFILTER.yearOptions(all.map(function (c) { return c.date; })), on: "EDUR.setF('year', this.value)" }
+        ]).concat(SUP_MODE ? [] : [   /* 관리감독자 집합교육은 한 해 몇 건이라 월 조건을 두지 않는다 */
             { type: 'select', id: 'er-month', value: state.month, label: '월',
               options: EDUFILTER.monthOptions(), on: "EDUR.setF('month', this.value)" }
         ]);
@@ -118,8 +119,8 @@
                 count: list.length, unit: '건', reset: 'EDUR.resetF()',
                 actions: canCreateGroup()
                     ? '<button type="button" class="btn btn-primary" data-tour="reg-create" onclick="EDUR.openCreate(\'group\')">＋ ' +
-                        (SUP_MODE ? '관리감독자 정기(집합) 등록' : '집합교육 등록') + '</button>'
-                    : '<span class="file-hint">집합교육은 재난안전과 담당자가 등록합니다</span>'
+                        '집합교육 등록</button>'
+                    : SUP_MODE ? '' : '<span class="file-hint">집합교육은 재난안전과 담당자가 등록합니다</span>'
             });
         var cards = list.length ? list.map(function (c) { return courseCard(c, 'group'); }).join('')
             : '<div class="edu-card"><div class="v2-empty">' +
@@ -150,19 +151,22 @@
         var stChip = tabKey !== 'group' ? (c.status === 'DONE' ? chip('완료') : chip('진행중'))
             : gs === 'CANCELLED' ? chip('취소', tone('반려'))
             : gs === 'DONE' ? chip('완료')
-            : gs === 'ENROLL' ? chip('등록부 받는 중', tone('진행중')) : chip('교육 전', tone('예정'));
+            : gs === 'ENROLL' ? chip(SUP_MODE ? '이수증 등록 전' : '등록부 받는 중', tone('진행중')) : chip('교육 전', tone('예정'));
         if (tabKey === 'self') stChip = '';
         var sessCnt = E().courseSessions(c).length;
         var enrolls = E().enrolls(c.id);
         var enrolledCnt = enrolls.reduce(function (n, e) { return n + (e.workerIds || []).length; }, 0);
         var enrolledDepts = enrolls.length;
+        /* 관리감독자 — 종료 전에는 고른 사람, 종료 뒤에는 참석한 사람 */
+        var supCnt = SUP_MODE ? (c.status === 'DONE' ? '참석 <b>' + enrolledCnt + '명</b>' : '선택 <b>' + E().supRoster(c).length + '명</b>') : '';
         var deptChip = c.deptId ? '<span class="chip-status chip-sm neutral">' + esc(E().deptName(c.deptId)) + '</span> ' : '';
         /* 집합교육은 상세화면(edu-reg-detail)으로 이동, 자체교육은 인라인 상세 모달 유지 */
         var detailHref = tabKey === 'group' ? 'edu-reg-detail.html?id=' + encodeURIComponent(c.id) : null;
         var actions = '';
         if (detailHref) {
             actions += groupActions(c, gs);
-            actions += '<a class="btn btn-primary btn-sm" href="' + detailHref + '">상세 →</a> ';
+            /* [상세 →]는 보조 버튼 — 채운 버튼은 지금 할 일(집합교육 이수증 등록 등) 하나만 둔다(2026-12-15 사용성 점검) */
+            actions += '<a class="btn btn-outline btn-sm" href="' + detailHref + '">상세 →</a> ';
         } else {
             /* 자체교육 — «등록 {사람} · {날짜}» · 그 부서 담당자에게만 [등록 취소](언제든, 묶음 전체 — 2026-11-23 D-1).
                [상세]·[수정]은 걷었다(2차 통화) */
@@ -177,12 +181,12 @@
             '<div class="edu-course-meta">' +
                 '<span>일시 <b>' + esc(E().courseDateTime(c)) + '</b></span>' +
                 '<span>시간 <b>' + c.hours + 'h</b>' + (sessCnt > 1 ? ' (' + sessCnt + '일 합계)' : '') + '</span>' +
-                '<span>강사 <b>' + esc(c.instructor || '-') + '</b></span>' +
+                (E().isSupGroup(c) ? '' : '<span>강사 <b>' + esc(c.instructor || '-') + '</b></span>') +
                 '<span>장소 <b>' + esc(c.place || '-') + '</b></span>' +
                 /* 자체교육은 늘 한 부서다 — «1개 부서»는 정보가 없다(C-7). 대상자 수만 */
                 (tabKey === 'self' ? '<span>대상자 <b>' + enrolledCnt + '명</b></span>'
-                    : '<span>등록 <b>' + enrolledDepts + '개 부서 · ' + enrolledCnt + '명</b></span>') +
-                (grpOpen ? '<span>' + (E().enrollOpen(c) ? '등록 기한 <b>' + esc(E().enrollDue(c)) + '</b>' : '등록부는 <b>' + esc(E().lastSessionDate(c).slice(5)) + '부터</b> · 등록 기한 ' + esc(E().enrollDue(c).slice(5))) + '</span>' : '') +
+                    : SUP_MODE ? '<span>' + supCnt + '</span>' + EDUSUP.mailLine(c) : '<span>등록 <b>' + enrolledDepts + '개 부서 · ' + enrolledCnt + '명</b></span>') +
+                (grpOpen && !SUP_MODE ? '<span>' + (E().enrollOpen(c) ? '등록 기한 <b>' + esc(E().enrollDue(c)) + '</b>' : '등록부는 <b>' + esc(E().lastSessionDate(c).slice(5)) + '부터</b> · 등록 기한 ' + esc(E().enrollDue(c).slice(5))) + '</span>' : '') +
             '</div>' +
         '</div>';
     }
@@ -199,9 +203,10 @@
         var href = 'edu-reg-detail.html?id=' + encodeURIComponent(c.id);
         if (gs !== 'ENROLL' && gs !== 'DONE') return '';
         if (E().isOwnerStaff() && E().isFlow2(c)) {
-            return c.trip ? chip('출장 보고 완료', tone('완료')) + ' '
-                : '<a class="btn btn-outline btn-sm" data-tour="edu-trip" href="' + href + '&trip=1">출장 결과 보고서 작성</a> ';
+            return (SUP_MODE ? EDUSUP.cardOwnerBtns(c) : '') + (c.trip ? chip('출장 보고 완료', tone('완료')) + ' '
+                : '<a class="btn btn-outline btn-sm" data-tour="edu-trip" href="' + href + '&trip=1">출장 결과 보고서 작성</a> ');
         }
+        if (SUP_MODE) return EDUSUP.cardOwnerBtns(c);
         if (!p || p.tier !== 'staff' && !E().canActOwnDept(p.deptId)) return '';
         if (E().courseTargetDepts(c).indexOf(p.deptId) === -1) return '';
         if (E().noAttendOf(c.id, p.deptId)) return chip('참석자 없음', 'neutral') + ' ';
@@ -244,15 +249,16 @@
 
     /* =============== 등록 · 수정 =============== */
     function openCreate(mode) {
+        if (SUP_MODE && mode !== 'group') { toast('관리감독자 정기교육에는 자체교육이 없습니다 — 우편교육은 이수증만 등록합니다.'); return; }
         if (mode === 'group' ? !canCreateGroup() : !E().canRegister()) { deny(mode === 'group' ? '' : E().defaultDeptId()); return; }
         F = {
             edit: null, mode: mode, kind: mode === 'group' ? groupKind() : selfKind(),
             /* 기본 부서는 로그인한 사람의 소속 — 목록 첫 부서를 기본으로 두면 남의 부서 명의로 저장된다 */
             deptId: mode === 'self' ? E().defaultDeptId() : '',
-            sessions: [EDUFORM.newSession({ end: SUP_MODE ? '18:00' : '17:00' })],
+            sessions: [EDUFORM.newSession(SUP_MODE ? { start: '09:30', end: '17:30' } : { end: '17:00' })],
             sIdx: 0,
             instructor: '', place: '', desc: '', files: [], photos: [],
-            workerIds: {}, enrollDays: 7
+            workerIds: {}, enrollDays: 7, targets: {}, canPick: true
         };
         renderCreate();
     }
@@ -274,8 +280,9 @@
             deptId: c.deptId || '', sessions: ss, sIdx: 0, legacyHours: c.hours,
             instructor: c.instructor || '', place: c.place || '', desc: c.desc || '',
             files: (c.files || []).slice(), photos: (c.photos || []).slice(), workerIds: {},
-            enrollDays: E().enrollDays(c)
+            enrollDays: E().enrollDays(c), targets: {}, canPick: c.status === 'OPEN'
         };
+        if (SUP_MODE) E().supRoster(c).forEach(function (id) { F.targets[id] = true; });
         renderCreate();
     }
     function renderCreate() {
@@ -284,23 +291,30 @@
                 ? '<div class="edu-modal-row"><label class="form-label">부서 <span style="color:var(--status-danger-fg)">*</span></label>' +
                     deptField('er-deptfield', F.deptId, 'EDUR.pickDept') + '</div>'
                 : '') +
-            EDUFORM.renderSessions(F, 'EDUR') +
-            '<div class="edu-modal-row"><label class="form-label" for="er-inst">강사</label>' +
-                '<input type="text" class="form-input" id="er-inst" value="' + esc(F.instructor) + '"></div>' +
-            '<div class="edu-modal-row"><label class="form-label" for="er-place">장소</label>' +
-                '<input type="text" class="form-input" id="er-place" value="' + esc(F.place) + '"></div>' +
-            /* «내용» → «제목»(2026-11-16 주무관 «이 내용을 제목으로 바꿔주세요») — 이 값이 카드·상세·공문의 교육 제목이다 */
+            /* «내용» → «제목»(2026-11-16 주무관 «이 내용을 제목으로 바꿔주세요») — 이 값이 카드·상세·공문의 교육 제목이다.
+               필수인 제목을 맨 앞에 둔다(2026-12-15 사용성 점검 — 강사 칸이 빠지자 장소가 첫 입력 칸이 됐다) */
             '<div class="edu-modal-row"><label class="form-label" for="er-desc">제목 <span style="color:var(--status-danger-fg)">*</span></label>' +
                 '<input type="text" class="form-input" id="er-desc" value="' + esc(F.desc) + '"></div>' +
+            EDUFORM.renderSessions(F, 'EDUR', { done: F.mode === 'self', simple: SUP_MODE }) +
+            /* 관리감독자 집합교육에는 강사 칸이 없다(2026-12-15 임영준 주무관 통화 — 강사가 서너 명이고 부서에는 필요 없다) */
+            (SUP_MODE && F.mode === 'group' ? '' :
+            '<div class="edu-modal-row"><label class="form-label" for="er-inst">강사</label>' +
+                '<input type="text" class="form-input" id="er-inst" value="' + esc(F.instructor) + '"' + (F.mode === 'self' ? EDUFORM.instructorAria(SUP_MODE, 'er-inst') : '') + '>' +
+                (F.mode === 'self' ? EDUFORM.instructorNote(SUP_MODE, 'er-inst') : '') + '</div>') +
+            '<div class="edu-modal-row"><label class="form-label" for="er-place">장소</label>' +
+                '<input type="text" class="form-input" id="er-place" value="' + esc(F.place) + '"></div>' +
             /* 집합교육 — 부서는 교육이 끝난 뒤 참석자 등록부를 올린다. 언제까지인지를 등록할 때 정한다(2026-11-12) */
-            (F.mode === 'group'
+            /* 관리감독자 — 이수증 등록 기한 칸은 두지 않는다(2026-12-01 사용자 지시). 기한은 그해 12월 31일 하나다 */
+            (SUP_MODE && F.mode === 'group'
+                ? (F.canPick ? EDUSUP.pickHtml(F) : '<div class="check-notice">참석자는 교육 상세의 <b>[이수증 · 참석 정정]</b>에서 고칩니다.</div>')
+                : F.mode === 'group'
                 ? '<div class="edu-modal-row"><label class="form-label" for="er-enrolldays">참석자 등록부 기한 <span style="color:var(--status-danger-fg)">*</span></label>' +
                     '<div style="display:flex;align-items:center;gap:8px;">마지막 회차가 끝난 뒤 ' +
                     '<input type="number" class="form-input" id="er-enrolldays" min="1" max="30" value="' + esc(F.enrollDays) + '" style="width:90px;"> 일 안에</div>' +
                     '<p class="file-hint">부서는 교육이 끝난 날부터 참석자·실제 참석시간·서명부 스캔을 올립니다. 기한이 지나도 받고, 종료 뒤에도 [＋ 등록부 추가]로 받습니다.</p></div>'
                 : '') +
             /* 첨부 — 집합은 [참석자 명단·교육 자료] 2칸, 자체는 [교육일지 및 교육사진 등] 1칸 (2026-07-30 회의) */
-            EDUFORM.renderAttach(F, 'EDUR', F.mode === 'group' ? 'group' : 'done') +
+            EDUFORM.renderAttach(F, 'EDUR', F.mode === 'group' ? (SUP_MODE ? 'supgroup' : 'group') : 'done') +
             (F.mode === 'group'
                 ? ''
                 : (F.edit
@@ -315,11 +329,13 @@
         var foot = '<button type="button" class="btn btn-secondary" onclick="DYV2.closeModal()">취소</button>' +
             '<button type="button" class="btn btn-primary" onclick="EDUR.doCreate()">' +
                 '저장' + '</button>';
+        var sc = SUP_MODE ? (document.querySelector('#v2-modal .modal-body') || {}).scrollTop || 0 : 0;
         V().openModal(title, body, foot);
+        if (sc) document.querySelector('#v2-modal .modal-body').scrollTop = sc;
     }
     /* 회차 탭 위임 래퍼 — 변경 전 captureCreate 로 입력 보존, 변경 후 재렌더 */
     function sessTab(i) { captureCreate(); F.sIdx = i; renderCreate(); }
-    function sessAdd() { captureCreate(); if (!EDUFORM.sessAdd(F)) toast('교육 일자는 최대 ' + EDUFORM.MAX_SESSIONS + '일까지 추가할 수 있습니다.'); renderCreate(); }
+    function sessAdd() { captureCreate(); if (!EDUFORM.sessAdd(F, F.mode === 'self')) toast('교육 일자는 최대 ' + EDUFORM.MAX_SESSIONS + '일까지 추가할 수 있습니다.'); renderCreate(); }
     function sessDel(i) { captureCreate(); EDUFORM.sessDel(F, i); renderCreate(); }
     function sessSync() { captureCreate(); renderCreate(); }
     /* 첨부·사진 위임 래퍼 */
@@ -335,7 +351,7 @@
             return '<label class="edu-tg-member"><input type="checkbox"' + ck +
                 ' onchange="EDUR.toggleTarget(\'' + w.id + '\', this.checked)">' +
                 '<span>' + esc(w.name) + '</span>' +
-                '<span style="color:var(--text-gray);font-size:var(--fs-12);">' + esc(E().catLabel(w.category)) + '</span>' +
+                '<span style="color:var(--text-gray);font-size:var(--fs-12);">' + esc(E().workLabel(w)) + '</span>' +
             '</label>';
         }).join('') : '<div style="color:var(--text-gray);font-size:var(--fs-12);padding:8px;">이 부서에 대상자가 없습니다.</div>';
         return '<div class="edu-modal-row"><label class="form-label">교육 대상자 <span style="color:var(--status-danger-fg)">*</span> ' +
@@ -375,8 +391,11 @@
             return;
         }
         if (!F.desc) { toast('교육 제목을 입력하세요.'); return; }
-        if (F.mode === 'group' && !(+F.enrollDays >= 1 && +F.enrollDays <= 30)) { toast('참석자 등록부 기한을 1~30일로 정하세요.'); return; }
-        var pr = EDUFORM.sessionPayload(F);
+        if (SUP_MODE && F.mode !== 'group') { toast('관리감독자 정기교육에는 자체교육이 없습니다.'); return; }
+        var supIds = SUP_MODE ? Object.keys(F.targets || {}).filter(function (k) { return F.targets[k]; }) : null;
+        if (SUP_MODE && F.canPick) { var tw = E().supTargetsIssue(supIds); if (tw) { toast(tw); return; } }
+        if (F.mode === 'group' && !SUP_MODE && !(+F.enrollDays >= 1 && +F.enrollDays <= 30)) { toast('참석자 등록부 기한을 1~30일로 정하세요.'); return; }
+        var pr = EDUFORM.sessionPayload(F, F.mode === 'self');
         if (!pr.ok) { F.sIdx = pr.badIdx; renderCreate(); toast(pr.msg); return; }
         var S = pr.payload;
         /* 수정 저장 — 대상자·신청 내역은 건드리지 않고 교육 정보만 갱신 */
@@ -392,6 +411,10 @@
                «교육 전» 교육에 등록부가 붙는다(등록부는 교육이 끝난 뒤에만 받는다) */
             var moveWhy = dateMoveIssue(before, S.sessions);
             if (moveWhy) { toast(moveWhy); return; }
+            /* 이수증이 붙은 교육의 일자를 바꾸면 우편교육 순서·연도가 틀어진다 */
+            if (SUP_MODE && (E().supCerts({ courseId: F.edit }).length || (before.groupCert && before.groupCert.file)) && prevDate !== S.date) { toast('이수증이 등록된 교육은 교육일을 바꾸지 않습니다.'); return; }
+            if (SUP_MODE && before.status === 'DONE' && String(prevDate).slice(0, 4) !== String(S.date).slice(0, 4)) { toast('종료한 교육은 다른 해로 옮기지 않습니다.'); return; }
+            var oldT = SUP_MODE ? E().supRoster(before) : [];
             /* 진행 중인 집합교육의 일시·장소를 바꾸면 대상 부서에 «변경 안내» 알림이 간다(공문 없음 — 2026-11-23) */
             var needChange = E().isGroupCourse(before) && E().isFlow2(before) && before.status === 'OPEN' &&
                 (sessChanged || (before.place || '') !== F.place);
@@ -409,6 +432,7 @@
                 instructor: F.instructor, place: F.place, desc: F.desc, files: F.files, photos: F.photos,
                 enrollDays: F.mode === 'group' ? +F.enrollDays : undefined
             });
+            if (SUP_MODE && F.canPick && before.status === 'OPEN') saveTargets(F.edit, oldT, supIds);
             /* 회차를 고치면 시간이 자동으로 바뀐다 — 이미 쌓인 이수기록도 함께 맞춰야
              * 카드의 교육시간과 이수현황 인정시간이 어긋나지 않는다. */
             /* 회차(시간·일자)를 바꾸지 않은 수정(강사·장소·내용·첨부)은 이수기록을 건드리지 않는다 */
@@ -450,15 +474,31 @@
                 kind: F.kind, date: S.date, time: S.time, endTime: S.endTime,
                 sessions: S.sessions, hours: S.hours,
                 instructor: F.instructor, place: F.place, desc: F.desc, files: F.files, photos: F.photos,
-                status: 'OPEN', createdBy: '재난안전과', enrollDays: +F.enrollDays
+                status: 'OPEN', createdBy: '재난안전과', enrollDays: +F.enrollDays, targets: supIds || undefined
             });
+            if (!gc) { toast('교육을 저장하지 못했습니다.'); return; }
             /* 등록하는 순간 대상 부서에 보이고 예정 안내 알림이 간다(교육 공문 걷음, 2026-11-23 — 11-13 방식) */
             var notified = E().notifyUpcoming(gc.id);
             tourEvt('created');
             V().closeModal();
-            toast('집합교육을 등록했습니다' + (notified ? ' — 대상 부서 ' + notified + '곳에 예정 안내를 보냈습니다' : ''));
+            toast('집합교육을 등록했습니다' + (supIds ? ' · ' + supIds.length + '명' : '') + (notified ? ' — 대상 부서 ' + notified + '곳에 예정 안내를 보냈습니다' : ''));
         }
         render();
+    }
+
+    /* 관리감독자 — 고른 사람을 바꾸면 들어오고 빠진 부서에만 알린다 */
+    function saveTargets(id, oldIds, newIds) {
+        var c = E().courseOf(id); if (!c) return;
+        E().updateCourse(id, { supFlow: 2, targets: newIds });
+        var tell = function (ids, head) {
+            var seen = {};
+            ids.forEach(function (w) {
+                var d = (E().workerOf(w) || {}).deptId; if (!d || seen[d]) return; seen[d] = 1;
+                try { global.DYLayout.ntfPush({ cat: 'edu', catLabel: '교육', toDept: d, title: head + ' — ' + c.desc + ' · ' + E().personLabel(w), href: 'edu-reg-detail.html?id=' + encodeURIComponent(id), work: 'my-work.html', basis: 'osh-29' }); } catch (e) {}
+            });
+        };
+        tell(newIds.filter(function (x) { return oldIds.indexOf(x) === -1; }), '집합교육 예정 안내');
+        tell(oldIds.filter(function (x) { return newIds.indexOf(x) === -1; }), '집합교육 대상에서 빠졌습니다');
     }
 
     /* =============== 참석자 등록부 등록 =============== */
@@ -483,7 +523,7 @@
             return '<label class="edu-tg-member"><input type="checkbox"' + ck +
                 ' onchange="EDUR.applyToggle(\'' + w.id + '\', this.checked)">' +
                 '<span>' + esc(w.name) + '</span>' +
-                '<span style="color:var(--text-gray);font-size:var(--fs-12);">' + esc(E().catLabel(w.category)) + '</span>' +
+                '<span style="color:var(--text-gray);font-size:var(--fs-12);">' + esc(E().workLabel(w)) + '</span>' +
             '</label>';
         }).join('') : '<div style="color:var(--text-gray);font-size:var(--fs-12);padding:8px;">이 부서에 대상자가 없습니다.</div>';
 
@@ -623,6 +663,7 @@
         if (c.status !== 'OPEN') return '종료한 교육은 지우지 않습니다.';
         if (E().enrolls(c.id).length) return '부서가 참석자 등록부를 올린 교육은 지우지 않습니다 — 부서 기록이 함께 사라집니다.';
         if (E().isGroupCourse(c) && E().courseTargetDepts(c).some(function (dp) { return E().noAttendOf(c.id, dp); })) return '«참석자 없음»으로 끝낸 부서가 있는 교육은 지우지 않습니다 — 부서 기록이 함께 사라집니다.';
+        if (E().supCerts({ courseId: c.id }).length || (c.groupCert && c.groupCert.file)) return '이수증이 등록된 교육은 지우지 않습니다.';
         if (c.trip || (c.signSheet && c.signSheet.file)) return '출장 결과 보고서나 서명부를 올린 교육은 지우지 않습니다.';
         return '';
     }
@@ -655,7 +696,7 @@
             '<div style="font-size:var(--fs-13);margin-bottom:10px;">' +
                 '<div style="font-weight:var(--fw-bold);">' + esc(c.desc) + '</div>' +
                 '<div style="color:var(--text-gray);margin-top:4px;">' +
-                    '일정 ' + esc(E().courseDateTime(c)) + ' · ' + c.hours + 'h · 강사 ' + esc(c.instructor || '-') + ' · 장소 ' + esc(c.place || '-') +
+                    '일정 ' + esc(E().courseDateTime(c)) + ' · ' + c.hours + 'h' + (E().isSupGroup(c) ? '' : ' · 강사 ' + esc(c.instructor || '-')) + ' · 장소 ' + esc(c.place || '-') +
                 '</div>' +
                 ((c.files && c.files.length) ? '<div style="font-size:var(--fs-12);margin-top:6px;">' + EDUFORM.fileLinks(c.files) + '</div>' : '') +
                 ((c.photos && c.photos.length) ? '<div style="font-size:var(--fs-12);margin-top:4px;">교육 사진 ' + c.photos.length + '장 · ' + EDUFORM.fileLinks(c.photos, '📷') + '</div>' : '') +
@@ -677,6 +718,7 @@
         /* ?tab=self — 자체교육 탭으로 바로 연다(내 할일 «재촉» 카드의 [자체교육 진행]) */
         var qt = new URLSearchParams(location.search).get('tab');
         if (qt === 'self' || qt === 'group') state.tab = qt;
+        if (SUP_MODE) { if (qt === 'mail') state.tab = 'self'; EDUSUP.init(render); }
         render();
     }
     global.EDUR = {

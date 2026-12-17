@@ -135,7 +135,7 @@
 </head>
 <body data-dy-page="my-work"
       data-page-title="내 할일"
-      data-page-subtitle="전 업무 통합 할일 — 결재·위험·개선·점검·의견·이행·도급·평가">
+      data-page-subtitle="전 업무 통합 할일 — 결재·위험·개선·점검·의견·이행·도급·평가·교육">
     <main>
         <!-- 화면 안내 — 접기 가능(DYV2.notice). 실측상 이 문구가 화면 글자수의 26% 를
              차지해 첫 데이터까지의 거리를 늘렸다. 첫 방문엔 펼침, 닫으면 기억한다. -->
@@ -165,6 +165,9 @@
     <script src="./js/doc-progress.js"></script>
     <script src="./js/adm-perm.js"></script><!-- DYADM.deptContacts: 이행점검 할 일 받는 사람(지정 담당자) -->
     <script src="./js/dept-check.js"></script><!-- 이행점검 완료 파생 원본 (DYWORK.doneProbe) -->
+    <script src="./js/contract-ledger.js"></script><!-- DYCON: 도급 법정 의무 확인 할 일(deptTodo·ownerTodo) — 2026-11-26 -->
+    <script src="./js/survey-templates.js"></script><!-- DYSVT·DYSV: 온라인 이행점검 할 일 -->
+    <script src="./js/survey-data.js"></script>
     <script src="./js/work-catalog.js"></script><!-- 업무 카탈로그 (DYWORKT) -->
     <script src="./js/work-data.js"></script><!-- 발행 엔진 (DYWORK) -->
     <script src="./js/work-assign.js"></script><!-- 배정 패널 (WKASSIGN, work-dept 와 공유) -->

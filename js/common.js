@@ -315,6 +315,7 @@
            '미제출'은 아래 업무 자동발행 구획에 이미 danger 로 있다. 회차 상태도 함께 둔다. */
         '미등록': 'warning', '대상 아님': 'neutral', '확인 대기': 'info', '보완 요청': 'warning', '확인 완료': 'success',
         '전 항목 이행': 'success', '일부 미이행': 'danger', '지연 제출': 'warning',
+        '작성 중': 'purple', '작성 완료': 'success', '진행 중': 'info',   /* 온라인 이행점검(2026-12-01) */
         '배포 전': 'neutral', '기한 경과': 'warning', '마감 보고됨': 'info',
         '지연': 'warning', '기한 지남': 'warning', '보완필요': 'warning', '보완 필요': 'warning', '주의': 'warning',
         '기한초과': 'danger', '기한 초과': 'danger', '부적합': 'danger', '반려': 'danger',
@@ -325,6 +326,7 @@
            «원문 확인 필요» 열 — 판정이 바뀔 수 있는 확인 대상이라 warning. */
         '사유 미발생': 'info', '대상 미발생': 'info', '산출 불가': 'neutral', '원문 확인': 'warning',
         /* 안전보건교육 (edu-*) — 이수 상태·명단 출처 */
+        '집합교육 전': 'neutral', '집합 시간 부족': 'warning', '우편교육 중': 'info', '이수증 등록 전': 'warning',   /* 관리감독자 정기교육(2026-12-01) */
         '미이수': 'neutral', '정상 이수': 'success', '지연 이수': 'warning',
         '인사연동': 'info', '직접등록': 'neutral', '엑셀업로드': 'purple',
         /* 온나라 결재 상태 (미상신→결재중→결재완료 / 반려) — 경영방침 · 점검표 등이 쓴다(교육 공문은 2026-11-23 걷음) */
@@ -355,7 +357,7 @@
          * 구분해야 부서장이 놓치지 않는다. '접수'(info)는 원자료 문서구분 어휘로
          * 예약돼 있어 재사용하지 않고 '제출'을 따로 둔다. */
         '미배정': 'warning', '미배정 지연': 'danger', '미제출': 'danger',
-        '제출': 'info', '반송': 'warning', '후보': 'purple', '종결': 'success', '취소': 'neutral',
+        '제출': 'info', '반송': 'warning', '기안 삭제': 'neutral', '후보': 'purple', '종결': 'success', '취소': 'neutral',
         /* 업무문서 (docs-exec·docs-preset) — 문서 출처 4종.
          * 판정이 아니라 **분류**라서 색은 구분용이다(명단 출처 '인사연동/직접등록/
          * 엑셀업로드' 와 같은 용법). 라벨을 항상 함께 쓴다. */
@@ -430,6 +432,9 @@
         /* 용역 보고서 — 정기 위험성평가의 용역 통합 보고서 칸만 쓴다(2026-11-10). 외부 용역 보고서가
            수백 쪽이라 20MB 를 넘는다(2026 보고서 755쪽 · 24MB). 형식·개수는 일반 증빙과 같고 용량만 다르다. */
         report: { formats: FILE_LIMITS.formats, extensions: FILE_LIMITS.extensions, maxMB: 30, maxCount: FILE_LIMITS.maxCount },
+        /* 수시 위험성평가 양식 — 재난안전과 현행 양식 · 부서 작성본 두 칸만 쓴다(2026-12-15 확정).
+           한 건에 양식 한 벌이라 1개만 받는다. 형식·용량은 일반 증빙과 같다. */
+        occform: { formats: FILE_LIMITS.formats, extensions: FILE_LIMITS.extensions, maxMB: FILE_LIMITS.maxMB, maxCount: 1 },
     };
     function limitsOf(profile) { return FILE_PROFILES[profile] || FILE_LIMITS; }
     /* 업로드 영역 하단에 붙이는 안내 문구 HTML — profile 을 주지 않으면 일반 증빙 */
@@ -485,6 +490,7 @@
         if (bad.length) toast('첨부할 수 없는 파일 ' + bad.length + '건 — ' + bad[0]);
         if (!ok.length) return;
         const use = multiple ? ok.slice(0, L.maxCount) : ok.slice(0, 1);
+        use.dropped = multiple ? ok.length - use.length : 0;   /* 한 번에 고른 것 중 개수를 넘어 뺀 수 — 소비처가 안내한다 */
         const fn = _resolveFn(path);
         if (typeof fn !== 'function') return;
         /* 이미지면 썸네일을 만들어 붙인 뒤 넘긴다 — 소비처가 각자 캔버스를 돌리면
@@ -691,12 +697,19 @@
             t = document.createElement('div');
             t.id = 'toast';
             t.className = 'toast';
+            /* 화면 낭독기가 읽게 — 초점은 옮기지 않는다(2026-11-26 사용성 점검) */
+            t.setAttribute('role', 'status');
+            t.setAttribute('aria-live', 'polite');
             document.body.appendChild(t);
         }
+        if (!t.hasAttribute('role')) { t.setAttribute('role', 'status'); t.setAttribute('aria-live', 'polite'); }   /* 페이지에 미리 있는 자리도 */
         t.textContent = msg;
         t.classList.add('show');
         clearTimeout(window.__toastTimer);
-        window.__toastTimer = setTimeout(() => t.classList.remove('show'), 1800);
+        /* 읽을 시간 — 글자 수에 비례(최소 2.6초 · 최대 7초). 종전 1.8초 고정이면 «저장했습니다 — … · 다음 공사: …» 같은
+           긴 안내를 끝까지 읽기 전에 사라졌다(2026-11-26 사용성 점검) */
+        const ms = Math.min(7000, Math.max(2600, 600 + String(msg || '').length * 70));
+        window.__toastTimer = setTimeout(() => t.classList.remove('show'), ms);
     }
 
     /* ── 문서 카드 클릭 공통 액션 ──
@@ -786,6 +799,9 @@
        종전에는 rsk-list.js·tour-core.js 가 같은 함수를 각자 갖고 있었다. */
     function josa(word, withJong, withoutJong) {
         var t = String(word == null ? '' : word).trim();
+        /* 끝의 괄호 덧말은 건너뛴다 — «사후관리 조치 기록(§210)을»(2026-12-15). 조사는 괄호 앞 낱말에 맞춘다 */
+        var bare = t.replace(/\s*[(（][^()（）]*[)）]$/, '');
+        if (bare) t = bare;
         if (!t) return withJong;
         var c = t.charCodeAt(t.length - 1);
         var has;

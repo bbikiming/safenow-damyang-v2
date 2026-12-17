@@ -2008,10 +2008,13 @@
         'sbm-org':           ['cse-4-2', 'cse-4-5', 'cse-4-6', 'osh-15', 'osh-16', 'osh-17', 'osh-18'],
         'sbm-workenv':       ['osh-125', 'oshr-190'],
         'sbm-health':        ['osh-129', 'oshr-197'],
-        /* 도급관리 — 법률 축(중처법 §5)이 빠져 있었다. 시행령 §4 9호는 §5가 정한
-         * 확보의무의 구체 기준이다 (재검토 2026-07-30) */
-        'sbm-contract':      ['csa-5', 'cse-4-9', 'osh-63', 'osh-64'],
+        /* 도급관리 — 2026-11-25 «법정 의무 이행 현황표»로 바꾸며 근거를 화면이 실제로 하는 일에 맞췄다(검증 6문 #6).
+         * 화면이 하는 일 = 건설공사 발주자 의무 3가지의 이행 여부 기록: 안전보건대장(§67) · 산업안전보건관리비 계상(§72) ·
+         * 기술지도(§73). 종전 4개(중처법 §5 · 시행령 §4 9호 · 산안법 §63 · §64)는 반기 도급 점검·도급인 안전조치를
+         * 대는 조문인데 그 단계는 노무사 협의 전까지 화면에서 걷었다 — 반기 점검의 도급 항목으로 옮기거나 되살릴 때 다시 붙인다. */
+        'sbm-contract':      ['osh-67', 'osh-72', 'osh-73'],
         'sbm-comply':        ['csa-4', 'cse-5', 'csa-9', 'cse-11'],
+        'sbm-survey':        ['csa-4', 'cse-5', 'csa-9', 'cse-11'],
 
         /* 안전보건교육 — 교육 시간·과정 기준은 시행규칙 별표4가 정한다.
          * 기타교육 2화면은 **특별교육**을 등록받으므로 대상 작업을 정하는
@@ -2529,7 +2532,7 @@
         'sbm-policy': ['menu.html?m=policy'], 'sbm-org': ['menu.html?m=org'],
         'sbm-workenv': ['work-env.html', 'work-env-detail.html'],
         'sbm-health': ['health-exam.html', 'health-exam-detail.html'],
-        'sbm-contract': ['menu.html?m=contract'], 'sbm-comply': ['menu.html?m=comply'],
+        'sbm-contract': ['menu.html?m=contract'], 'sbm-comply': ['menu.html?m=comply'], 'sbm-survey': ['sbm-survey.html'],
         'edu-reg': ['edu-reg.html', 'edu-reg-detail.html'], 'edu-hire': ['edu-hire.html'],
         'edu-etc': ['edu-etc.html'], 'edu-sup': ['edu-sup.html'], 'edu-sup-etc': ['edu-sup-etc.html'],
         'edu-status': ['edu-status.html'], 'edu-workers': ['edu-workers.html'], 'worker-change': ['worker-change.html'],

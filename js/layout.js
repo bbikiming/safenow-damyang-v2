@@ -453,6 +453,14 @@
     }
     /* 고정 예시도 받는 부서를 본다 — 부서 업무 알림이 다른 부서 사람에게 보이면 조회 범위 위반이다(§12) */
     function ntfItems() { return ntfDynAll().filter(ntfForMe).concat(NTF_ITEMS.filter(ntfForMe)); }
+    /* 보낸 알림 거두기 — 반입을 되돌리면 그 반입이 보낸 «확인 요청»도 사라져야 한다(없는 할 일을 가리키는 알림이 남는다) */
+    function ntfRemove(ids) {
+        if (!ids || !ids.length) return 0;
+        const all = ntfDynAll(), keep = all.filter(n => ids.indexOf(n.id) < 0);
+        try { sessionStorage.setItem(NTF_DYN_KEY, JSON.stringify(keep)); } catch (e) {}
+        ntfSyncBadge(); ntfRenderList();
+        return all.length - keep.length;
+    }
     function ntfPush(o) {
         const all = ntfDynAll();
         const t = new Date();
@@ -531,6 +539,7 @@
             '<div class="dy-ntf-item-body">' +
                 '<div class="dy-ntf-item-head"><span class="dy-ntf-item-cat ' + n.cat + '">' + n.catLabel + '</span></div>' +
                 '<div class="dy-ntf-item-title">' + ntfTitle(n) + '</div>' +
+                (n.dyn && n.desc ? '<div class="dy-ntf-item-desc">' + String(n.desc).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]) + '</div>' : '') +
                 basisLine +
                 workLink +
                 '<div class="dy-ntf-item-time">' + n.time + '</div>' +
@@ -664,6 +673,7 @@
             { id: 'sbm-policy',   section: '중대산업·시민재해 계획',        label: '경영방침', icon: 'shield', href: 'menu.html?m=policy', screen: 'SFR-005' },
             { id: 'sbm-org',      section: '중대산업·시민재해 계획',        label: '조직',     icon: 'users',  href: 'menu.html?m=org',    screen: 'SFR-006·010' },
             { id: 'sbm-comply',   section: '중대산업·시민재해 의무 이행점검', label: '이행점검', icon: 'check',  href: 'menu.html?m=comply', screen: 'SFR-014' },
+            { id: 'sbm-survey',   section: '중대산업·시민재해 의무 이행점검', label: '온라인 이행점검', icon: 'check', href: 'sbm-survey.html', screen: 'SFR-014' },
             /* 직속 (section 없음) */
             { id: 'sbm-contract', label: '도급관리', icon: 'building', href: 'menu.html?m=contract', screen: 'SFR-013' },
         ]},
@@ -701,8 +711,9 @@
             { id: 'edu-hire',     section: '현업근로자',    label: '채용시교육',      icon: 'user',  href: 'edu-hire.html',     screen: 'EDU-HIRE / SFR-008·004' },
             { id: 'edu-etc',      section: '현업근로자',    label: '기타 교육',       icon: 'user',  href: 'edu-etc.html',      screen: 'EDU-ETC / SFR-008·004' },
             { id: 'edu-sup',      section: '관리감독자',    label: '정기교육',        icon: 'user',  href: 'edu-sup.html',      screen: 'EDU-SUP / SFR-008·004' },
-            { id: 'edu-sup-hire', section: '관리감독자',    label: '채용시교육',      icon: 'user',  href: 'edu-sup-hire.html', screen: 'EDU-SUP-HIRE / SFR-008·004' },
-            { id: 'edu-sup-etc',  section: '관리감독자',    label: '기타 교육',       icon: 'user',  href: 'edu-sup-etc.html',  screen: 'EDU-SUP-ETC / SFR-008·004' },
+            /* 관리감독자 채용시·기타 교육 — 담양군 요청으로 우선 숨김(2026-12-01). 기록·판정은 그대로, 다시 켜려면 hidden 만 지운다 */
+            { id: 'edu-sup-hire', section: '관리감독자',    label: '채용시교육',      icon: 'user',  href: 'edu-sup-hire.html', screen: 'EDU-SUP-HIRE / SFR-008·004', hidden: true },
+            { id: 'edu-sup-etc',  section: '관리감독자',    label: '기타 교육',       icon: 'user',  href: 'edu-sup-etc.html',  screen: 'EDU-SUP-ETC / SFR-008·004', hidden: true },
             { id: 'edu-status',   section: '교육 현황·관리', label: '이수현황',        icon: 'chart', href: 'edu-status.html',   screen: 'EDU-STATUS / SFR-008·004' },
             /* 결재 이력 — 교육 공문을 걷어(2026-11-23) 메뉴에서 뺐다. 주소로는 열린다(은퇴 안내). 되살리지 말 것 */
             { id: 'edu-approval', section: '교육 현황·관리', label: '결재 이력',       icon: 'file',  href: 'edu-approval.html', screen: 'EDU-APV-LOG', hidden: true },
@@ -1625,6 +1636,7 @@
         _ntfFilter: ntfSetFilter,
         _ntfReadAll: ntfMarkAllRead,
         ntfPush: ntfPush,
+        ntfRemove: ntfRemove,
         _ntfRead: ntfMarkRead,
     };
 

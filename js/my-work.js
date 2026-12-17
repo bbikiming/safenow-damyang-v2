@@ -124,14 +124,10 @@
                걷었고, 반기 마감은 배포 기록에서 만드는 카드 10(«반기 마감 · 군수 보고»)이 맡는다. */
             /* C-02 «안전보건교육 3분기 실시 결과 정리»는 2026-11-17 에 걷었다 — 분기 실시 결과 보고를 2차 통화(11-16)로
                걷었고, 교육 할 일은 DYEDU.deptTodos 만 낸다(§4). 예시 카드가 없는 일을 «지연»으로 세고 있었다. */
-            /* 도급 — 파일 첨부형 (점검표 첨부로 완료) */
-            { id: 'K-01', cat: 'contract',   title: '도급사업 안전보건 점검표 제출 (군도 5호선)',
-              sub: '현장 점검표(서명본)를 첨부하면 완료됩니다',
-              due: '2026-11-17', dept: 'construct', dept_label: '건설과',
-              atype: 'attach', href: 'menu.html?m=contract', destLabel: '도급관리' },
-            { id: 'K-02', cat: 'contract',   title: '용역계약 재해예방 조치 검토',
-              due: '2026-11-24', dept: 'acct', dept_label: '회계과',
-              atype: 'menu', href: 'menu.html?m=contract', action: '검토하러 가기', destLabel: '도급관리' },
+            /* 도급 K-01 «도급사업 안전보건 점검표 제출»·K-02 «용역계약 재해예방 조치 검토»는 2026-11-26 에 걷었다 —
+               11-20 팀장 보고(«점검표 작성 이거 평가 확인 이런 것도 다 빼버리고»)로 도급관리 목록이 법정 3항목
+               «했음/안 함» 확인만 남겼고 두 카드가 가리키던 점검·검토 단계는 화면에 없다. 도급 할 일은 예시 카드가 아니라
+               원장 판정(DYCON.deptTodo·ownerTodo)으로 collectItems 가 낸다(기획-도급관리-할일·알림-레거시정리-20261126 §3). */
             /* 평가 */
             { id: 'E-01', cat: 'eval',       title: '2026년 하반기 인력평가 응답 (안전보건관리책임자)',
               due: '2026-11-30', dept: 'safety', dept_label: '재난안전과',
@@ -184,7 +180,7 @@
                     /* 끝난 평가는 할 일이 아니다 — 다만 **제출한 기록**은 완료한 업무 탭에
                        남아야 한다. 끝났다고 지우면 소명할 자료가 사라진다. */
                     if (closed && !dp.reportFile) return;
-                    /* 조치 입력 할 일(반영안 ⑦) — 조치 요청 공문을 받은 순간 생기고 «입력 완료»로 끝난다.
+                    /* 조치 입력 할 일(반영안 ⑦) — 조치 요청을 받은 순간 생기고 «입력 완료»로 끝난다.
                        조치 완료(사진)는 개선조치 건마다 따로 할 일로 뜬다(아래 개선조치 축). */
                     if (dp.request && !closed) {
                         var nIn = D().improvementsFor(a.id, dp.deptId).length;
@@ -197,7 +193,7 @@
                             due: dp.dueDate || '',
                             status: dp.inputDone ? 'DONE' : 'IN_PROGRESS',
                             dept: dp.deptId, dept_label: D().deptName(dp.deptId),
-                            href: 'rsk-list.html?year=' + a.year + '&dept=' + encodeURIComponent(dp.deptId),
+                            href: D().asmtHref(a, '&dept=' + encodeURIComponent(dp.deptId)),
                             atype: 'menu', action: '작성하러 가기', destLabel: '정기 위험성평가',
                             doneDate: dp.inputDone ? dp.inputDone.at : '', doneBy: dp.inputDone ? (dp.inputDone.by || '') : '',
                             doneText: dp.inputDone ? '입력 완료 · ' + (dp.inputDone.count ? dp.inputDone.count + '건' : '조치 대상 없음') : '',
@@ -207,7 +203,7 @@
                             fresh: !dp.inputDone && !!dp.request.at && daysBetween(dp.request.at) != null && daysBetween(dp.request.at) >= -7
                         });
                     }
-                    /* 설문조사표 제출은 요청 공문을 받은 뒤에 할 일이 된다(반영안 ③) — 공문 전에는 부서가 받은 것이 없다 */
+                    /* 설문조사표 제출은 요청을 받은 뒤에 할 일이 된다(반영안 ③) — 요청 전에는 부서가 받은 것이 없다 */
                     if (!(D().surveyRequested && D().surveyRequested(a)) && !dp.reportFile) return;
                     /* 보고서가 등록되면 제출은 마감된다 — 내지 못한 부서에 제출 할 일을 남기면 눌러도 거절되는 할 일이 된다 */
                     if (!dp.reportFile && ((a.review && a.review.stage) || 'NONE') !== 'NONE') return;
@@ -228,7 +224,7 @@
                         due: a.surveyDue || dp.inspectDate || '',
                         status: done ? 'DONE' : 'IN_PROGRESS',
                         dept: dp.deptId, dept_label: D().deptName(dp.deptId),
-                        href: 'rsk-list.html?year=' + a.year,
+                        href: D().asmtHref(a),
                         atype: 'rskreport',
                         rsk: { aid: a.id, deptId: dp.deptId, form: f, file: dp.reportFile || '' },
                         doneDate: dp.reportAt || '',
@@ -388,6 +384,84 @@
             }
         } catch (e) {}
 
+        /* 온라인 이행점검 (2026-12-01) — 판정은 DYSV 한 곳이다. 이행점검(DEPTCHK) 카드와 따로 뜬다 —
+         * 같은 회차를 두 메뉴에서 모두 배포하면 카드가 둘이고, 제목의 메뉴 이름으로 가른다. */
+        try {
+            var SV = global.DYSV, DCV = global.DEPTCHK, meV = global.DYROLE && global.DYROLE.current ? global.DYROLE.current() : null;
+            var ownV = global.DYROLE && global.DYROLE.OWNER_DEPT;
+            if (SV && DCV && meV && state.deptId) SV.forms().forEach(function (f) {
+                if (!f.dist) return;
+                var lockV = SV.lockOf(f), lbl = SV.periodLabel(f.period).replace('년', '') + ' ' + SV.AXIS[f.axis] + ' 온라인 이행점검', dep = state.deptId;
+                var add = function (o) { out.push(Object.assign({ cat: 'comply', due: '', status: 'IN_PROGRESS', dept: dep, dept_label: D().deptName(dep), atype: 'menu', destLabel: '온라인 이행점검', remind: false }, o)); };
+                if (SV.isTarget(f, dep) && (state.deptView || meV.tier !== 'staff' || meV.deptId !== dep || DCV.workUids(dep).indexOf(meV.uid) !== -1)) {
+                    var dn = SV.submitted(f, dep), rp = SV.resp(f.id, dep), rt = SV.progressOf(f, dep) === '반려', cn = SV.counts(f, dep, true);
+                    if (dn || !SV.lockFor(f, dep)) add({
+                        id: 'SVY-SUB-' + f.id, title: lbl + ' — 작성 · 제출',
+                        sub: SV.isLateDept(f, dep) && !rt && !dn ? '군수 보고에 미제출로 실렸습니다 — 추가 제출하면 재난안전과가 추가로 보고합니다' : rt ? '반려: ' + rp.confirm.reason + ' — 고쳐서 다시 제출합니다' : '재난안전과 ' + f.dist.at + ' 배포 · 문항에 답해 제출합니다' + (cn.started ? ' · 답한 문항 ' + cn.answered + ' / ' + (cn.total == null ? '—' : cn.total) : ''),
+                        due: f.dist.due, status: dn ? 'DONE' : 'IN_PROGRESS', href: 'sbm-survey.html?form=' + f.id + '&dept=' + dep,
+                        action: dn ? '점검표 보기' : rt ? '다시 제출하러 가기' : cn.started ? '이어서 작성하기' : '작성하러 가기',
+                        doneDate: dn ? rp.submittedAt.slice(0, 10) : '', doneBy: dn ? rp.submittedBy : '',
+                        doneText: dn ? '제출 · ' + (rp.confirm.state === 'OK' ? '재난안전과 확인 완료' : '확인 대기') : ''
+                    });
+                }
+                if (dep !== ownV || meV.deptId !== ownV) return;
+                var sv = SV.summary(f);
+                /* 내가 검토할 수 있는 것만 센다 — 본인이 낸 응답은 본인이 검토하지 않는다 */
+                var wn = f.dist.targets.filter(function (x) { return SV.progressOf(f, x) === '확인 대기' && SV.canReview(f, x); }).length;
+                if (wn) add({ id: 'SVY-CFM-' + f.id, title: '온라인 이행점검 확인 대기 ' + wn + '건', sub: lbl + ' · 부서 응답을 보고 승인하거나 반려합니다' + (sv.none ? ' · 미제출 ' + sv.none + '개 부서' : ''), href: 'sbm-survey.html?form=' + f.id + '&tab=answers&st=wait', action: '확인하러 가기' });
+                if (lockV === '결재완료' && DCV.isOwnerStaff()) {
+                    var acV = SV.actDepts(f).length, exV = SV.extReady(f).length, hrV = 'sbm-survey.html?form=' + f.id + '&tab=answers';
+                    if (acV) add({ id: 'SVY-ACT-' + f.id, title: lbl + ' — 조치 이행 요청 ' + acV + '개 부서', sub: '군수 보고가 결재되었습니다 · 미이행이 있는 부서에 조치 이행을 요청합니다', href: hrV, action: '요청하러 가기' });
+                    if (exV) add({ id: 'SVY-EXT-' + f.id, title: lbl + ' — 추가 보고 ' + exV + '개 부서', sub: '보고 뒤에 낸 점검표를 확인했습니다 · 추가로 보고합니다', href: hrV, action: '보고하러 가기' });
+                }
+                var rd = SV.closeReady(f);
+                if (rd && DCV.isOwnerStaff()) add({ id: 'SVY-CLOSE-' + f.id, title: lbl + ' — 반기 마감 · 군수 보고', sub: rd + ' · 보고서를 미리 보고 온나라로 보냅니다(보내면 이 점검표가 잠깁니다)', href: 'sbm-survey.html?form=' + f.id + '&tab=answers', action: '마감 보고하러 가기' });
+            });
+        } catch (e) {}
+
+        /* 도급 — 무엇이 할 일인지는 DYCON.deptTodo / ownerTodo 한 곳이 정한다(2026-11-26 · 기획-도급관리-할일·알림-레거시정리 §3).
+         *   감독부서: 법정 의무(산업안전보건관리비 계상 · 기술지도 계약 · 안전보건대장 작성)를 아직 고르지 않은 계약 · 값 바뀜 다시 확인.
+         *   재난안전과: 감독부서를 조직도에서 못 찾았거나 금액·기간이 비어 법정 의무를 판정할 수 없는 계약.
+         * 계약마다가 아니라 부서마다 한 장이다(반입 한 번에 수백 건). 기한은 두지 않는다 — 법이 정한 시점(계획·착공 단계)은
+         * 대개 지난 뒤에 남기는 기록이라 지난 날짜를 기한으로 달면 거의 전부 «지연»이 된다. «안 함»은 기록으로 끝난다.
+         * 0건이면 카드를 내지 않는다(확인 대기 묶음 카드와 같은 방식) — 체크 기록은 도급관리 목록과 변경 이력에 남는다. */
+        try {
+            var CON = global.DYCON;
+            if (CON && CON.deptTodo && state.deptId) {
+                var ct = CON.deptTodo(state.deptId);
+                if (ct.n) {
+                    var itemTxt = CON.LEGAL.filter(function (L) { return ct.byItem[L.k]; }).map(function (L) { return L.act + ' ' + ct.byItem[L.k]; }).join(' · ');
+                    out.push({
+                        id: 'CON-CHK-' + state.deptId, cat: 'contract',
+                        title: '도급 계약 법정 의무 확인 — ' + ct.n + '건',
+                        sub: (itemTxt || '') + (ct.recheck ? (itemTxt ? ' · ' : '') + '값 바뀜 다시 확인 ' + ct.recheck + '건' : '') +
+                             ' · 공사마다 «했음 / 안 함»과 근거 한 줄을 남깁니다',
+                        due: '', status: 'IN_PROGRESS',
+                        dept: state.deptId, dept_label: D().deptName(state.deptId),
+                        href: 'menu.html?m=contract&tab=' + encodeURIComponent('확인 남음') + '&dept=' + encodeURIComponent(state.deptId) + '&start=1',
+                        atype: 'menu', action: '확인 시작', destLabel: '도급관리', remind: false
+                    });
+                }
+            }
+            var meK = global.DYROLE && global.DYROLE.current ? global.DYROLE.current() : null;
+            var ownK = global.DYROLE && global.DYROLE.OWNER_DEPT;
+            if (CON && CON.ownerTodo && meK && meK.tier === 'staff' && meK.deptId === ownK && state.deptId === ownK) {
+                var ot = CON.ownerTodo();
+                if (ot.n) {
+                    out.push({
+                        id: 'CON-FIX', cat: 'contract',
+                        title: '도급 계약 정리 — ' + ot.n + '건',
+                        sub: [ot.nodept.length ? '감독부서 정하기 ' + ot.nodept.length + '건([수정]으로 조직도 부서 지정 — 정해야 그 부서가 체크합니다)' : '',
+                              ot.noamt.length ? '금액·기간 확인 ' + ot.noamt.length + '건(e호조에서 바로잡아 다시 반입)' : ''].filter(Boolean).join(' · '),
+                        due: '', status: 'IN_PROGRESS',
+                        dept: ownK, dept_label: D().deptName(ownK),
+                        href: 'menu.html?m=contract&tab=' + encodeURIComponent('전체') + '&fix=1',
+                        atype: 'menu', action: '정리하러 가기', destLabel: '도급관리', remind: false
+                    });
+                }
+            }
+        } catch (e) {}
+
         /* 위험성평가 — 주관부서의 할 일: 부서가 완료한 개선조치의 «완료 확인» (기획확인 4차 3-5, 2026-10-06)
          * 내 할일은 «내가 해야 하는 것»이다. 개선조치를 **하는** 것은 그 부서의 일이라 다른 부서 건은
          * 여기 넣지 않지만, 그 결과를 **확인하는** 것은 주관부서 담당자의 일이라 전 부서 건을 센다.
@@ -410,7 +484,7 @@
                         due: '',
                         status: 'IN_PROGRESS',
                         dept: own, dept_label: D().deptName(own),
-                        href: 'rsk-list.html?year=' + a.year + '&confirm=1',
+                        href: D().asmtHref(a, '&confirm=1'),
                         atype: 'menu', action: '확인하러 가기', destLabel: '정기 위험성평가',
                         remind: false
                     });
@@ -469,9 +543,26 @@
                     var det = cc ? 'edu-reg-detail.html?id=' + encodeURIComponent(cc.id) : '';
                     var base = { cat: 'edu', status: 'IN_PROGRESS', dept: state.deptId, dept_label: Edu.deptName(state.deptId), atype: 'menu', remind: false };
                     var push = function (o) { var x = {}; Object.keys(base).forEach(function (k) { x[k] = base[k]; }); Object.keys(o).forEach(function (k) { x[k] = o[k]; }); out.push(x); };
+                    if (t.kind === 'cert') {
+                        var cw = t.worker, cs = t.st, mine = Edu.isSelf(cw);
+                        /* 이수증은 본인과 그 부서 담당자의 할 일이다(2026-12-01 되돌림) */
+                        push({ id: 'EDU-CERT-' + cw.id + '-' + cs.year, title: (cs.action === 'MAIL' ? '우편교육' : '집합교육') + ' 이수증 등록 — ' + cw.name + ' ' + cw.role,
+                            sub: (cs.action === 'MAIL' ? '우편교육을 마치면 이수증 파일을 올립니다' : '집합교육 이수증 파일을 올립니다') + ' · ' + cs.year + '년 ' + cs.credit + '/' + cs.need + '시간' + (t.reminded ? ' · 독촉받음' : ''),
+                            due: t.due, href: 'edu-sup.html?tab=' + (cs.action === 'MAIL' ? 'mail' : 'group') + '&cert=' + encodeURIComponent(cw.id) + '&year=' + cs.year,
+                            action: (cs.action === 'MAIL' ? '우편교육' : '집합교육') + ' 이수증 등록', primary: true, selfAct: mine, destLabel: '관리감독자 정기교육', remind: t.reminded });
+                        return;
+                    }
+                    if (t.kind === 'supyear') {
+                        push({ id: 'EDU-SUPYEAR-' + t.year, title: t.year + '년 관리감독자 정기교육 — 작년 산업재해 여부 정하기', sub: '정하기 전에는 16시간으로 봅니다', due: t.due, href: 'edu-sup.html?set=year', action: '정하러 가기', destLabel: '관리감독자 정기교육' });
+                        return;
+                    }
+                    if (t.kind === 'close') {
+                        push({ id: 'EDU-CLOSE-' + cc.id, title: cc.desc + ' — 집합교육 이수증 등록', sub: '이수증을 올리고 참석자를 확인해야 집합교육 시간이 인정됩니다', due: t.due, href: det, action: '이수증 등록하러 가기', destLabel: '교육 상세' });
+                        return;
+                    }
                     if (t.kind === 'sign') {
                         push({ id: 'EDU-SIGN-' + cc.id, title: cc.desc + ' — 서명부 올리기',
-                            sub: '한 장 서명부를 올리면 부서가 등록부에서 골라 씁니다', due: t.due, href: det, action: '서명부 올리러 가기', destLabel: '교육 상세' });
+                            sub: Edu.isSupGroup(cc) ? '참석자 서명부를 올립니다' : '한 장 서명부를 올리면 부서가 등록부에서 골라 씁니다', due: t.due, href: det, action: '서명부 올리러 가기', destLabel: '교육 상세' });
                         return;
                     }
                     if (t.kind === 'trip') {
@@ -516,8 +607,8 @@
             }
         } catch (e) {}
         /* 작업환경측정 — 무엇이 할 일인지는 DYSH.weTodos 한 곳이 정한다(2026-11-16)
-         *   부서: 결과 안내 공문으로 알려진 «개선 필요» 사업장의 개선조치
-         *   재난안전과: 결과 안내 공문 기안 대기 · 노출기준 초과 건 노동관서 제출 기한(시행규칙 §188③) */
+         *   부서: «개선 필요» 결과의 개선조치(결과 등록 및 안내 순간 생긴다 — 공문은 2026-12-15 걷었다)
+         *   재난안전과: 노출기준 초과 건 노동관서 제출 기한(시행규칙 §188③) */
         try {
             var Sh = global.DYSH;
             if (Sh && Sh.weTodos) {
@@ -535,18 +626,6 @@
                             href: 'work-env-detail.html?id=' + encodeURIComponent(r.id),
                             atype: 'menu', action: '개선조치 하러 가기', destLabel: '작업환경측정 상세', remind: false
                         });
-                    } else if (t.kind === 'notice') {
-                        var hl = t.half === 'H2' ? '하반기' : '상반기';
-                        out.push({
-                            id: 'WE-NOTICE-' + t.year + t.half, cat: 'inspection',
-                            title: t.year + '년 ' + hl + ' 작업환경측정 결과 안내 공문 기안',
-                            sub: '결과가 들어온 ' + t.rows.length + '곳 — ' + t.rows.map(function (r) { return r.site; }).join(' · ') +
-                                (t.due ? ' · 노출기준 초과 포함 — 부서가 60일 기한 안에 개선하도록 바로 보냅니다' : ''),
-                            /* 기한은 공문에 실을 행의 법정 기한 중 가장 이른 날(DYSH.noticeDue) — 없으면 기한 없음 */
-                            due: t.due || '', status: 'IN_PROGRESS',
-                            dept: state.deptId, dept_label: shDept,
-                            href: 'work-env.html?year=' + t.year, atype: 'menu', action: '공문 기안하러 가기', destLabel: '작업환경측정', remind: false
-                        });
                     } else if (t.kind === 'labor') {
                         out.push({
                             id: 'WE-LABOR-' + t.row.id, cat: 'inspection',
@@ -560,47 +639,56 @@
                 });
             }
         } catch (e) {}
-        /* 건강검진 — 무엇이 할 일인지는 DYSH.hcTodos 한 곳(작업환경측정 weTodos 와 같은 구조, 2026-11-16)
-         *   부서: 결과 안내 공문으로 알려진 검진의 미검진자 추가검진 · 사후관리
-         *   재난안전과: 결과 안내 공문 기안 대기 */
+        /* 건강검진 — 무엇이 할 일인지는 DYSH.hcTodos 한 곳(작업환경측정 weTodos 와 같은 구조)
+         *   부서: 결과가 등록된 검진의 미검진자 추가검진 · 사후관리(결과 등록이 곧 안내다 — 공문은 2026-12-15 걷음)
+         *   재난안전과: 노동관서 보고 · 작업공정 대상 확인(부서가 올린 작업공정별 유해인자 — 2026-12-15 2차 통화) */
         try {
             var Sh2 = global.DYSH;
             if (Sh2 && Sh2.hcTodos) {
                 var hcDept = '';
                 try { hcDept = D().deptName(state.deptId) || ''; } catch (e) {}
+                /* 작업공정 대상 확인 — 부서가 올린 작업공정별 유해인자·MSDS 를 위탁 보건관리 업체에 넘겨 확인한 결과를 적는다.
+                   재난안전과에만 한 줄(확인 전 공정이 있을 때). 판정은 DYSH.procPending 한 곳 */
+                var RR = global.DYROLE;
+                if (Sh2.procs && RR && state.deptId === RR.OWNER_DEPT) {
+                    var hzp = Sh2.procs().filter(Sh2.procPending);
+                    if (hzp.length) out.push({
+                        id: 'HZ-REVIEW', cat: 'inspection',
+                        title: '작업공정 대상 확인 ' + hzp.length + '건',
+                        sub: '부서가 올린 작업공정별 유해인자·MSDS — 위탁 보건관리 업체 확인 결과(작업환경측정·특수건강진단 대상)를 적습니다 · ' +
+                            hzp.slice(0, 3).map(function (p) { return p.dept + ' ' + p.proc; }).join(' · ') + (hzp.length > 3 ? ' 외 ' + (hzp.length - 3) + '건' : ''),
+                        due: '', status: 'IN_PROGRESS',
+                        dept: state.deptId, dept_label: hcDept,
+                        href: 'work-env.html?hz=1', atype: 'menu', action: '대상 확인하러 가기', destLabel: '작업공정별 유해인자', remind: false
+                    });
+                }
                 Sh2.hcTodos(state.deptId).forEach(function (t) {
-                    if (t.kind === 'notice') {
-                        out.push({
-                            id: 'HC-NOTICE-' + t.year, cat: 'inspection',
-                            title: t.year + '년 건강검진 결과 안내 공문 기안',
-                            sub: '결과가 들어온 ' + t.rows.length + '건 — ' + t.rows.map(function (r) { return r.dept + ' ' + r.type; }).join(' · ') +
-                                (t.due ? ' · 노동관서 보고 대상 포함 — 부서가 30일 기한 안에 조치하도록 바로 보냅니다' : ''),
-                            due: t.due || '', status: 'IN_PROGRESS',
-                            dept: state.deptId, dept_label: hcDept,
-                            href: 'health-exam.html?year=' + t.year, atype: 'menu', action: '공문 기안하러 가기', destLabel: '건강검진', remind: false
-                        });
-                        return;
-                    }
                     if (t.kind === 'labor') {
+                        /* §210 소견이 사람마다 있는 기록은 보고 공문(온나라)으로 낸다 — 부서 조치 기록이 끝나야 기안(2026-12-15 3단계) */
+                        var fr = Sh2.hcFindingRows ? Sh2.hcFindingRows(t.row).length : 0, fp = fr ? Sh2.hcFuPending(t.row).length : 0, ld = fr ? Sh2.hcLaborDoc(t.row) : null;
                         out.push({
                             id: 'HC-LABOR-' + t.row.id, cat: 'inspection',
-                            title: t.row.dept + ' ' + t.row.type + ' — 사후관리 조치결과 노동관서 제출',
-                            sub: '결과표 받은 날 ' + Sh2.hcReceived(t.row) + ' · 30일 안에 조치 증명 서류 또는 실시 계획 제출',
+                            title: t.row.dept + ' ' + t.row.type + ' — ' + (fr ? '노동관서 보고 공문(사후관리 조치결과)' : '사후관리 조치결과 노동관서 제출'),
+                            sub: '결과표 받은 날 ' + Sh2.hcReceived(t.row) + ' · 30일 안에 ' + (fr
+                                ? (ld && (ld.status === '기안함 전송' || ld.status === '결재중') ? '보고 공문 ' + ld.status + ' — 결재 결과를 기록합니다'
+                                    : fp ? '부서 조치 기록 ' + (fr - fp) + '/' + fr + '명 — 끝나면 보고 공문 기안' : '부서 조치 기록 완료 — 보고 공문 기안')
+                                : '조치 증명 서류 또는 실시 계획 제출'),
                             due: t.due, status: 'IN_PROGRESS',
                             dept: state.deptId, dept_label: hcDept,
-                            href: 'health-exam-detail.html?id=' + encodeURIComponent(t.row.id), atype: 'menu', action: '제출일 기록하러 가기', destLabel: '건강검진 상세', remind: false
+                            href: 'health-exam-detail.html?id=' + encodeURIComponent(t.row.id), atype: 'menu', action: fr ? '보고 공문 처리하러 가기' : '제출일 기록하러 가기', destLabel: '건강검진 상세', remind: false
                         });
                         return;
                     }
-                    var r = t.row;
+                    var r = t.row, rfn = t.kind === 'followup' && Sh2.hcFindingRows ? Sh2.hcFindingRows(r).length : 0;
                     out.push({
                         id: 'HC-' + t.kind.toUpperCase() + '-' + r.id, cat: 'improve',
-                        title: r.dept + ' ' + r.type + ' — ' + (t.kind === 'extra' ? '미검진자 추가검진' : '사후관리'),
-                        sub: t.kind === 'extra' ? '미검진 ' + Sh2.hcUnexamined(r) + '명' : (Sh2.hcLaborReport(r) ? '사후관리 대상 조치 — 노동관서 보고 대상(결과표 받은 날부터 30일)' : '사후관리 대상 조치'),
+                        title: r.dept + ' ' + r.type + ' — ' + (t.kind === 'extra' ? '미검진자 추가검진' : rfn ? '사후관리 조치 기록(§210)' : '사후관리'),
+                        /* 이름·소견은 싣지 않는다 — 수만(상세에서 처리하는 사람만 본다) */
+                        sub: t.kind === 'extra' ? '미검진 ' + Sh2.hcUnexamined(r) + '명' : rfn ? '조치 기록 ' + (rfn - Sh2.hcFuPending(r).length) + '/' + rfn + '명 — 조치일 또는 실시 계획 · 근로자 설명 · 노동관서 보고 기한(결과표 받은 날부터 30일)' : (Sh2.hcLaborReport(r) ? '사후관리 대상 조치 — 노동관서 보고 대상(결과표 받은 날부터 30일)' : '사후관리 대상 조치'),
                         due: t.due, status: 'IN_PROGRESS',
                         dept: state.deptId, dept_label: hcDept,
                         href: 'health-exam-detail.html?id=' + encodeURIComponent(r.id),
-                        atype: 'menu', action: t.kind === 'extra' ? '추가검진 반영하러 가기' : '사후관리 완료하러 가기', destLabel: '건강검진 상세', remind: false
+                        atype: 'menu', action: t.kind === 'extra' ? '추가검진 반영하러 가기' : rfn ? '조치 기록하러 가기' : '사후관리 완료하러 가기', destLabel: '건강검진 상세', remind: false
                     });
                 });
             }
@@ -615,7 +703,7 @@
                 due: s.due,
                 status: doneRec ? 'DONE' : 'IN_PROGRESS',
                 dept: s.dept, dept_label: s.dept_label,
-                href: s.href, atype: s.atype, action: s.action, destLabel: s.destLabel,
+                href: s.href, atype: s.atype, action: s.action, destLabel: s.destLabel, primary: !!s.primary, selfAct: !!s.selfAct,
                 remind: false
             });
         });
@@ -658,7 +746,7 @@
                 return {
                     id: 'EDU-UPCOMING-' + c.id, cat: 'edu', notice: true,
                     title: Edu.upcomingTitle(c),
-                    sub: '교육이 끝나면(' + String(Edu.lastSessionDate(c)).slice(5) + ') 참석자 등록부 등록 할 일이 생깁니다',
+                    sub: Edu.isSupGroup(c) ? '교육이 끝나면 재난안전과가 집합교육 이수증과 참석자를 등록합니다' : '교육이 끝나면(' + String(Edu.lastSessionDate(c)).slice(5) + ') 참석자 등록부 등록 할 일이 생깁니다',
                     due: c.date, status: 'NOTICE',
                     dept: state.deptId, dept_label: Edu.deptName(state.deptId),
                     href: 'edu-reg-detail.html?id=' + encodeURIComponent(c.id),
@@ -741,7 +829,7 @@
         var why = p.tier === 'head'
             ? '총괄 책임자는 전 부서 진행 상황을 <b>조회</b>합니다. 처리는 각 부서 담당자가 수행합니다.'
             : (p.tier === 'super'
-                ? '관리감독자는 소속 부서 진행 상황을 <b>조회</b>합니다. 완료 처리·전자서명은 <b>담당자 본인</b>이 수행합니다.'
+                ? '관리감독자는 소속 부서 진행 상황을 <b>조회</b>합니다. 완료 처리·전자서명은 <b>담당자 본인</b>이 수행합니다. 내 교육 이수증은 내가 올립니다.'
                 : '지금 보고 있는 부서는 <b>' + esc(D().deptName(state.deptId) || '') + '</b>입니다 — ' +
                   '내 소속(<b>' + esc(p.deptName || '') + '</b>)이 아니라 조회만 됩니다.');
         return '<div class="mw-readonly" role="note">' + ICO.eye + ' <span><b>조회 전용</b> — ' + why + '</span></div>';
@@ -845,8 +933,12 @@
         items = items.filter(function (i) { return i.status !== 'DONE'; });
         var view = filterAndSort(items);
 
+        /* 선택지는 지금 할 일에 실재하는 분류만(+ 걸려 있는 조건) — 고르면 0건이 되는 선택지는
+           «있는데 안 보여준다»로 읽힌다(CLAUDE.md §5). 2026-11-26 도급 예시 카드를 걷으며 «도급»이 빈 선택지가 됐다. */
+        var catHas = {};
+        items.forEach(function (i) { catHas[i.cat] = true; });
         var catOpts = '<option value="">전체 카테고리</option>' +
-            Object.keys(CATS).map(function (k2) { return '<option value="' + k2 + '"' + (state.fCat === k2 ? ' selected' : '') + '>' + esc(CATS[k2].label) + '</option>'; }).join('');
+            Object.keys(CATS).filter(function (k2) { return catHas[k2] || state.fCat === k2; }).map(function (k2) { return '<option value="' + k2 + '"' + (state.fCat === k2 ? ' selected' : '') + '>' + esc(CATS[k2].label) + '</option>'; }).join('');
         var filters =
             '<div class="mw-filters">' +
                 /* 상태 셀렉트 제거(2026-08-11) — KPI 칩과 **같은 축을 두 번** 물었다.
@@ -1044,6 +1136,9 @@
         }
         /* 처리 권한이 없으면 액션 대신 '보기' 만 — 눌러도 막힐 버튼을 띄우지 않는다
            (없는 권한을 시각적으로 약속하지 않는다) */
+        if (it.selfAct && it.href && it.status !== 'DONE') {
+            return '<a class="btn btn-primary btn-sm" href="' + esc(it.href) + '">' + esc(it.action) + ' ' + ICO.arrow + '</a>';
+        }
         if (!canAct()) {
             if (it.impId) {
                 return '<button type="button" class="btn btn-outline btn-sm" onclick="MYWORK.openDone(\'' + it.impId + '\')">상세 보기</button>';
@@ -1101,7 +1196,7 @@
         }
         /* 메뉴 이동형 */
         if (it.href) {
-            return '<a class="btn btn-outline btn-sm" href="' + esc(it.href) + '">' + esc(it.action || '보기') + ' ' + ICO.arrow + '</a>';
+            return '<a class="btn ' + (it.primary ? 'btn-primary' : 'btn-outline') + ' btn-sm" href="' + esc(it.href) + '">' + esc(it.action || '보기') + ' ' + ICO.arrow + '</a>';
         }
         return '';
     }
@@ -1739,10 +1834,10 @@
         if (!RPT || RPT.aid !== aid || RPT.deptId !== deptId) RPT = { aid: aid, deptId: deptId, files: [] };
         renderReport();
     }
-    /* 제출을 받는 때 — 요청 공문 뒤 · 보고서 등록 전 (rsk-list 와 같은 판정) */
+    /* 제출을 받는 때 — 설문조사표 요청 뒤 · 보고서 등록 전 (rsk-list 와 같은 판정) */
     function submitBlock(a) {
         if (!a) return '평가를 찾지 못했습니다.';
-        if (D().surveyRequested && !D().surveyRequested(a)) return '아직 설문조사표 요청 공문이 오지 않았습니다.';
+        if (D().surveyRequested && !D().surveyRequested(a)) return '아직 설문조사표 요청이 오지 않았습니다.';
         if (a.status === 'COMPLETED' || ((a.review && a.review.stage) || 'NONE') !== 'NONE') return '보고서가 등록되어 제출본을 더 이상 바꿀 수 없습니다.';
         return '';
     }

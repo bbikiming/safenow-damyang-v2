@@ -331,7 +331,8 @@
             /* 원료·제조물 건수는 대장에서 센다 — 하드코딩하면 등록·중지 후 화면과 어긋난다 */
             /* 이행 관리는 ?item= 으로 그 이행항목을 펼친 채 연다(운영 E12) — 조건 없이 보내면 첫 화면에 항목이 없다 */
             { name: '중대재해·급박한 위험 대비 매뉴얼 점검',   basis: '시행령 §4 8호', cycle: '반기 1회 점검', st: '진행',   href: 'cmp-status.html?item=IND-08', due: H2_DUE },
-            { name: '도급·용역·위탁 시 기준·절차 확인',        basis: '시행령 §4 9호', cycle: '반기 1회 점검', st: '미착수', href: 'menu.html?m=contract', due: H2_DUE },
+            /* 반기 도급 점검은 반기 의무이행 자체점검표의 도급 항목이 맡는다 — 도급관리는 계약별 법정 3항목 체크만 남겼다(2026-11-26) */
+            { name: '도급·용역·위탁 시 기준·절차 확인',        basis: '시행령 §4 9호', cycle: '반기 1회 점검', st: '미착수', href: 'menu.html?m=comply&axis=industrial', due: H2_DUE },
         ];
         const doneN = duties.filter(d => d.st === '완료').length;
         const dutyCard =
@@ -507,8 +508,8 @@
             if (w && ED.statusRow) {
                 const r = ED.statusRow(w, DYV2.today());
                 /* 지정일이 없으면 판정하지 않는다(이수현황과 같은 판정 — r.assessable) */
-                if (!r.assessable) { supNote = '지정일 미등록 — 판정 불가'; supSt = '판정 불가'; }
-                else { supNote = r.done + '/' + r.need + 'h 인정'; supSt = r.complete ? '완료' : '진행'; supDue = (r.cycle && r.cycle.end) || ''; }
+                if (!r.assessable) { supNote = r.cycle.reason; supSt = '판정 불가'; }
+                else { supNote = r.done + '/' + r.need + 'h 인정 (집합 ' + r.sup.group + ' · 우편 ' + r.sup.mail + ')' + (r.complete ? '' : ' · ' + r.sup.state); supSt = r.complete ? '완료' : '진행'; supDue = (r.cycle && r.cycle.end) || ''; }
             }
         } catch (e) {}
         const lawSupCard =
@@ -524,7 +525,7 @@
                 lawRow({ name: '작업장 정리정돈·통로 확보 확인·감독',        basis: '시행령 §15 4호', cycle: '수시', st: '진행', href: 'fac-list.html' }) +
                 lawRow({ name: '부서 위험성평가 참여 — 유해·위험요인 파악·개선', basis: '산안법 §36 · 시행령 §15', cycle: '정기 연 1회 + 수시',
                          st: ri.thisYear ? '진행' : '예정', href: 'rsk-occ.html', note: rskNote(ri) }) +
-                lawRow({ name: '관리감독자 본인 정기교육 이수 (16h)',      basis: '산안법 §29 · 시행규칙 별표4', cycle: '지정일부터 12개월(2027년부터 해마다)', st: supSt, href: 'edu-sup.html', due: supDue, note: supNote }) +
+                lawRow({ name: '관리감독자 본인 정기교육 이수',      basis: '산안법 §29 · 시행규칙 별표4', cycle: '해마다(1~12월)', st: supSt, href: 'edu-sup.html', due: supDue, note: supNote }) +
               '</div>' +
             '</div>';
 
@@ -689,9 +690,9 @@
         };
         try {
             (D.assessments() || []).forEach(a => {
-                const href = 'rsk-list.html?year=' + a.year;
-                (a.history || []).forEach(h => push(h.at, own, h.type, a.year + '년 정기 위험성평가', href));
-                (a.depts || []).forEach(dp => push(dp.reportAt, dp.deptId, 'SUBMIT', a.year + '년 정기 위험성평가',
+                const href = D.asmtHref ? D.asmtHref(a) : 'rsk-list.html?year=' + a.year;
+                (a.history || []).forEach(h => push(h.at, own, h.type, a.title || (a.year + '년 정기 위험성평가'), href));
+                (a.depts || []).forEach(dp => push(dp.reportAt, dp.deptId, 'SUBMIT', a.title || (a.year + '년 정기 위험성평가'),
                     href + '&dept=' + encodeURIComponent(dp.deptId)));
             });
             (D.improvements() || []).forEach(m => {
@@ -701,7 +702,7 @@
                     href = 'rsk-occ.html' + (o ? '?year=' + o.year : '');
                 } else {
                     const a = D.assessmentOf ? D.assessmentOf(m.assessment_id) : null;
-                    href = 'rsk-list.html' + (a ? '?year=' + a.year + '&dept=' + encodeURIComponent(m.dept_id) : '');
+                    href = a ? D.asmtHref(a, '&dept=' + encodeURIComponent(m.dept_id)) : 'rsk-list.html';
                 }
                 const subj = (m.hazard && m.hazard.name) || m.hazard_risk_factor || '개선조치';
                 (m.history || []).forEach(h => push(h.at, m.dept_id, h.type, subj, href));

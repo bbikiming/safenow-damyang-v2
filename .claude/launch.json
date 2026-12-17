@@ -85,6 +85,177 @@
         "../프로토타입-v2-외부시연-배포-20260909"
       ],
       "port": 8798
+    },
+    {
+      "name": "rec",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8799",
+        "--bind",
+        "127.0.0.1"
+      ],
+      "port": 8799
+    },
+    {
+      "name": "deploy-check-1016",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8800",
+        "--directory",
+        "../프로토타입-v2-배포-20261016"
+      ],
+      "port": 8800
+    },
+    {
+      "name": "deploy-check-1105",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8802",
+        "--directory",
+        "../프로토타입-v2-배포-20261105"
+      ],
+      "port": 8802
+    },
+    {
+      "name": "deploy-check-1112",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8802",
+        "--directory",
+        "../프로토타입-v2-배포-20261112"
+      ],
+      "port": 8802
+    },
+    {
+      "name": "data-rsk",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        ".claude/serve-nocache.py",
+        "8811"
+      ],
+      "port": 8811
+    },
+    {
+      "name": "data-edu",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        ".claude/serve-nocache.py",
+        "8812"
+      ],
+      "port": 8812
+    },
+    {
+      "name": "data-chk",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        ".claude/serve-nocache.py",
+        "8813"
+      ],
+      "port": 8813
+    },
+    {
+      "name": "data-sh",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        ".claude/serve-nocache.py",
+        "8814"
+      ],
+      "port": 8814
+    },
+    {
+      "name": "data-dash",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        ".claude/serve-nocache.py",
+        "8815"
+      ],
+      "port": 8815
+    },
+    {
+      "name": "deploy-check-1113",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8804",
+        "--directory",
+        "../프로토타입-v2-배포-20261113"
+      ],
+      "port": 8804
+    },
+    {
+      "name": "deploy-check-1116",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8805",
+        "--directory",
+        "../프로토타입-v2-배포-20261116"
+      ],
+      "port": 8805
+    },
+    {
+      "name": "deploy-check-1117",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8806",
+        "--directory",
+        "../프로토타입-v2-배포-20261117"
+      ],
+      "port": 8806
+    },
+    {
+      "name": "deploy-check-1117b",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8807",
+        "--directory",
+        "../프로토타입-v2-배포-20261117"
+      ],
+      "port": 8807
+    },
+    {
+      "name": "extdemo",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8790",
+        "--directory",
+        "../프로토타입-v2-외부시연"
+      ],
+      "port": 8790
+    },
+    {
+      "name": "deploy-check-1130",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8830",
+        "--directory",
+        "../프로토타입-v2-배포-20261130"
+      ],
+      "port": 8830
+    },
+    {
+      "name": "deploy-check-1201",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": ["-m", "http.server", "8812", "--directory", "../프로토타입-v2-배포-20261201"],
+      "port": 8812
     }
   ]
 }

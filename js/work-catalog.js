@@ -179,22 +179,21 @@
     },
     {
         id: 'W-HLT-EXE', name: '근로자 특수건강검진 실시', family: 'F07',
-        axis: 'OSH', cat: 'inspection', issueMode: 'SCHEDULED', profile: 'attach',
-        /* 업무 계약 확정(2026-08-12)
-         * 검진 자체는 검진기관이 수행하고, 부서가 이 업무함에서 완료할 대상은
-         * '검진 결과 통보서 제출'이다. 건강검진 화면의 수검 완료·미검진 해소·
-         * 사후관리 완료와 문서 제출은 서로 다른 상태이므로 attach 프로필을 유지한다.
-         * 완료 판정은 필수 슬롯의 제출 이력이며, 이 판정이 건강검진 실시 완료를
-         * 대신하거나 자동으로 바꾸지 않는다. */
+        axis: 'OSH', cat: 'inspection', issueMode: 'SCHEDULED', profile: 'menu',
+        /* 2026-12-15 4차 통화 — 결과 통보서를 이 시스템에 올리지 않는다(개인정보 · 결과는 검진기관이 근로자에게
+         * 직접 보낸다, 시행규칙 §209①·②). 종전 «업무함에 검진 결과 통보서 제출»(attach, 2026-08-12 계약)은
+         * 같은 문서를 다른 문으로 받는 길이라 걷었다. 완료는 건강검진 화면의 결과 등록(그 해 그 부서
+         * 특수건강진단 기록 전부 실시)을 읽는다 — SH:health. 계획이 없으면 판정 불가(null). */
         schedule: { kind: 'YEAR', periods: [{ key: 'Y', label: '연간', issueMD: '11-04' }] },
         dueAnchor: 'RELATIVE', dueDays: 45,
         dueBasis: { metric: '운영 기본값', n: 3, years: '2023~2025', note: '검진기관 일정 미등록 시 D+45, 확정 일정 연계 시 그 날짜로 대체' },
         scopeAttr: ['hazard'],
         href: 'health-exam.html', destLabel: '건강검진',
-        slots: [{ key: '검진 결과 통보서', required: true }], setRef: ['C1'],
+        doneProbe: 'SH:health',
+        slots: [], setRef: ['C1'],
         confidence: { cycle: 'High', timing: 'High' },
         evidence: { years: 3, docs: 84, deptCount: 8,
-            note: '실시 안내 11.08 / 10.28 / 11.04 — 3개년 ±1주. 업무함 완료물은 검진 결과 통보서로 확정하며 수검 완료 상태와 분리한다.' },
+            note: '실시 안내 11.08 / 10.28 / 11.04 — 3개년 ±1주. 완료는 건강검진 결과 등록으로 본다(결과 통보서는 올리지 않는다, 2026-12-15).' },
         remindAdvice: { after: 30 },
         active: true,
     },
@@ -338,8 +337,8 @@
         id: 'W-SUP-EDU', name: '관리감독자 안전보건교육', family: 'F05',
         axis: 'OSH', cat: 'edu', issueMode: 'MANUAL_REVIEW', profile: 'menu',
         schedule: { kind: 'YEAR', periods: [{ key: 'Y', label: '연간', issueMD: '10-16' }] },
-        dueAnchor: 'RELATIVE', dueDays: 30,
-        dueBasis: { metric: '운영 기본값', n: 0, years: '-', note: '교육 일정 확정 시 담당자가 기한 확인' },
+        dueAnchor: 'PERIOD_END', dueDays: 0,
+        dueBasis: { metric: '운영 기본값', n: 0, years: '-', note: '집합·우편교육을 그해 안에 마친다 — 이수증 할 일과 같은 12월 31일' },
         scopeAttr: [],
         href: 'edu-sup.html', destLabel: '관리감독자 정기교육',
         doneProbe: 'EDU:supervisor',

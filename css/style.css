@@ -844,6 +844,17 @@ body {
   color: var(--text-gray);
   cursor: not-allowed;
 }
+/* 테두리 버튼도 꺼지면 꺼진 것처럼 (2026-12-15 GUI 검수) — 종전에는 .btn-outline·.btn-secondary 의 disabled 가
+   켜진 버튼과 똑같아 «부서 조치 기록이 끝나야 기안» 같은 잠긴 버튼이 눌리는 것처럼 보였다. 색만 바꾼다(테두리 두께 유지). */
+.btn-outline:disabled,
+.btn-outline:disabled:hover,
+.btn-secondary:disabled,
+.btn-secondary:disabled:hover {
+  background-color: var(--gray-100);
+  border-color: var(--card-line);
+  color: var(--text-gray);
+  cursor: not-allowed;
+}
 
 .btn-secondary {
   background-color: white;
@@ -4782,6 +4793,8 @@ select.form-select { height: var(--ctl-lg); }
   -webkit-box-orient: vertical;
 }
 .dy-ntf-item-time { font-size: 12px; color: var(--text-gray); margin-top: 2px; }
+/* 알림 본문 한 줄 — 제목은 고정하고 건수·사업명은 여기에(같은 제목끼리 묶어도 내용이 남게, 2026-11-27) */
+.dy-ntf-item-desc { font-size: var(--fs-12); color: var(--text-gray); margin-top: 2px; line-height: 1.45; word-break: keep-all; }
 
 .dy-ntf-dropdown-foot {
   display: block;
@@ -5034,6 +5047,7 @@ select.form-select { height: var(--ctl-lg); }
 .dy-help-h { margin: 16px 0 6px; font-size: var(--fs-13); font-weight: var(--fw-bold); color: var(--text-black); }
 .dy-help-sheet > .dy-help-h:first-child { margin-top: 0; }
 .dy-help-lead { margin: 0; font-size: var(--fs-13); line-height: 1.65; color: var(--text-gray); }
+.dy-help-steps { margin: 0 0 var(--sp-2); padding-left: var(--sp-5); display: flex; flex-direction: column; gap: var(--sp-1-5); font-size: var(--fs-13); line-height: 1.65; color: var(--text-black); }
 .dy-help-tasks { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
 .dy-help-tasks li {
   display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;

@@ -59,7 +59,7 @@
                                     <td style="font-weight:var(--fw-semibold);">작업환경측정 예정일 경과</td>
                                     <td>예정일 경과</td>
                                     <td><input type="checkbox" checked aria-label="작업환경측정 예정일 경과 — 내 할일 알림"></td>
-                                    <td>측정 담당자</td>
+                                    <td>현장 담당자 · 없으면 그 부서</td>
                                 </tr>
                                 <tr data-event="인력평가 미시작 독려">
                                     <td style="font-weight:var(--fw-semibold);">인력평가 미시작 독려</td>
@@ -76,7 +76,7 @@
 
                                 <tr class="edu-group-row"><td colspan="4"><div class="edu-group-head">
                                     <span class="edu-group-name">행위 계열</span>
-                                    <span class="edu-group-count">24건 · 누가 무언가를 하면 나갑니다 — 받는 사람이 할 일이 있을 때만(집합교육 예정 안내는 일시·장소 안내)</span>
+                                    <span class="edu-group-count">31건 · 누가 무언가를 하면 나갑니다 — 받는 사람이 할 일이 있을 때만(집합교육 예정 안내는 일시·장소 안내)</span>
                                 </div></td></tr>
                                 <tr data-event="업무 배정">
                                     <td style="font-weight:var(--fw-semibold);">업무 배정</td>
@@ -86,13 +86,13 @@
                                 </tr>
                                 <tr data-event="정기평가 설문조사표 제출 요청">
                                     <td style="font-weight:var(--fw-semibold);">정기평가 설문조사표 제출 요청</td>
-                                    <td>설문조사표 요청 공문을 보낸 즉시</td>
+                                    <td>[설문조사표 요청]을 보낸 즉시</td>
                                     <td><input type="checkbox" checked aria-label="정기평가 설문조사표 제출 요청 — 내 할일 알림"></td>
                                     <td>대상 부서 담당자</td>
                                 </tr>
                                 <tr data-event="위험성평가 조치 요청">
                                     <td style="font-weight:var(--fw-semibold);">위험성평가 조치 요청</td>
-                                    <td>조치 요청 공문을 보낸 즉시(고른 부서)</td>
+                                    <td>[조치 요청]을 보낸 즉시(고른 부서)</td>
                                     <td><input type="checkbox" checked aria-label="위험성평가 조치 요청 — 내 할일 알림"></td>
                                     <td>그 부서 담당자</td>
                                 </tr>
@@ -180,17 +180,41 @@
                                     <td><input type="checkbox" checked aria-label="이행점검 결과 제출 독촉 — 내 할일 알림"></td>
                                     <td>그 부서 담당자 · 없으면 부서장</td>
                                 </tr>
+                                <tr data-event="도급 계약 법정 의무 확인 요청">
+                                    <td style="font-weight:var(--fw-semibold);">도급 계약 법정 의무 확인 요청</td>
+                                    <td>e호조 반입(새 계약 · 값 바뀜 · 값이 바뀌어 의무가 새로 걸린 계약) · 재난안전과가 다른 부서 명의로 직접 등록 · [고치기]로 감독부서·구분·건축허가 대상을 바꿔 그 부서에 확인할 항목이 생긴 즉시 — 저장 한 번에 부서당 1건(자기 부서 일 · 준공예정일이 2026-01-01 전인 지난 계약은 알리지 않음)</td>
+                                    <td><input type="checkbox" checked aria-label="도급 계약 법정 의무 확인 요청 — 내 할일 알림"></td>
+                                    <td>그 계약 감독부서 담당자 · 없으면 부서장</td>
+                                </tr>
                                 <tr data-event="집합교육 예정 안내">
                                     <td style="font-weight:var(--fw-semibold);">집합교육 예정 안내</td>
                                     <td>재난안전과가 집합교육을 등록한 순간 · 일시·장소를 바꾸거나(변경 안내) 진행 중 교육을 지운 순간(취소 안내 — 부서 기록이 없을 때만 지울 수 있다) (할 일 없음)</td>
                                     <td><input type="checkbox" checked aria-label="집합교육 예정 안내 — 내 할일 알림"></td>
-                                    <td>그 교육 대상자(현업근로자 교육은 관리감독자 아닌 사람 · 관리감독자 교육은 관리감독자)가 있는 부서</td>
+                                    <td>현업근로자 교육은 대상자가 있는 부서 · 관리감독자 교육은 고른 사람 본인과 그 부서 담당자(없으면 부서장 · 재난안전과 소속이면 본인만)</td>
+                                </tr>
+                                <tr data-event="관리감독자 이수증 등록 요청">
+                                    <td style="font-weight:var(--fw-semibold);">관리감독자 이수증 등록 요청</td>
+                                    <td>재난안전과가 참석을 확인해 종료한 순간 · 작년 산업재해 여부가 바뀌어 올릴 이수증이 새로 생긴 순간</td>
+                                    <td><input type="checkbox" checked aria-label="관리감독자 이수증 등록 요청 — 내 할일 알림"></td>
+                                    <td>올릴 이수증이 있는 본인과 부서 담당자</td>
+                                </tr>
+                                <tr data-event="관리감독자 이수증 처리">
+                                    <td style="font-weight:var(--fw-semibold);">관리감독자 이수증 처리</td>
+                                    <td>이수증을 등록 · 파일 교체 · 등록 취소한 순간 (취소 알림에는 «다시 올려 주세요»)</td>
+                                    <td><input type="checkbox" checked aria-label="관리감독자 이수증 처리 — 내 할일 알림"></td>
+                                    <td>본인과 부서 담당자 가운데 처리한 사람을 뺀 사람(재난안전과가 대신 하면 둘 다)</td>
+                                </tr>
+                                <tr data-event="관리감독자 집합교육 대상 변경">
+                                    <td style="font-weight:var(--fw-semibold);">관리감독자 집합교육 대상 변경</td>
+                                    <td>교육 전 집합교육에서 사람을 더하거나 뺀 순간</td>
+                                    <td><input type="checkbox" checked aria-label="관리감독자 집합교육 대상 변경 — 내 할일 알림"></td>
+                                    <td>들어온 사람 본인과 그 부서 담당자(«집합교육 예정 안내») · 빠진 사람 본인과 그 부서 담당자(«집합교육 대상에서 빠졌습니다»)</td>
                                 </tr>
                                 <tr data-event="서명부가 올라왔습니다">
                                     <td style="font-weight:var(--fw-semibold);">서명부가 올라왔습니다</td>
                                     <td>재난안전과가 집합교육 서명부를 올린 순간</td>
                                     <td><input type="checkbox" checked aria-label="서명부가 올라왔습니다 — 내 할일 알림"></td>
-                                    <td>아직 참석자 등록부를 올리지 않은 대상 부서 담당자</td>
+                                    <td>아직 참석자 등록부를 올리지 않은 대상 부서 담당자(관리감독자 교육에는 보내지 않음)</td>
                                 </tr>
                                 <tr data-event="등록부 독촉">
                                     <td style="font-weight:var(--fw-semibold);">등록부 독촉</td>
@@ -210,13 +234,36 @@
                                     <td><input type="checkbox" checked aria-label="종사자 의견 접수·완료 회신·반려 — 내 할일 알림"></td>
                                     <td>접수는 주관 부서 담당자, 회신·반려는 작성자</td>
                                 </tr>
-                                <tr data-event="건강검진 결과 통지">
-                                    <td style="font-weight:var(--fw-semibold);">건강검진 결과 통지</td>
-                                    <td>결과 문서 제출 뒤</td>
-                                    <td><input type="checkbox" checked aria-label="건강검진 결과 통지 — 내 할일 알림"></td>
-                                    <td>대상자 소속 부서 담당자</td>
+                                <tr data-event="작업환경측정 방문 안내">
+                                    <td style="font-weight:var(--fw-semibold);">작업환경측정 방문 안내</td>
+                                    <td>측정 계획을 등록한 순간 (본인이 본인을 지정하면 보내지 않음) — 예정일·담당자·시간을 바꿔도 다시 보내지 않는다</td>
+                                    <td><input type="checkbox" checked aria-label="작업환경측정 방문 안내 — 내 할일 알림"></td>
+                                    <td>현장 담당자 · 없으면 부서 담당자(없으면 부서장)</td>
                                 </tr>
-
+                                <tr data-event="작업환경측정 결과 안내">
+                                    <td style="font-weight:var(--fw-semibold);">작업환경측정 결과 안내</td>
+                                    <td>[결과 등록 및 안내]로 결과를 등록한 순간 — 결과와 개선조치 기한을 본문에 담는다. [결과 수정]은 다시 보내지 않는다</td>
+                                    <td><input type="checkbox" checked aria-label="작업환경측정 결과 안내 — 내 할일 알림"></td>
+                                    <td>현장 담당자와 부서 담당자(없으면 부서장) · 보낸 사람 본인 제외</td>
+                                </tr>
+                                <tr data-event="건강검진 일정 안내">
+                                    <td style="font-weight:var(--fw-semibold);">건강검진 일정 안내</td>
+                                    <td>검진 계획 등록 순간 — 본인이 본인을 지정하면 보내지 않는다. 기간·담당자·시간을 바꿔도 다시 보내지 않는다</td>
+                                    <td><input type="checkbox" checked aria-label="건강검진 일정 안내 — 내 할일 알림"></td>
+                                    <td>검진 담당자 · 없으면 부서 담당자(없으면 부서장)</td>
+                                </tr>
+                                <tr data-event="건강검진 결과 안내">
+                                    <td style="font-weight:var(--fw-semibold);">건강검진 결과 안내</td>
+                                    <td>[결과 등록 및 안내]로 결과를 등록한 순간([결과 수정]은 다시 보내지 않는다) — 본문에 수치(수검·미검진·사후관리)를 싣지 않는다. §210 소견이 있으면 «사후관리 조치 요청 · 보고 기한»으로 바뀐다(이름·소견·인원수 없음)</td>
+                                    <td><input type="checkbox" checked aria-label="건강검진 결과 안내 — 내 할일 알림"></td>
+                                    <td>검진 담당자와 부서 담당자(없으면 부서장) · 보낸 사람 본인 제외</td>
+                                </tr>
+                                <tr data-event="건강검진 사후관리 조치 기록 완료">
+                                    <td style="font-weight:var(--fw-semibold);">건강검진 사후관리 조치 기록 완료</td>
+                                    <td>§210 소견자 전원의 조치 기록(조치일 또는 실시 계획)이 끝난 순간 — 노동관서 보고 공문을 기안하라는 안내와 보고 기한만 담는다</td>
+                                    <td><input type="checkbox" checked aria-label="건강검진 사후관리 조치 기록 완료 — 내 할일 알림"></td>
+                                    <td>재난안전과 «전담부서» 담당자(없으면 과장) · 보낸 사람 본인 제외</td>
+                                </tr>
                                 <tr class="edu-group-row"><td colspan="4"><div class="edu-group-head">
                                     <span class="edu-group-name">운영 계열</span>
                                     <span class="edu-group-count">4건 · 시스템 상태가 바뀌면 나갑니다 — 받는 사람이 업무 담당자가 아니라 시스템 관리자입니다</span>

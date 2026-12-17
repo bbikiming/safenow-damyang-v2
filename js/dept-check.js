@@ -1333,6 +1333,8 @@
         notify: notify, workUids: workUids, workText: workText, civilFacilityNames: civilFacilityNames, resetDemo: resetDemo, doResetDemo: doResetDemo,
         flow: FLOW, remindLog: function (key, deptId) { return ((fload().reminds || {})[key + '|' + deptId] || []).slice(); }, isTarget: isTarget, progressOf: progressOf, submitted: submitted, isOwnerStaff: isOwnerStaff,
         unsubmit: unsubmit, doUnsubmit: doUnsubmit,
+        /* 권한 판정 공개 — 온라인 이행점검(survey-data.js)이 같은 판정을 부른다(2026-12-01). 동작은 바꾸지 않는다 */
+        canSubmit: canSubmit, canReviewer: canReviewer, canRemindRow: canRemindRow, reviewerUids: reviewerUids,
         review: review, doConfirm: doConfirm, download: download, doReturn: doReturn, uncfm: uncfm, doUncfm: doUncfm
     };
 })(window);

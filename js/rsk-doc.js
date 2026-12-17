@@ -14,6 +14,12 @@
      자동 연결에 합의된 것은 **붙임파일뿐**이다. 시스템은 붙임을 엮고 수치를 세어
      '삽입' 칩으로 건네줄 뿐, 문장은 사람이 친다.
 
+   2026-12-14 사용자 지시 — 이 평가에서 온나라로 가는 공문은 **이 결과 공문 한 번뿐**이다
+     (설문조사표·조치 요청 공문은 걷었다). 결재선 없이 온나라 연계기안함으로 보낸다(11-06 운영 결정,
+     이행점검 마감 보고와 같은 모양) — 검토·결재는 담당자가 온나라에서 지정한다. 결재선 편집기는
+     기안 폼에서 뺐다(함수는 옛 데이터 표시용으로 남는다). 상태: 기안함 전송 → 결재중 → 결재완료/반려/반송.
+     반려·반송이면 같은 평가에서 다시 보낸다. 동결 해제는 이 사용자 지시에 따른 것이다.
+
    표준 준수 — 모달은 DYV2.openModal 하나(§1) · 지면은 .pdf-paper.pdf-doc(§7) ·
      결재자 선택은 ORGPICK memberUid(§3 — uid 로 저장한다) · 근거는 DYLAW 조문 키(§10) · 토큰만(§6).
    ===================================================================== */
@@ -45,6 +51,19 @@
         return p || { name: '박안전', role: '안전관리 주무관', org: '담양군청 · 재난안전과', deptName: '재난안전과' };
     }
     function myDeptName() { return persona().deptName || '재난안전과'; }
+    /* 결과 공문을 쓰고 보내고 회신을 옮겨 적는 사람 — 주관부서(재난안전과) 담당자(RSKLIST.canManage 와 같은 식).
+       종전에는 판정이 없어 부서 담당자가 전역 호출로 결재 회신을 기록할 수 있었다(2026-09-28 실측). */
+    function canDoc() {
+        var R = global.DYROLE; if (!R || !R.canAct) return true;
+        return R.canAct(R.OWNER_DEPT || 'safety');
+    }
+    function docDeny() {
+        if (canDoc()) return false;
+        /* 거절 문구는 누가 눌렀는지에 맞춘다 — 다른 부서 담당자에게 «관리·감독 계층»이라고 하면 틀린 말이다 */
+        var p = global.DYROLE && global.DYROLE.current ? global.DYROLE.current() : null;
+        toast('결과 공문은 주관부서(재난안전과) 담당자가 보냅니다' + (p && p.tier !== 'staff' ? ' — 관리·감독 계층은 조회만 합니다.' : '.'));
+        return true;
+    }
 
     /* ===================== 결재선 ===================== */
     /* 단계 라벨은 골격 한 곳에서 온다(DYDOC.stepLabel) — 규칙이 갈리지 않게 한다 */
@@ -215,7 +234,7 @@
         /* 평가 종결(조치 요청 전) — 답신 2-7 의 문장 그대로 */
         if (a && a.noAction) return '용역 보고서 검토 결과 개선이 필요한 부서가 없어 조치 요청 없이 평가를 마칩니다(종결 사유: ' + (a.noAction.reason || '') + ').';
         /* 조치 요청을 보냈고 요청받은 부서가 모두 0건으로 입력 완료한 경우 — «조치 요청 없이»는 사실과 다르다 */
-        return '조치 요청 공문을 받은 부서가 모두 조치할 것이 없다고 입력해 개선조치 없이 평가를 마칩니다.';
+        return '조치 요청을 받은 부서가 모두 조치할 것이 없다고 입력해 개선조치 없이 평가를 마칩니다.';
     }
     function noActBasisHtml(src) {
         var keys = (src && src.basis) || [];
@@ -260,9 +279,16 @@
     /* ===================== 기안 폼 ===================== */
     function open(aid) {
         var a = assess(aid); if (!a) return;
+        if (docDeny()) return;
+        /* 한 번만 — 기안함에 들어간 뒤(결재중·결재완료 포함)에는 다시 열지 않는다. 반려·반송이면 다시 보낸다 */
+        var lk = lockOf(aid); if (lk) { toast('결과 공문을 이미 보냈습니다 (' + lk + ') — 반려·반송될 때만 다시 보냅니다.'); return; }
         if (!D().docReady(aid)) {
             var c = D().confirmCount(aid);
-            toast('전 건 확인 완료 후 기안할 수 있습니다 — 확인 대기 ' + c.wait + '건 · 반려 ' + c.returned + '건');
+            /* 조치를 요청받은 부서가 아직 입력 완료 전이면 그 사실을 먼저 말한다(반려 뒤 추가 조치 요청 등, 2026-12-15) */
+            var writing = (a.depts || []).filter(function (dp) { return dp.request && !dp.inputDone; }).length;
+            toast(writing
+                ? '조치를 요청한 부서 ' + writing + '곳이 아직 입력을 마치지 않았습니다 — 입력 완료와 확인이 끝나면 기안합니다.'
+                : '전 건 확인 완료 후 기안할 수 있습니다 — 확인 대기 ' + c.wait + '건 · 반려 ' + c.returned + '건');
             return;
         }
         var t = totals(a);
@@ -276,6 +302,19 @@
                 ],
                 files: []
             };
+            /* 반려·반송 뒤 다시 보낼 때는 보냈던 내용에서 시작한다 — 처음부터 다시 쓰게 하면
+               «고쳐서 다시 보낸다»가 아니라 «새로 쓴다»가 된다 */
+            var prev = D().latestDoc(targetKey(aid));
+            if (prev && (prev.status === '반려' || prev.status === '반송')) {
+                F.docType = prev.docType || F.docType;
+                F.title = prev.title || ''; F.to = prev.to || ''; F.body = prev.body || '';
+                F.basis = (prev.basis || []).slice();
+                F.files = (prev.files || []).map(function (x) { return Object.assign({}, x); });
+                if (prev.attach) {
+                    var had = prev.attach.map(function (x) { return x.label; });
+                    F.attach.forEach(function (x) { if (x.auto) x.on = had.indexOf(x.label) >= 0; });
+                }
+            }
         }
         F.t = t;
         renderDraft();
@@ -300,6 +339,24 @@
         capture();
         F.files = F.files.concat(files).slice(0, V().FILE_LIMITS.maxCount);
         renderDraft(); toast('붙임 ' + files.length + '건 추가');
+    }
+    /* 진행 경과 한 줄 — 평가 기록에서만 센다(설문조사표 요청 · 조치 요청 · 추가 조치 요청 · 평가 종결 · 부서 입력 완료).
+       기록이 하나도 없으면 빈 문자열(조각을 내지 않는다). */
+    function progressText(a) {
+        if (!a) return '';
+        var parts = [];
+        var nDept = (a.depts || []).length;
+        if (a.surveyReq && a.surveyReq.at) parts.push('설문조사표 요청 ' + a.surveyReq.at + '(대상 ' + nDept + '개 부서' + (a.surveyDue ? ' · 제출 기한 ' + a.surveyDue : '') + ')');
+        if (a.noAction && a.noAction.at) parts.push('평가 종결(조치 대상 없음) ' + a.noAction.at);
+        if (a.actionReq && a.actionReq.at) parts.push('조치 요청 ' + a.actionReq.at + '(' + ((a.actionReq.depts || []).length) + '개 부서)');
+        if (a.actionReq && a.actionReq.more && a.actionReq.more.at) parts.push('추가 조치 요청 ' + a.actionReq.more.at + '(' + ((a.actionReq.more.depts || []).length) + '개 부서)');
+        var asked = (a.depts || []).filter(function (dp) { return dp.request; });
+        var done = asked.filter(function (dp) { return dp.inputDone && dp.inputDone.at; });
+        if (asked.length) {
+            var last = done.map(function (dp) { return dp.inputDone.at; }).sort().pop();
+            parts.push('부서 입력 완료 ' + done.length + ' / ' + asked.length + '곳' + (last ? '(마지막 ' + last + ')' : ''));
+        }
+        return parts.length ? '진행 경과: ' + parts.join(' → ') : '';
     }
     /* 수치 삽입 — 문장은 사람이 치되, 숫자는 DYRSK 파생이라 화면과 어긋나지 않는다 */
     function insert(text) {
@@ -373,13 +430,21 @@
         }).join('');
 
         var orgN = 0; try { orgN = (D().deptCandidates() || []).length; } catch (e) {}
+        /* 진행 경과 — 요청 공문 3종을 걷어(2026-12-14) 온나라에는 이 결과 공문만 남는다. 요청·입력 날짜를
+           기록에서 세어 «삽입 조각»으로 건넨다(2026-12-15 사용자 결정). 누르기 전에는 본문에 들어가지 않는다. */
+        var prog = progressText(a);
+        var progChip = prog
+            ? '<div class="rskdoc-inslist"><span class="rskdoc-inslead">진행 경과</span>' +
+                '<button type="button" class="rskdoc-ins" title="' + esc(prog) + '" onclick="DYRSKDOC.insert(\'' +
+                    esc(prog.replace(/\\/g, '\\\\').replace(/'/g, "\\'")) + '\')">＋ 진행 경과</button></div>' +
+              '<p class="file-hint">' + esc(prog) + '</p>'
+            : '';
 
         var body =
             '<div class="rskdoc-draft">' +
               '<div class="rskdoc-warn">' +
-                '<b>표준 공문 서식</b>을 따릅니다 — 「행정업무의 운영 및 혁신에 관한 규정 시행규칙」 별지 제1호서식(기안문·시행문)은 ' +
-                '전 행정기관 공통이라 담양군 고유 양식이 따로 있지 않습니다. ' +
-                '<b>미확정은 담양군 고유값뿐</b>입니다 — 처리과 기호·주소·전화·팩스·전자우편·공개구분·관인 이미지(지면에 <span class="pdf-dash">미등록</span>으로 표시).' +
+                '<b>이 평가에서 온나라로 가는 공문은 이것 한 번입니다.</b> 작성한 공문은 결재선 없이 <b>온나라 연계기안함</b>으로 들어가고, ' +
+                '검토·결재는 온나라에서 지정해 올립니다. 표준 공문 서식(기안문·시행문)을 따릅니다.' +
               '</div>' +
 
               '<div class="rskdoc-block"><label class="form-label" for="rskdoc-type">문서 유형</label>' +
@@ -393,13 +458,13 @@
 
               '<div class="rskdoc-block"><label class="form-label" for="rskdoc-title">제목 <span class="rskdoc-req">*</span></label>' +
                 '<input type="text" class="form-input" id="rskdoc-title" value="' + esc(F.title) + '"' +
-                  ' placeholder="예: 2026년 정기 위험성평가 개선조치 완료 확인 결과 통보">' +
+                  ' placeholder="예: 2026년 하반기 정기 위험성평가 개선조치 완료 확인 결과 통보">' +
                 '<p class="file-hint">제목·본문은 <b>직접 입력</b>합니다. 시스템이 문장을 만들지 않습니다.</p></div>' +
 
               '<div class="rskdoc-block"><label class="form-label" for="rskdoc-to">수신</label>' +
                 '<input type="text" class="form-input" id="rskdoc-to" value="' + esc(F.to) + '"' +
                   ' placeholder="예: 수신자 참조">' +
-                '<p class="file-hint">부서 명단 <b>' + orgN + ' / 39개 등록</b> · 나머지 ' + Math.max(0, 39 - orgN) + '개 명단 미확보 — 실제 명단을 받으면 조직도(DYV2.ORG) 한 곳만 갱신하면 됩니다.</p></div>' +
+                '<p class="file-hint">부서 명단 <b>' + orgN + ' / 39개 등록</b> · 나머지 ' + Math.max(0, 39 - orgN) + '개 명단 미확보</p></div>' +
 
               '<div class="rskdoc-block"><label class="form-label" for="rskdoc-body">본문 <span class="rskdoc-req">*</span></label>' +
                 '<textarea class="form-textarea" id="rskdoc-body" rows="7" placeholder="공문 본문을 직접 입력하세요.">' + esc(F.body) + '</textarea>' +
@@ -412,17 +477,17 @@
                 '</div>' +
                 '<div class="rskdoc-inslist"><span class="rskdoc-inslead">' + (na ? '문장 삽입' : '수치 삽입') + '</span>' + chips + '</div>' +
                 (na ? '<p class="file-hint">' + esc(noActSentence(a)) + '</p>' : '') +
+                progChip +
                 '<p class="file-hint">표준 항목 체계는 <b>1. → 가. → 1) → 가)</b> 순이고 상위 항목보다 두 칸씩 들여 씁니다. ' +
                     '문서 끝의 <b>끝.</b> 표시는 붙임 유무에 따라 지면에서 자동으로 붙습니다.</p></div>' +
 
               basisPickerHtml() +
               attachHtml() +
-              lineEditorHtml() +
             '</div>';
 
-        V().openModal('공문 기안 — ' + esc(a.title),
+        V().openModal('결과 공문 기안 — ' + esc(a.title),
             body,
-            '<span class="rskdoc-foot-note">작성 → <b>문서 미리보기</b> → 상신 순서입니다. 여기서는 상신되지 않습니다.</span>' +
+            '<span class="rskdoc-foot-note">작성 → <b>문서 미리보기</b> → 온나라로 보내기 순서입니다. 여기서는 보내지 않습니다.</span>' +
             '<button type="button" class="btn btn-secondary" onclick="DYV2.closeModal()">닫기</button>' +
             '<button type="button" class="btn btn-primary" onclick="DYRSKDOC.preview()">문서 미리보기 →</button>',
             { variant: 'wide' });
@@ -453,6 +518,10 @@
     }
     function signLineHtml(L, doc) {
         var p = drafterOf(doc);
+        /* 결재선 없이 보낸 공문(2026-12-14~) — 검토·결재 자리는 온나라가 채운다 */
+        if (!L || !L.length) return '<div class="pdf-gm-sign">' +
+            '<span class="pdf-gm-sign-i"><b>기안자</b> ' + esc(p.role || '담당') + ' ' + esc(p.name || '') + '</span>' +
+            '<span class="pdf-gm-sign-i"><b>검토·결재</b> <span class="pdf-dash">온나라에서 지정</span></span></div>';
         var cols = [{ t: '기안자', r: p.role || '담당', n: p.name }].concat(L.map(function (s, i) {
             return { t: i === L.length - 1 ? '결재권자' : '검토자', r: s.role || '', n: s.name || '' };
         }));
@@ -490,14 +559,17 @@
     /* 본문 지면 1장 */
     function paperMain(a, doc) {
         var src = doc || F;
-        var L = doc ? doc.line : line();
+        var L = doc ? (doc.line || []) : [];
         var p = persona();
         var out = src.docType === '외부발송';
         var no = doc && doc.no ? doc.no : '';
-        var noCell = no
-            ? esc(no) + '(' + esc(doc.at ? String(doc.at).slice(0, 10) : D().today()) + ')' +
-              ' <span class="pdf-note">임시 채번 — 실제 번호는 온나라가 부여</span>'
-            : '<span class="pdf-dash">(온나라 상신 시 부여)</span>';
+        /* 번호 칸 — 결재완료 기록 뒤에는 문서번호(생산등록번호)·결재일, 그 전에는 연계 번호(2026-12-15 «임시 채번» 걷음).
+           결재 상태 창과 같은 말을 쓴다. */
+        var noCell = (doc && doc.regNo)
+            ? esc(doc.regNo) + (doc.approvedAt ? '(' + esc(doc.approvedAt) + ')' : '')
+            : no
+                ? '연계 번호 ' + esc(no) + ' <span class="pdf-note">(문서번호는 결재 후 온나라가 부여)</span>'
+                : '<span class="pdf-dash">(결재 후 온나라가 부여)</span>';
 
         return '<div class="pdf-paper pdf-doc pdf-gm">' +
             /* ① 행정기관명 */
@@ -583,7 +655,7 @@
             '</tbody></table></div>' +
             basisBlock +
             '<p class="pdf-gm-annex-note">시스템 확인 기록은 로그인 사용자·처리시각·변경 이력으로 남깁니다. ' +
-                '온나라 상신 후 결재 서명이 공식 승인 기록이며, 이 시스템은 관인·전자관인을 대신 찍지 않습니다.</p>' +
+                '온나라 결재 서명이 공식 승인 기록이며, 이 시스템은 관인·전자관인을 대신 찍지 않습니다.</p>' +
         '</div>';
     }
 
@@ -603,29 +675,29 @@
                 '<div class="rskdoc-warn pdf-noprint">표준 공문 서식(기안문·시행문) · ' +
                     (F.docType === '외부발송' ? '<b>외부발송</b> — 발신명의·관인·시행/접수·기관정보 포함'
                                               : '<b>내부결재</b> — 발신명의·관인·접수란 없음') +
-                    ' · 담양군 고유값(주소·전화·관인)은 <span class="pdf-dash">미등록</span>으로 표시됩니다. ' +
+                    ' · 검토·결재 서명과 시행번호는 온나라가 채웁니다. ' +
                     '<span class="pdf-note">(이 안내는 인쇄물에 찍히지 않습니다)</span></div>' +
                 paperHtml(a, null) +
             '</div>',
-            '<span class="rskdoc-foot-note">' + esc(lineText()) + '</span>' +
+            '<span class="rskdoc-foot-note">결재선 없이 온나라 연계기안함으로 보냅니다</span>' +
             '<button type="button" class="btn btn-secondary" onclick="DYRSKDOC.back()">← 수정</button>' +
-            '<button type="button" class="btn btn-primary" onclick="DYRSKDOC.confirmSend()">온나라로 결재 상신</button>',
+            '<button type="button" class="btn btn-primary" onclick="DYRSKDOC.confirmSend()">온나라로 보내기</button>',
             { variant: 'wide',
               headHtml: '<button type="button" class="btn btn-sm btn-outline" onclick="DYRSKDOC.print()">PDF 저장 / 인쇄</button>' });
     }
     function back() { renderDraft(); }
     function print() { global.print(); }
 
-    /* ===================== 상신 ===================== */
+    /* ===================== 온나라로 보내기 (결재선 없음 · 1회) ===================== */
     function confirmSend() {
-        var L = line();
-        if (lineDenied()) return;
+        if (docDeny()) return;
         var a = assess(F.aid); if (!a) return;
+        if (lockOf(F.aid)) { toast('결과 공문을 이미 보냈습니다.'); return; }
         var t = totals(a);
         var attachOn = F.attach.filter(function (x) { return x.on; }).length + F.files.length;
-        /* 네이티브 confirm() 을 쓰지 않는다 — 부서·건수·결재선이 들어가면 평문 한계에 바로 걸린다.
-           미리보기 모달이 닫히고 확인 모달이 뜨므로 적층이 아니다(§1). */
-        V().openModal('온나라 결재 상신 확인',
+        /* 미리보기 모달이 닫히고 확인 모달이 뜨므로 적층이 아니다(§1).
+           확인 단계는 새 정보만 낸다 — 되돌릴 수 없다는 사실과 결재가 어디서 이뤄지는가. */
+        V().openModal('온나라로 보내기 확인',
             '<div class="rskdoc-send">' +
                 '<table class="table-figma table-doc pdf-meta"><tbody>' +
                     '<tr><td class="k">문서</td><td><b>' + esc(F.title) + '</b></td></tr>' +
@@ -634,18 +706,20 @@
                         ? '조치 대상 없음 — ' + (a.depts || []).length + '개 부서 모두 지적사항 없음'
                         : t.depts + '개 부서 · 개선조치 ' + t.total + '건 (확인 완료 ' + t.ok + '건)') + '</td></tr>' +
                     '<tr><td class="k">붙임</td><td>' + attachOn + '건</td></tr>' +
-                    '<tr><td class="k">결재선</td><td>' + esc(lineText(L)) + '</td></tr>' +
+                    '<tr><td class="k">보내는 곳</td><td>온나라 연계기안함 — 검토·결재는 온나라에서 지정해 올립니다</td></tr>' +
                 '</tbody></table>' +
-                '<div class="rskdoc-lock-warn">상신 후에는 이 평가의 <b>완료 확인 결과와 증빙을 수정할 수 없습니다.</b><br>' +
-                    '<span class="pdf-note">"공문을 여기다 첨부하면 문서들에 대한 기록이 남잖아요. 그러면 더 이상 수정이 안 돼요. 이건 문서 위조예요." (2026-07-30 회의)</span></div>' +
+                '<div class="rskdoc-lock-warn">보낸 뒤에는 이 평가의 <b>완료 확인 결과와 증빙을 수정할 수 없습니다.</b> ' +
+                    '이 평가에서 온나라로 보내는 공문은 이것 한 번이며, 반려·반송될 때만 다시 보냅니다.</div>' +
             '</div>',
             '<button type="button" class="btn btn-secondary" onclick="DYRSKDOC.preview()">← 미리보기</button>' +
-            '<button type="button" class="btn btn-primary" onclick="DYRSKDOC.send()">상신</button>');
+            '<button type="button" class="btn btn-primary" onclick="DYRSKDOC.send()">보내기</button>');
     }
     function send() {
-        var a = assess(F.aid); if (!a) return;
+        var a = assess(F && F.aid); if (!a) return;
         /* 확인 단계를 건너뛰고 전역 호출로 들어오는 경로까지 막는다 — 버튼만 잠그면 뚫린다 */
-        if (lineDenied()) return;
+        if (docDeny()) return;
+        if (lockOf(F.aid)) { toast('결과 공문을 이미 보냈습니다.'); return; }
+        if (!D().docReady(F.aid)) { toast('전 건 확인이 끝나야 보낼 수 있습니다.'); return; }
         var p = persona();
         var no = myDeptName() + '-' + (100 + D().docs().length + 1);
         var doc = D().pushDoc({
@@ -654,24 +728,24 @@
             basis: F.basis.slice(),
             attach: F.attach.filter(function (x) { return x.on; }).map(function (x) { return { label: x.label, auto: x.auto }; }),
             files: F.files.map(function (f) { return { name: f.name }; }),
-            line: line().slice(), status: '결재중', by: p.name, byUid: p.uid || ''
+            line: [], status: '기안함 전송', by: p.name, byUid: p.uid || ''
         });
         D().pushHistory(F.aid, { type: 'DISPATCH', by: p.name,
-            memo: '공문 온나라 상신 — ' + F.title + ' (' + no + ')' });
+            memo: '결과 공문 온나라 기안함 전송 — ' + F.title + ' (연계 번호 ' + no + ')' });
         V().closeModal();
         F = null;
         sentPopup(doc);
         refresh();
     }
     function sentPopup(doc) {
-        V().openModal('온나라 결재 요청',
-            '<div class="rskdoc-sent">' +
-                '<p class="t">온나라로 결재 요청을 보냈습니다</p>' +
-                '<p class="d"><b>' + esc(doc.title) + '</b><br>문서번호 ' + esc(doc.no) +
-                    ' <span class="pdf-note">(임시 채번 — 실제 번호는 온나라가 부여)</span><br>' +
-                    '결재선: ' + esc(lineText(doc.line, doc.by)) + '</p>' +
-                '<p class="d pdf-note">온나라 연동은 미구현입니다 — 결재 결과는 상태 카드의 <b>회신 버튼</b>으로 시연합니다.</p>' +
-            '</div>',
+        var box = (global.DYDOC && DYDOC.sentHtml)
+            ? DYDOC.sentHtml({ lead: '온나라 연계기안함에 넣었습니다', status: doc.status, rows: [
+                ['문서', doc.title],
+                ['연계 번호', doc.no, '문서번호(생산등록번호)는 결재가 끝나면 온나라가 부여합니다'],
+                ['다음 할 일', '온나라 기안함에서 검토·결재를 지정해 올리세요', '결재 결과는 이 평가의 [결재 상태]에 반영됩니다']
+            ] })
+            : '<p>' + esc(doc.title) + ' — ' + esc(doc.no) + '</p>';
+        V().openModal('온나라로 보냈습니다', box,
             '<button type="button" class="btn btn-primary" onclick="DYV2.closeModal()">확인</button>');
     }
 
@@ -702,23 +776,27 @@
                 '<span class="edu-hist-type">' + esc(l.st) + '</span>' +
                 '<span class="edu-hist-body">' + esc(l.memo || '') + '</span></div>';
         }).join('');
-        var demo = isLatest && doc.status === '결재중'
+        var open = doc.status === '기안함 전송' || doc.status === '결재중';
+        var demo = isLatest && open && canDoc()
             ? '<div class="rskdoc-demo"><b>결재 결과 수신 — 연계 전 수동 기록</b>' +
                 '<p class="pdf-note">시스템이 스스로 결재하지 않습니다 — 온나라가 보낸 결과를 받는 자리입니다.</p>' +
                 '<div class="rskdoc-demo-btns">' +
-                    '<button type="button" class="btn btn-primary btn-sm" onclick="DYRSKDOC.receive(\'' + esc(sid) + '\',\'결재완료\')">결재 완료 회신</button>' +
-                    '<button type="button" class="btn btn-outline btn-sm" onclick="DYRSKDOC.receiveReject(\'' + esc(sid) + '\')">반려 회신</button>' +
+                    (doc.status === '기안함 전송' ? '<button type="button" class="btn btn-outline btn-sm" onclick="DYRSKDOC.receive(\'' + esc(sid) + '\',\'결재중\',\'온나라에서 상신\')">결재중 반영</button>' : '') +
+                    '<button type="button" class="btn btn-primary btn-sm" onclick="DYRSKDOC.receiveForm(\'' + esc(sid) + '\',\'결재완료\')">결재 완료</button>' +
+                    '<button type="button" class="btn btn-outline btn-sm" onclick="DYRSKDOC.receiveForm(\'' + esc(sid) + '\',\'반려\')">반려</button>' +
+                    '<button type="button" class="btn btn-outline btn-sm" onclick="DYRSKDOC.receiveForm(\'' + esc(sid) + '\',\'반송\')">반송</button>' +
                 '</div></div>'
-            : (!isLatest ? '<p class="pdf-note-p">재상신되어 최신 건이 아닙니다 — 상태를 바꿀 수 없습니다.</p>' : '');
-        var redraft = (isLatest && doc.status === '반려')
-            ? '<button type="button" class="btn btn-primary" onclick="DYV2.closeModal();DYRSKDOC.open(\'' + esc(doc.aid) + '\')">재기안</button>'
+            : (!isLatest ? '<p class="pdf-note-p">다시 보내 최신 건이 아닙니다 — 상태를 바꿀 수 없습니다.</p>' : '');
+        var redraft = (isLatest && (doc.status === '반려' || doc.status === '반송') && canDoc())
+            ? '<button type="button" class="btn btn-primary" onclick="DYV2.closeModal();DYRSKDOC.open(\'' + esc(doc.aid) + '\')">다시 보내기</button>'
             : '';
         V().openModal('결재 상태 — ' + esc(doc.title),
             '<div class="rskdoc-status">' +
                 '<table class="table-figma table-doc pdf-meta"><tbody>' +
-                    '<tr><td class="k">문서번호</td><td><b>' + esc(doc.no) + '</b> <span class="pdf-note">(임시 채번)</span></td></tr>' +
-                    '<tr><td class="k">상신일시</td><td>' + esc(doc.at) + '</td></tr>' +
-                    '<tr><td class="k">결재선</td><td>' + esc(lineText(doc.line, doc.by)) + '</td></tr>' +
+                    '<tr><td class="k">' + (doc.regNo ? '문서번호' : '연계 번호') + '</td><td><b>' + esc(doc.regNo || doc.no) + '</b>' +
+                        (doc.regNo ? (doc.approvedAt ? ' · 결재일 ' + esc(doc.approvedAt) : '') : ' <span class="pdf-note">(문서번호는 결재 후 온나라가 부여)</span>') + '</td></tr>' +
+                    '<tr><td class="k">보낸 일시</td><td>' + esc(doc.at) + '</td></tr>' +
+                    '<tr><td class="k">결재선</td><td>' + ((doc.line && doc.line.length) ? esc(lineText(doc.line, doc.by)) : '기안 ' + esc(doc.by || '') + ' · 검토·결재는 온나라에서 지정') + '</td></tr>' +
                     '<tr><td class="k">상태</td><td><span class="chip-status ' + V().toneOf(doc.status) + ' chip-sm">' + esc(doc.status) + '</span>' +
                         (doc.sample ? ' ' + V().sampleChip('지난 공문은 예시 자료입니다') : '') + '</td></tr>' +
                 '</tbody></table>' +
@@ -728,27 +806,62 @@
             redraft +
             '<button type="button" class="btn btn-secondary" onclick="DYV2.closeModal()">닫기</button>');
     }
-    function receive(sid, status, memo) {
-        var r = D().receiveDoc(sid, status, memo || '');
+    function receive(sid, status, memo, extra) {
+        if (docDeny()) return;
+        var r = D().receiveDoc(sid, status, memo || '', extra);
         if (r && r.error) { toast(r.error); return; }
-        toast('온나라 결재 회신 수신 — ' + status);
+        toast('온나라 결재 결과 반영 — ' + status);
         renderStatus(sid);
         refresh();
     }
-    function receiveReject(sid) {
+    /* 회신 필수값(2026-11-05 회신 #6) — 결재완료 = 생산등록번호·결재일 · 반려 = 반려일·사유 · 반송 = 사유 */
+    function receiveForm(sid, status) {
+        if (docDeny()) return;
         var doc = D().docs().filter(function (x) { return x.sid === sid; })[0]; if (!doc) return;
-        V().openModal('반려 회신 — 연계 전 수동 기록',
-            '<div class="rskdoc-block"><label class="form-label" for="rskdoc-rj">반려 사유 <span class="rskdoc-req">*</span></label>' +
-            '<textarea class="form-textarea" id="rskdoc-rj" rows="3" placeholder="온나라 결재자가 보낸 반려 사유"></textarea></div>',
+        var today = D().today();
+        /* 결재일·반려일은 보낸 날 ~ 오늘 사이다 — 보내기 전 날짜로 결재될 수 없다 */
+        var sentOn = String(doc.at || '').slice(0, 10);
+        var range = ' max="' + esc(today) + '"' + (sentOn ? ' min="' + esc(sentOn) + '"' : '');
+        var body = status === '결재완료'
+            ? '<div class="rskdoc-block"><label class="form-label" for="rskdoc-rn">생산등록번호 <span class="rskdoc-req">*</span></label>' +
+                '<input type="text" class="form-input" id="rskdoc-rn" placeholder="예: 재난안전과-4521"></div>' +
+              '<div class="rskdoc-block"><label class="form-label" for="rskdoc-rd">결재일 <span class="rskdoc-req">*</span></label>' +
+                '<input type="date" class="form-input" id="rskdoc-rd" value="' + esc(today) + '"' + range + ' style="max-width:200px;"></div>'
+            : (status === '반려'
+                ? '<div class="rskdoc-block"><label class="form-label" for="rskdoc-rd">반려일 <span class="rskdoc-req">*</span></label>' +
+                    '<input type="date" class="form-input" id="rskdoc-rd" value="' + esc(today) + '"' + range + ' style="max-width:200px;"></div>'
+                : '') +
+              '<div class="rskdoc-block"><label class="form-label" for="rskdoc-rj">' + status + ' 사유 <span class="rskdoc-req">*</span></label>' +
+                '<textarea class="form-textarea" id="rskdoc-rj" rows="3" placeholder="온나라가 보낸 ' + status + ' 사유"></textarea></div>';
+        V().openModal(status + ' — 연계 전 수동 기록', body,
             '<button type="button" class="btn btn-secondary" onclick="DYRSKDOC.renderStatus(\'' + esc(sid) + '\')">취소</button>' +
-            '<button type="button" class="btn btn-primary" onclick="DYRSKDOC.doReject(\'' + esc(sid) + '\')">반려 회신</button>');
+            '<button type="button" class="btn btn-primary" onclick="DYRSKDOC.doReceive(\'' + esc(sid) + '\',\'' + status + '\')">기록</button>');
     }
-    function doReject(sid) {
-        var el = document.getElementById('rskdoc-rj');
-        var r = ((el && el.value) || '').trim();
-        if (!r) { toast('반려 사유를 입력하세요.'); return; }
-        receive(sid, '반려', r);
+    function doReceive(sid, status) {
+        var v = function (id) { var el = document.getElementById(id); return ((el && el.value) || '').trim(); };
+        var sd = D().docs().filter(function (x) { return x.sid === sid; })[0];
+        var sentOn = sd ? String(sd.at || '').slice(0, 10) : '';
+        var rdv = v('rskdoc-rd');
+        if (rdv && ((sentOn && rdv < sentOn) || rdv > D().today())) { toast('날짜는 보낸 날(' + sentOn + ')부터 오늘 사이로 적습니다.'); return; }
+        if (status === '결재완료') {
+            var rn = v('rskdoc-rn'), rd = v('rskdoc-rd');
+            if (!rn || !rd) { toast('생산등록번호와 결재일을 모두 입력하세요.'); return; }
+            receive(sid, '결재완료', '문서번호 ' + rn + ' · 결재일 ' + rd, { regNo: rn, approvedAt: rd });
+            return;
+        }
+        var why = v('rskdoc-rj');
+        if (status === '반려') {
+            var dd = v('rskdoc-rd');
+            if (!dd || !why) { toast('반려일과 사유를 모두 입력하세요.'); return; }
+            receive(sid, '반려', why + ' (반려일 ' + dd + ')', { rejectedAt: dd });
+            return;
+        }
+        if (!why) { toast('반송 사유를 입력하세요.'); return; }
+        receive(sid, '반송', why);
     }
+    /* 옛 진입점 — 반려 회신 */
+    function receiveReject(sid) { receiveForm(sid, '반려'); }
+    function doReject(sid) { doReceive(sid, '반려'); }
 
     /* ===================== 잠금 =====================
      * 상신된 평가의 확인 결과·증빙은 고칠 수 없다.
@@ -758,7 +871,7 @@
         if (!aid) return null;
         var doc = D().latestDoc(targetKey(aid));
         if (!doc) return null;
-        return (doc.status === '결재중' || doc.status === '결재완료') ? doc.status : null;
+        return (doc.status === '기안함 전송' || doc.status === '결재중' || doc.status === '결재완료') ? doc.status : null;
     }
 
     /* 화면 자동 갱신 — 소비처가 render 를 등록한다 */
@@ -773,7 +886,7 @@
         onPickAttach: onPickAttach, delFile: delFile,
         pickOpen: pickOpen, pickApprover: pickApprover, addStep: addStep, delStep: delStep, resetLine: resetLine,
         openStatus: openStatus, openDocSid: openDocSid, renderStatus: renderStatus,
-        receive: receive, receiveReject: receiveReject, doReject: doReject,
+        receive: receive, receiveForm: receiveForm, doReceive: doReceive, receiveReject: receiveReject, doReject: doReject,
         lockOf: lockOf, registerRefresh: registerRefresh, lineText: lineText
     };
 })(window);

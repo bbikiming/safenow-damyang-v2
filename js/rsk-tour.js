@@ -21,7 +21,9 @@
     var PREF_DEPT = ['water', 'env'];
 
     function year() { return +String(V().today()).slice(0, 4); }
-    function A() { var l = D().assessments(year()) || []; return l[0] || null; }
+    /* 정기평가는 반기마다 한 건 — 안내는 기준일의 반기 평가를 따라간다(2026-12-15) */
+    function half() { return 'H1'; }   /* 정기평가 화면이 처음 여는 반기와 같다 */
+    function A() { var l = D().assessments(year(), half()) || []; return l[0] || null; }
 
     /* 시연 대상 부서 — 하드코딩하지 않고 **실제 대상 부서에서 고른다**.
        발표자가 마법사에서 물순환사업소를 안 골랐어도 투어가 죽지 않아야 한다.
@@ -71,9 +73,9 @@
                 'STEP1 조직도에서 대상 부서 선택 — 연습은 한 곳만 남기세요',
                 'STEP2 설문 제출 기한 · 점검일자 [일괄 적용] → [생성]'
             ],
-            desc: '대상 부서와 부서별 점검일자, 설문 제출 기한을 정합니다. 생성만으로는 부서에 아무것도 가지 않습니다 — 점검일과 기한은 다음 단계의 요청 공문에 실려 갑니다.',
-            script: '연 1회 정기 위험성평가를 시스템에서 한 건으로 엽니다. 종전에는 부서별로 공문과 엑셀을 따로 돌렸습니다.',
-            modalGuide: '대상 부서가 많으면 뒤에서 <b>공문 기안 조건(전 부서 확인 완료)</b>을 채우느라 끝까지 가지 못합니다. 한 곳만 남기세요.',
+            desc: '대상 부서와 부서별 점검일자, 설문 제출 기한을 정합니다. 생성만으로는 부서에 아무것도 가지 않습니다 — 점검일과 기한은 다음 단계의 설문조사표 요청에 실려 갑니다.',
+            script: '반기마다 정기 위험성평가를 시스템에서 한 건으로 엽니다(상반기·하반기 절차는 같습니다). 종전에는 부서별로 공문과 엑셀을 따로 돌렸습니다.',
+            modalGuide: '대상 부서가 많으면 뒤에서 <b>결과 공문 기안 조건(전 부서 확인 완료)</b>을 채우느라 끝까지 가지 못합니다. 한 곳만 남기세요.',
             modalAction: { label: '연습용으로 물순환사업소만 선택', fn: 'RSKTOUR.pickDemoDept()' },
             actionLabel: '정기평가 생성 열기',
             action: function () { global.RSKLIST.openWizard(); },
@@ -84,27 +86,28 @@
             key: 'survey', label: '설문 요청', page: 'rsk-list.html',
             persona: ownerP, href: function () { return 'rsk-list.html'; },
             selector: '[data-tour="rsk-survey"]',
-            title: '설문조사표 양식 · 요청 공문',
-            where: '요약 카드의 <b>[＋ 첨부]</b> → <b>[설문조사표 요청 공문 →]</b>',
+            title: '설문조사표 양식 · 설문조사표 요청',
+            where: '요약 카드의 <b>[＋ 첨부]</b> → <b>[설문조사표 요청 보내기 →]</b>',
             clickPath: [
                 '요약 카드의 [＋ 첨부]로 공통 양식을 붙입니다',
-                '[설문조사표 요청 공문 →] — 본문 조각을 눌러 넣고 [문서 미리보기 →]',
-                '[온나라로 보내기] → [보내기] — 이 순간 대상 부서에 제출 요청이 갑니다'
+                '[설문조사표 요청 보내기 →] — 대상 부서·점검일·받는 사람을 확인합니다',
+                '[요청 보내기] — 이 순간 대상 부서에 제출 요청이 갑니다'
             ],
-            desc: '양식을 붙이는 것만으로는 부서에 아무것도 가지 않습니다. 요청 공문을 온나라로 보내는 순간 부서 할 일과 알림이 생깁니다.',
-            script: '공문과 시스템 요청이 한 번에 나갑니다 — 부서는 공문을 받고, 같은 순간 내 할일에 설문조사표 제출이 뜹니다.',
-            modalGuide: '본문은 <b>직접 작성</b>합니다 — 위 조각 버튼으로 요청 안내·제출 개요를 넣을 수 있습니다. 보낸 뒤에는 양식을 바꿀 수 없습니다.',
-            actionLabel: '설문조사표 요청 공문 열기',
+            desc: '양식을 붙이는 것만으로는 부서에 아무것도 가지 않습니다. [요청 보내기]를 누르는 순간 부서 할 일과 알림이 생깁니다. 공문은 보내지 않습니다.',
+            script: '공문 없이 시스템 요청만 나갑니다 — 부서 내 할일에 설문조사표 제출이 바로 뜹니다. 온나라 공문은 평가를 마친 뒤 결과 공문 한 번입니다.',
+            modalGuide: '받는 부서와 점검일을 확인하고 <b>[요청 보내기]</b>를 누르세요. 보낸 뒤에는 양식을 바꿀 수 없습니다.',
+            actionLabel: '설문조사표 요청 열기',
             action: function () {
                 var a = A(); if (!a) return;
                 var p = D().surveyProgress(a.id);
                 if (!p.total || p.done < p.total) { global.RSKLIST.openSurveyAll(); return; }
                 global.RSKLIST.openSurveyReq();
             },
-            done: function () { var a = A(); return !!a && D().surveyRequested(a); },
+            done: function () { var a = A(); return !!a && (D().surveyRequested(a) || (D().surveySkipped && D().surveySkipped(a))); },
             note: function () {
                 var a = A(); if (!a) return '평가 생성 후';
                 if (D().surveyRequested(a)) return '요청 ' + a.surveyReq.at + ' · 기한 ' + (a.surveyDue || '-');
+                if (D().surveySkipped && D().surveySkipped(a)) return '설문 단계 없음 — 외부 용역으로 이미 실시한 평가';
                 var p = D().surveyProgress(a.id);
                 return '양식 적용 ' + p.done + ' / ' + p.total + ' · 요청 전';
             }
@@ -123,7 +126,7 @@
                 '배포된 양식을 내려받고, 작성본을 올린 뒤 [첨부]'
             ],
             desc: '설문 제출 기한까지 부서가 작성본을 올립니다. 여기서부터 부서 담당자 관점입니다.',
-            script: '요청 공문을 받은 부서는 이 화면(또는 내 할일)에서 바로 제출합니다. 제출 시각과 제출자가 그대로 이력에 남습니다.',
+            script: '요청을 받은 부서는 이 화면(또는 내 할일)에서 바로 제출합니다. 제출 시각과 제출자가 그대로 이력에 남습니다.',
             /* 이 모달은 형제 단계(2·4)와 달리 파일명 입력이 아니라 **실제 파일 입력**이라
                "파일명을 그대로 두고 [제출]" 이 거짓이었다 — 그대로 누르면 막힌다.
                무대에서 OS 파일 대화상자를 여는 건 느리고 발표자 개인 파일이 노출되므로
@@ -182,17 +185,17 @@
             key: 'deliver', label: '조치 요청', page: 'rsk-list.html',
             persona: ownerP, href: function () { return 'rsk-list.html'; },
             selector: '[data-tour="rsk-deliver"]',
-            title: '개선 필요 부서 선택 · 조치 요청 공문',
-            where: '부서별 조치 표 제목 줄의 <b>[조치 요청 공문 →]</b>',
+            title: '개선 필요 부서 선택 · 조치 요청',
+            where: '부서별 조치 표 제목 줄의 <b>[조치 요청 →]</b>',
             clickPath: [
                 '«요청» 열에서 개선이 필요한 부서만 체크합니다 — 고르지 않은 부서는 «지적사항 없음»으로 완료됩니다',
-                '[조치 요청 공문 →] → 본문 작성 → [문서 미리보기 →]',
-                '[온나라로 보내기] → [보내기] — 고른 부서에 개선조치 작성 요청이 갑니다'
+                '[조치 요청 →] — 고른 부서·조치기한·받는 사람을 확인합니다',
+                '[요청 보내기] — 고른 부서에 개선조치 작성 요청이 갑니다'
             ],
-            desc: '보낸 순간 고른 부서의 내 할일에 «부서별 개선조치 작성»이 뜨고, 보고서가 붙임으로 함께 갑니다.',
-            script: '공문으로 “조치하세요” 하고 끝나던 일이, 기한이 붙은 부서 할 일로 바로 이어집니다.',
-            modalGuide: '본문 조각으로 요청 안내·이행 방법을 넣고 미리보기에서 <b>[온나라로 보내기]</b>를 누르세요.',
-            actionLabel: '조치 요청 공문 열기',
+            desc: '보낸 순간 고른 부서의 내 할일에 «부서별 개선조치 작성»이 뜹니다. 부서는 이 화면에서 보고서를 내려받습니다.',
+            script: '공문 없이 기한이 붙은 부서 할 일로 바로 이어집니다.',
+            modalGuide: '고른 부서와 조치기한을 확인하고 <b>[요청 보내기]</b>를 누르세요.',
+            actionLabel: '조치 요청 열기',
             action: function () { global.RSKLIST.openActionReq(); },
             done: function () { var a = A(); return !!(a && a.review && a.review.stage === 'DELIVERED'); },
             note: function () {
@@ -230,7 +233,7 @@
             action: function () {
                 var a = A(), d = dp();
                 if (!global.RSKLIST || !a) return;
-                if (d && d.request && !d.inputDone) { location.href = 'rsk-list.html?year=' + a.year; return; }   /* 작성표는 화면에 있다 */
+                if (d && d.request && !d.inputDone) { location.href = D().asmtHref(a); return; }   /* 작성표는 화면에 있다 */
                 global.RSKLIST.openDept(demoDept());
             },
             done: function () {
@@ -260,7 +263,7 @@
                 '개선 전·후 사진을 열어 봅니다',
                 '[열람했습니다] 체크 → [확인] (문제가 있으면 사유를 적어 [반려])'
             ],
-            desc: '부서가 완료를 눌렀다고 끝이 아닙니다. 증빙을 확인해야 공문을 기안할 수 있습니다.',
+            desc: '부서가 완료를 눌렀다고 끝이 아닙니다. 증빙을 확인해야 결과 공문을 기안할 수 있습니다.',
             script: '여기가 종전에 비어 있던 자리입니다 — 아무도 확인하지 않고 평가가 끝나던 구멍을 메웠습니다.',
             modalGuide: '사진을 열어 본 뒤 <b>열람했습니다</b>를 체크해야 <b>[확인]</b>이 열립니다.',
             actionLabel: '확인 대기 건 열기',
@@ -278,41 +281,41 @@
             key: 'draft', label: '공문', page: 'rsk-list.html',
             persona: ownerP, href: function () { return 'rsk-list.html'; },
             selector: '[data-tour="rsk-doc"]',
-            title: '공문 기안 → 미리보기 → 상신',
-            where: '<b>온나라 이관</b> 띠의 <b>[공문 기안]</b>',
+            title: '결과 공문 기안 → 미리보기 → 온나라로 보내기',
+            where: '<b>결과 공문</b> 띠의 <b>[결과 공문 기안]</b>',
             clickPath: [
-                '[공문 기안] — 전 건 확인이 끝나야 활성화됩니다',
+                '[결과 공문 기안] — 전 건 확인이 끝나야 활성화됩니다',
                 '제목·수신·본문을 직접 입력합니다 (자동 생성하지 않습니다)',
-                '[문서 미리보기 →] 로 넘어가면 그 화면에 [상신]이 있습니다'
+                '[문서 미리보기 →] 로 넘어가면 그 화면에 [온나라로 보내기]가 있습니다'
             ],
-            desc: '표준 기안문 서식으로 본문을 쓰고, 확인된 조치 결과를 붙임으로 엮어 상신합니다.',
+            desc: '이 평가에서 온나라로 가는 공문은 이것 한 번입니다. 본문을 쓰고 확인된 조치 결과를 붙임으로 엮어 온나라 연계기안함으로 보냅니다. 검토·결재는 담당자가 온나라에서 지정합니다.',
             script: '시스템이 하는 일은 여기까지입니다 — 양식을 갖추고 붙임을 엮어 온나라로 넘기는 것. 결재는 온나라에서 이뤄집니다.',
             modalGuide: '본문은 <b>직접 타이핑</b>합니다. 시스템은 붙임을 엮고 수치를 세어 ‘삽입’ 칩으로 건네줄 뿐입니다.',
-            actionLabel: '공문 기안 열기',
+            actionLabel: '결과 공문 기안 열기',
             action: function () {
                 var a = A(); if (!a) return;
                 if (!D().docReady(a.id)) { toast('전 건 확인이 끝나야 기안할 수 있습니다 (7단계).'); return; }
                 global.DYRSKDOC.open(a.id);
             },
             done: function () { return !!doc(); },
-            note: function () { var d = doc(); return d ? d.no + ' · ' + d.status : '미기안'; }
+            note: function () { var d = doc(); return d ? d.no + ' · ' + d.status : '보내기 전'; }
         },
         {
             key: 'receive', label: '결재회신', page: 'rsk-list.html',
             persona: ownerP, href: function () { return 'rsk-list.html'; },
             selector: '[data-tour="rsk-doc"]',
             title: '온나라 결재 결과 수신',
-            where: '<b>온나라 이관</b> 띠의 <b>[결재 상태]</b>',
+            where: '<b>결과 공문</b> 띠의 <b>[결재 상태]</b>',
             clickPath: [
                 '[결재 상태]',
-                '[결재 완료 회신] — 연계 적용 후에는 온나라가 결과를 보내옵니다'
+                '[결재 완료]·[반려]·[반송] — 연계 적용 후에는 온나라가 결과를 보내옵니다'
             ],
-            desc: '우리 시스템은 온나라에 요청하고 결재값을 받아오기만 합니다. 반려되면 문서를 새로 만들어 다시 올립니다.',
+            desc: '우리 시스템은 온나라 기안함에 넣고 결재 결과를 받아오기만 합니다. 반려·반송되면 같은 평가에서 다시 보냅니다.',
             script: '온나라 연동은 아직 적용 전입니다. 그때까지는 파일 내려받기와 수동 결과 기록을 사용합니다.',
             actionLabel: '결재 상태 열기',
             action: function () {
                 var a = A(); if (!a) return;
-                if (!doc()) { toast('먼저 8단계에서 공문을 기안·상신하세요.'); return; }
+                if (!doc()) { toast('먼저 8단계에서 결과 공문을 온나라로 보내세요.'); return; }
                 global.DYRSKDOC.openStatus(a.id);
             },
             done: function () { var d = doc(); return !!d && d.status === '결재완료'; },
@@ -322,8 +325,8 @@
 
     var T = global.DYTOUR.define({
         key: 'rsk', ns: 'RSKTOUR', skey: 'dy-tour-rsk-v1', steps: STEPS, ownerPersona: 'staff', pageLabels: { 'rsk-list.html': '정기 위험성평가', 'my-work.html': '내 할일' },
-        kicker: function () { return year() + ' 정기 위험성평가'; },
-        flowTitle: function () { return year() + '년 정기 위험성평가 — 전체 흐름 ' + STEPS.length + '단계'; },
+        kicker: function () { return year() + ' ' + D().HALF_LABEL[half()] + ' 정기 위험성평가'; },
+        flowTitle: function () { return year() + '년 ' + D().HALF_LABEL[half()] + ' 정기 위험성평가 — 전체 흐름 ' + STEPS.length + '단계'; },
         flowNote: function () {
             var R = global.DYROLE;
             if (R && R.inScope && !R.inScope(demoDept())) {
@@ -331,12 +334,12 @@
                     '소속 부서 몫만 보려면 그 부서 담당자 관점으로 접속하세요.';
             }
             return '대상 부서는 <b>' + V().esc(deptNm()) + '</b> 기준입니다. ' +
-                '대상 부서가 많으면 공문 기안 조건(전 부서 확인 완료)을 채우느라 끝까지 가지 못하니, ' +
+                '대상 부서가 많으면 결과 공문 기안 조건(전 부서 확인 완료)을 채우느라 끝까지 가지 못하니, ' +
                 '생성 단계에서 한 곳만 고르세요.';
         },
         barTitle: function () { return '정기 위험성평가는 이렇게 진행합니다 — ' + STEPS.length + '걸음'; },
         barDesc: function () {
-            return '생성 → 설문조사표 요청 공문 → 부서 제출 → 보고서·조치기한 → 조치 요청 공문 → 부서 입력·완료 → 완료 확인 → 결과 공문 → 결재 회신. ' +
+            return '생성 → 설문조사표 요청 → 부서 제출 → 보고서·조치기한 → 조치 요청 → 부서 입력·완료 → 완료 확인 → 결과 공문(온나라 한 번) → 결재 회신. ' +
                 '가이드가 <b>어디를 누를지</b> 짚어 줍니다.';
         }
     });

@@ -13,12 +13,12 @@
      공지는 주관부서가 내고 자료·사례는 각 부서가 올린다(SCR-RPT-003 §6).
    · 게시판 삭제는 글이 0건일 때만 — 글이 있으면 «사용 끄기»로 내린다(글을 지우면
      언제 무엇을 알렸는지가 사라진다).
-   · 저장: localStorage 한 키(dy-boards-v2). 첫 시드의 글은 예시 자료다(sample).
+   · 저장: localStorage 한 키(dy-boards-v5). 첫 시드의 글은 예시 자료다(sample).
    ===================================================================== */
 (function (global) {
     'use strict';
 
-    var KEY = 'dy-boards-v2';   /* 2026-11-13 예시 자료 개편으로 범프 */
+    var KEY = 'dy-boards-v6';   /* 2026-12-14 위험성평가 요청 공문 걷음 안내문 수정 · v5 2026-11-13 예시 자료 개편 */
     var KINDS = {
         notice:  { label: '공지형', cols: ['제목', '작성', '등록일', '조회'] },
         archive: { label: '자료형', cols: ['자료명', '구분', '등록일', '첨부'] },
@@ -42,8 +42,8 @@
             ],
             posts: [
                 { id: 'p9',  board: 'notice', title: '[필독] 2026년 하반기 의무이행 자체점검 배포 안내', body: '하반기 의무이행 자체점검표를 배포합니다. 부서별 결과는 기한 안에 이행점검 화면에서 제출해 주십시오.', author: '재난안전과', authorUid: '', date: '2026-11-10', views: 132, sample: true },
-                { id: 'p10', board: 'notice', title: '정기 위험성평가 개선조치 요청 공문 발송 안내', body: '용역 보고서에 따라 개선이 필요한 부서에 조치 요청 공문을 보냈습니다. 작성표에 조치 내용을 입력한 뒤 입력 완료를 눌러 주십시오.', author: '재난안전과', authorUid: '', date: '2026-11-06', views: 118, sample: true },
-                { id: 'p11', board: 'notice', title: '하반기 관리감독자 집합교육 참석자 등록부 등록 안내', body: '집합교육이 끝났습니다. 부서별 참석자 등록부를 등록 기한 안에 올려 주십시오.', author: '재난안전과', authorUid: '', date: '2026-10-29', views: 97, sample: true },
+                { id: 'p10', board: 'notice', title: '정기 위험성평가 개선조치 요청 안내', body: '용역 보고서에 따라 개선이 필요한 부서에 조치를 요청했습니다. 작성표에 조치 내용을 입력한 뒤 입력 완료를 눌러 주십시오.', author: '재난안전과', authorUid: '', date: '2026-11-06', views: 118, sample: true },
+                { id: 'p11', board: 'notice', title: '관리감독자 우편교육 이수증 등록 안내', body: '집합교육을 마친 관리감독자는 우편교육을 들은 뒤 부서에서 이수증을 올려 주십시오. 기한은 12월 31일입니다.', author: '재난안전과', authorUid: '', date: '2026-10-29', views: 97, sample: true },
                 { id: 'p1',  board: 'notice', title: '[필독] 2026년 상반기 의무이행 점검 일정 안내', body: '부서별 상반기 의무이행 점검 일정을 안내합니다.', author: '재난안전과', authorUid: '', date: '2026-05-14', views: 214, sample: true },
                 { id: 'p2',  board: 'notice', title: '위험성평가 담당자 교육 신청 안내 (6/20)', body: '위험성평가 담당자 교육 신청을 받습니다.', author: '재난안전과', authorUid: '', date: '2026-05-28', views: 167, sample: true },
                 { id: 'p3',  board: 'notice', title: '시스템 정기 점검에 따른 일시 중단 안내 (10/24)', body: '정기 점검 시간에는 시스템을 쓸 수 없습니다.', author: '시스템 관리자', authorUid: '', date: '2026-10-20', views: 88, sample: true },

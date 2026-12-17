@@ -55,7 +55,7 @@
         {
             id: 'hr-sync', kind: 'integration', menu: '조직·안전보건교육',
             title: '행정포털·인사 연계 규격',
-            now: '연계 전에는 엑셀 반입과 직접 등록을 사용하고 출처를 구분합니다. 관리감독자 지정일은 재난안전과가 별도로 등록하며 인사 기본정보와 섞지 않습니다.',
+            now: '연계 전에는 직접 등록을 사용하고 출처를 구분합니다. 관리감독자 지정일은 이 시스템에서 받지 않습니다(재난안전과가 지정 방식을 정한 뒤 추가 요청).',
             options: [{ k: 'waiting', label: '규격 대기' }, { k: 'received', label: '규격 수신' }]
         },
         {
@@ -136,7 +136,7 @@
            키일 뿐이고 그 모달의 진입점은 연계 관리 하나뿐이라 화면 표시에는 영향이 없다 —
            담양군에게 «어느 화면에 넣는가»를 알려주는 것은 항목의 menu 라벨이다. */
         'base-targets': ['material-scope'],
-        'sbm-org': ['dept-list', 'hr-sync'], 'sbm-comply': ['dept-list', 'law-list'], 'sbm-policy': ['dept-list'],
+        'sbm-org': ['dept-list', 'hr-sync'], 'sbm-comply': ['dept-list', 'law-list'], 'sbm-survey': ['dept-list'], 'sbm-policy': ['dept-list'],
         'work-admin': ['dept-list', 'onnara'], 'work-dept': ['dept-list', 'hr-sync'], 'my-work': ['dept-list'],
         /* 교육 화면은 인사 연동(hr-sync)만 진다 — 교육 공문을 걷어(2026-11-23) 공문 쪽 외부 의존
            (비공개 세부 기준 · 온나라 연계 · 공문 샘플)은 교육 화면에 걸리지 않는다.

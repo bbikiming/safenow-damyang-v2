@@ -11,12 +11,8 @@
 </head>
 <body data-dy-page="edu-sup"
       data-page-title="관리감독자 정기교육"
-      data-page-subtitle="관리감독자 정기교육(연 16시간) — 집합교육은 등록 · 참석자 등록부 · 출장 결과 보고서로, 자체교육은 부서가 등록하면 끝납니다.">
+      data-page-subtitle="집합교육은 재난안전과가 열고 끝나면 집합교육 이수증을 등록합니다. 우편교육 이수증은 본인이나 부서가 올립니다.">
     <main>
-        <div class="check-notice">
-            <b>관리감독자 정기교육</b>은 지정일부터 12개월마다 <b>16시간</b>을 채웁니다. 지정일이 등록된 관리감독자부터 이수 여부를 판정합니다. 2027년 1월 1일부터는 해마다(1~12월) 단위로 바뀝니다.
-            집합/자체 운영 방식은 현업근로자 정기교육과 동일합니다.
-        </div>
         <div id="er-root"></div>
     </main>
 
@@ -31,13 +27,16 @@
     <script src="./js/edu-data.js"></script>
     <script src="./js/edu-filter.js"></script>
     <script src="./js/edu-form.js"></script>
+    <script src="./js/adm-perm.js"></script><!-- 독촉 받는 사람 -->
+    <script src="./js/edu-status.js"></script><!-- 독촉 창(EDUS.remindFor) -->
+    <script src="./js/edu-sup.js"></script>
     <script src="./js/edu-reg.js"></script>
     <script src="./js/tour-core.js"></script><!-- 단계별 안내 공용 엔진 (DYTOUR) -->
     <script src="./js/edu-tour.js"></script>
     <script>
         document.addEventListener('DOMContentLoaded', function () {
             window.EDUR.init('er-root', { supMode: true });
-            window.EDUTOUR.boot();
+            window.EDUTOUR.boot({ bar: false }); /* 단계별 안내는 현업근로자 교육 흐름이라 이 화면에 바를 내지 않는다 */
         });
     </script>
 </body>

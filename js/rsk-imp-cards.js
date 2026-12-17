@@ -207,7 +207,7 @@
         if (!CTX.canConfirm) return out;
 
         if (locked) {
-            out += '<div class="rl-imp-cfm-lock">🔒 공문 상신됨(' + esc(locked) + ') — 확인 결과를 변경할 수 없습니다.</div>';
+            out += '<div class="rl-imp-cfm-lock">🔒 결과 공문을 보냈습니다(' + esc(locked) + ') — 확인 결과를 변경할 수 없습니다.</div>';
             return out;
         }
         if (st === 'OK') {
@@ -293,7 +293,7 @@
         }
         var m = D().improvementOf(id); if (!m) return null;
         var locked = global.DYRSKDOC && m.assessment_id ? DYRSKDOC.lockOf(m.assessment_id) : null;
-        if (locked) { V().toast('공문 상신됨(' + locked + ') — 확인 결과를 변경할 수 없습니다.'); return null; }
+        if (locked) { V().toast('결과 공문을 보냈습니다(' + locked + ') — 확인 결과를 변경할 수 없습니다.'); return null; }
         return m;
     }
     function cfmDo(id) {
@@ -467,7 +467,7 @@
             global.DYLayout.ntfPush({
                 cat: 'risk', catLabel: '위험성평가', toDept: (global.DYROLE && global.DYROLE.OWNER_DEPT) || 'safety', toTier: ['staff'],
                 title: D().deptName(r.dept_id) + ' 개선조치 기한 연장 — ' + ((r.hazard && r.hazard.name) || '') + ' → ' + patch.due + ' (사유: ' + why + ')',
-                href: 'rsk-list.html?year=' + (aa.year || '') + '&dept=' + r.dept_id, work: 'my-work.html'
+                href: global.DYRSK.asmtHref(aa.year ? aa : null, '&dept=' + r.dept_id), work: 'my-work.html'
             });
         }
         V().closeModal();
